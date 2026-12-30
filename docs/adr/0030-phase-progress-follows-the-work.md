@@ -1,5 +1,8 @@
 # Phase progress follows the work
 
+> **ADR-0032 replaces the graph interface and the module boundaries.** The
+> scheduler rules below still apply.
+
 This decision replaces the state machine and reporting interface in
 [ADR-0029](0029-mze-phases-become-a-graph-and-effect-machine-models-their-state.md).
 The output version and renderer lifetime stay the same.

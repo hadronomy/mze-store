@@ -1,31 +1,19 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Layer, Ref } from "effect";
+import { Effect } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
 import { Docker } from "./docker.ts";
+import { Fakes } from "./fakes.ts";
 
-it.effect("waits for the Docker applications to become ready", () =>
-  Effect.gen(function* () {
-    const calls = yield* Ref.make<Array<ChildCommand.Spec>>([]);
-
-    yield* Docker.up("/repo").pipe(
-      Effect.provide(
-        Layer.succeed(
-          ChildCommand.Service,
-          ChildCommand.Service.of({
-            capture: () => Effect.die("capture was not expected"),
-            run: (spec) => Ref.update(calls, (current) => [...current, spec]),
-          }),
-        ),
-      ),
-    );
-
-    expect(yield* Ref.get(calls)).toEqual([
-      {
-        executable: "docker",
-        arguments: ["compose", "up", "-d", "--build", "--wait", "--wait-timeout", "180"],
-        cwd: "/repo",
-      },
+it.effect("waits for the applications, and keeps the volumes unless told otherwise", () => {
+  const programs = Fakes.programs();
+  return Effect.gen(function* () {
+    yield* Docker.up;
+    yield* Docker.down({ deleteVolumes: false });
+    yield* Docker.down({ deleteVolumes: true });
+    expect(yield* programs.commands).toEqual([
+      "docker compose up -d --build --wait --wait-timeout 180",
+      "docker compose down",
+      "docker compose down --volumes",
     ]);
-  }),
-);
+  }).pipe(Effect.provide(programs.layer));
+});

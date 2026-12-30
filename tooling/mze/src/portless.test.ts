@@ -1,65 +1,47 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
+import { Fakes } from "./fakes.ts";
 import { Portless } from "./portless.ts";
+import { help } from "./problem.ts";
 
-const commandsLayer = (service: ChildCommand.Interface) =>
-  Layer.succeed(ChildCommand.Service, ChildCommand.Service.of(service));
-
-it.effect("accepts the pinned Portless version", () =>
-  Portless.checkVersion.pipe(
+it.effect("turns the conflict of the shared Medusa address into an instruction", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(Portless.medusa(Fakes.serviceEnvironment));
+    expect(error._tag).toBe("MedusaRouteTaken");
+    expect(error[help]).toContain("bun run mze dev storefront");
+    expect(error[help]).toContain("Do not use `--force`");
+  }).pipe(
     Effect.provide(
-      commandsLayer({
-        capture: () => Effect.succeed({ exitCode: 0, stderr: "", stdout: "portless 0.15.5\n" }),
-        run: () => Effect.void,
-      }),
+      Fakes.programs(() =>
+        Effect.fail(
+          Fakes.commandFailed({
+            stderr:
+              'Error: "medusa.mze-store.localhost" is already registered by a running process',
+          }),
+        ),
+      ).layer,
     ),
-    Effect.map((version) => expect(version).toBe(Portless.REQUIRED_VERSION)),
   ),
 );
 
-it.effect("rejects a different Portless version with the install command", () =>
-  Portless.checkVersion.pipe(
-    Effect.provide(
-      commandsLayer({
-        capture: () => Effect.succeed({ exitCode: 0, stderr: "", stdout: "portless 0.15.4\n" }),
-        run: () => Effect.void,
-      }),
-    ),
-    Effect.flip,
-    Effect.map((error) => {
-      expect(error._tag).toBe("PortlessVersionMismatch");
-      expect(error.exitCode).toBe(1);
-      expect(error.installCommand).toBe("bun add --global portless@0.15.5");
-    }),
+it.effect("keeps any other failure of Medusa", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(Portless.medusa(Fakes.serviceEnvironment));
+    expect(error).toMatchObject({ _tag: "CommandFailed", exitCode: 3 });
+  }).pipe(
+    Effect.provide(Fakes.programs(() => Effect.fail(Fakes.commandFailed({ exitCode: 3 }))).layer),
   ),
 );
 
-it.effect("turns the Medusa route conflict into an actionable error", () =>
-  Portless.runMedusa({ cwd: "/repo/apps/medusa", environment: {} }).pipe(
+it.effect("names the owner of the shared Medusa address", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(Portless.checkMedusaRoute);
+    expect(error).toMatchObject({ _tag: "MedusaRouteTaken", owner: "pid 1234" });
+  }).pipe(
     Effect.provide(
-      commandsLayer({
-        capture: () => Effect.die("capture was not expected"),
-        run: () =>
-          Effect.fail(
-            new ChildCommand.CommandFailed({
-              command: "portless medusa.mze-store medusa develop",
-              exitCode: 1,
-              stderr:
-                'Error: "medusa.mze-store.localhost" is already registered by a running process',
-              stdout: "",
-            }),
-          ),
-      }),
+      Fakes.programs(() => "https://medusa.mze-store.localhost -> localhost:4321 (pid 1234)\n")
+        .layer,
     ),
-    Effect.flip,
-    Effect.map((error) => {
-      expect(error._tag).toBe("PortlessRouteConflict");
-      if (error._tag === "PortlessRouteConflict") {
-        expect(error.message).toContain("bun run mze dev storefront");
-        expect(error.message).toContain("Do not use `--force`");
-      }
-    }),
   ),
 );

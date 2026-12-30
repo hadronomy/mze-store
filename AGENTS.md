@@ -46,8 +46,10 @@ versions with `vp toolchain`, and update them together with `vite-plus`. Keep
 
 `bun run build`, `bun run check`, and `mze lint` report one row per phase and
 keep each task's output unless it fails. Pass `--verbose` for the full output,
-or `--json` for the NDJSON event stream. See
-[ADR-0027](docs/adr/0027-batch-commands-report-phase-rows.md).
+or `--json` for the NDJSON event stream. `mze env`, `mze doctor` and
+`mze services status` answer with one JSON value instead, and fail if something in
+the answer is wrong. See
+[ADR-0032](docs/adr/0032-mze-commands-are-values-with-one-output.md).
 
 While you work, `vp test --changed` runs only the Vitest tests that your changes
 affect. Run `bun run test` before you finish.

@@ -1,45 +1,38 @@
-import { Effect, Schema } from "effect";
+import { Effect, Runtime, Schema } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
+import { help } from "./problem.ts";
+import { Program } from "./program.ts";
 import { Services } from "./services.ts";
 
-export class DataLossConfirmationRequired extends Schema.TaggedError<
-  DataLossConfirmationRequired,
+export class DataLossNotAccepted extends Schema.TaggedError<
+  DataLossNotAccepted,
   { readonly brand: unique symbol }
->()("DataLossConfirmationRequired", {
-  exitCode: Schema.Int,
-  flag: Schema.String,
-  operation: Schema.String,
-}) {}
+>()("DataLossNotAccepted", {}) {
+  override readonly [Runtime.errorExitCode] = 2;
+  override get message() {
+    return "`db push` can delete data, so it needs your consent";
+  }
+  override get [help]() {
+    return "Run `bun run mze db push --accept-data-loss`.";
+  }
+}
 
-export const run = (
-  cwd: string,
-  operation: "generate" | "migrate" | "push" | "studio",
-  acceptDataLoss: boolean,
-) =>
+export type Operation = "generate" | "migrate" | "studio";
+
+const drizzle = (operation: Operation | "push", flags: ReadonlyArray<string> = []) =>
   Effect.gen(function* () {
-    if (operation === "push" && !acceptDataLoss) {
-      return yield* new DataLossConfirmationRequired({
-        exitCode: 2,
-        flag: "--accept-data-loss",
-        operation: "db push",
-      });
-    }
+    const { run } = Program.at({ env: yield* Services.environment });
+    yield* run`vp run --filter @mze-store/db ${`db:${operation}`} ${flags}`;
+  }).pipe(Effect.withSpan("Database.drizzle", { attributes: { operation } }));
 
-    const environment = yield* Services.start(cwd);
-    const commands = yield* ChildCommand.Service;
-    yield* commands.run({
-      executable: "vp",
-      arguments: [
-        "run",
-        "--filter",
-        "@mze-store/db",
-        `db:${operation}`,
-        ...(operation === "push" && acceptDataLoss ? ["--force"] : []),
-      ],
-      cwd,
-      environment,
-    });
-  });
+export const run = (operation: Operation) => drizzle(operation);
+
+/** Drizzle cannot ask here, so the flag is the consent and `--force` passes it on. */
+export const push = Effect.fn("Database.push")(function* (options: {
+  readonly acceptDataLoss: boolean;
+}) {
+  if (!options.acceptDataLoss) return yield* new DataLossNotAccepted();
+  return yield* drizzle("push", ["--force"]);
+});
 
 export * as Database from "./database.ts";

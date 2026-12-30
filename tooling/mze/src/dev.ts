@@ -1,119 +1,67 @@
-import { Effect, Path, Schema } from "effect";
+import { Effect, Runtime, Schema } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
 import { Environment } from "./environment.ts";
 import { Output } from "./output.ts";
 import { Portless } from "./portless.ts";
 import { Services } from "./services.ts";
+import { Tasks } from "./tasks.ts";
+import { Toolchain } from "./toolchain.ts";
 
 export type Target = "all" | "storefront";
 
-export class UnsupportedPlatform extends Schema.TaggedError<
-  UnsupportedPlatform,
+export class DevelopmentStopped extends Schema.TaggedError<
+  DevelopmentStopped,
   { readonly brand: unique symbol }
->()("UnsupportedPlatform", {
-  exitCode: Schema.Int,
-  platform: Schema.String,
-}) {}
+>()("DevelopmentStopped", { exitCode: Schema.Int, process: Schema.String }) {
+  override readonly [Runtime.errorExitCode] = this.exitCode;
+  override get message() {
+    return `${this.process} stopped, and \`mze dev\` cannot continue without it`;
+  }
+}
 
-export class DevelopmentProcessExited extends Schema.TaggedError<
-  DevelopmentProcessExited,
-  { readonly brand: unique symbol }
->()("DevelopmentProcessExited", {
-  exitCode: Schema.Int,
-  process: Schema.String,
-}) {}
-
-/** Say that payments are off, and how to turn them on, instead of a failed start. */
-const announcePayments = (cwd: string) =>
-  Effect.gen(function* () {
-    const items = yield* Environment.inspect(cwd, "medusa");
-    if (!items.some((item) => item.name === "STRIPE_API_KEY" && item.origin === "unset")) return;
-
-    const output = yield* Output.Service;
-    yield* output.write({
-      command: "dev",
-      data: {
-        message:
-          "Payments are off because there is no Stripe key. Add a test key with `bun run mze env set STRIPE_API_KEY`.",
-      },
-      event: "message",
-      stream: "stdout",
-    });
-  });
-
-const supervise = <R>(process: string, effect: Effect.Effect<void, Portless.Error, R>) =>
-  effect.pipe(
-    Effect.catchTag("CommandFailed", (error) =>
-      Effect.fail(
-        new DevelopmentProcessExited({
-          exitCode: error.exitCode,
-          process,
-        }),
-      ),
-    ),
-    Effect.andThen(Effect.fail(new DevelopmentProcessExited({ exitCode: 1, process }))),
+/** Says that payments are off, and how to turn them on, instead of a failed start. */
+const announcePayments = Effect.gen(function* () {
+  const variables = yield* Environment.inspect("medusa");
+  const isOff = variables.some(
+    ({ name, source }) => name === "STRIPE_API_KEY" && source._tag === "Unset",
   );
+  if (!isOff) return;
+  const output = yield* Output.Service;
+  yield* output.emit(
+    Output.Note.make({
+      message:
+        "Payments are off because there is no Stripe key. Add a test key with `bun run mze env set STRIPE_API_KEY`.",
+    }),
+  );
+});
 
-export const run = (options: {
-  readonly cwd: string;
-  readonly platform: string;
-  readonly target: Target;
-}) =>
-  Effect.gen(function* () {
-    if (options.platform !== "darwin" && options.platform !== "linux") {
-      return yield* new UnsupportedPlatform({ exitCode: 1, platform: options.platform });
-    }
+/** A development process has no good end, so each end is a failure of `mze dev`. */
+const forever = <E, R>(process: string, program: Effect.Effect<void, E, R>) =>
+  Effect.andThen(program, Effect.fail(new DevelopmentStopped({ exitCode: 1, process })));
 
-    const commands = yield* ChildCommand.Service;
-    const path = yield* Path.Path;
+const named =
+  (process: string) =>
+  ({ exitCode }: { readonly exitCode: number }) =>
+    Effect.fail(new DevelopmentStopped({ exitCode, process }));
 
-    yield* Portless.checkVersion;
-    const environment = yield* Services.start(options.cwd);
-    yield* commands.run({
-      executable: "vp",
-      // design-tokens has to be here, not only in the dependency graph: it
-      // generates theme.css, and the Storefront's stylesheet imports that file
-      // rather than the package's TypeScript.
-      arguments: [
-        "run",
-        "--filter",
-        "@mze-store/territory",
-        "--filter",
-        "@mze-store/design-tokens",
-        "build",
-      ],
-      cwd: options.cwd,
-    });
+/** Runs the applications until one of them stops, and then stops the others. */
+export const run = Effect.fn("Dev.run")(function* (target: Target) {
+  yield* Toolchain.check("portless");
+  const environment = yield* Services.environment;
+  // The Storefront stylesheet imports the generated theme.css of design-tokens
+  // and not its TypeScript, so the dependency graph alone does not build it.
+  yield* Tasks.vp.run`--filter @mze-store/territory --filter @mze-store/design-tokens build`;
 
-    const storefront = supervise(
-      "Storefront",
-      commands.run({
-        executable: "portless",
-        arguments: ["run", "--name", "storefront.mze-store", "vp", "dev"],
-        cwd: path.join(options.cwd, "apps/storefront"),
-        environment,
-      }),
-    );
+  const storefront = forever("Storefront", Portless.storefront(environment)).pipe(
+    Effect.catchTag("CommandFailed", named("Storefront")),
+  );
+  if (target === "storefront") return yield* storefront;
 
-    if (options.target === "storefront") {
-      return yield* storefront;
-    }
-
-    yield* announcePayments(options.cwd);
-
-    const medusa = supervise(
-      "Medusa",
-      Portless.runMedusa({
-        cwd: path.join(options.cwd, "apps/medusa"),
-        environment,
-      }),
-    );
-
-    yield* Effect.all([storefront, medusa], {
-      concurrency: "unbounded",
-      discard: true,
-    });
-  });
+  yield* announcePayments;
+  const medusa = forever("Medusa", Portless.medusa(environment)).pipe(
+    Effect.catchTag("CommandFailed", named("Medusa")),
+  );
+  return yield* Effect.all([storefront, medusa], { concurrency: "unbounded", discard: true });
+});
 
 export * as Dev from "./dev.ts";

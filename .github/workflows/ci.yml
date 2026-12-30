@@ -213,7 +213,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Run live process tests
-        run: ./node_modules/.bin/vp test tooling/mze/src/child-command.test.ts tooling/mze/src/cli.live.test.ts
+        run: ./node_modules/.bin/vp test tooling/mze/src/program.test.ts tooling/mze/src/cli.live.test.ts
 
       # The Node image has no Bun, and a test runs the canonical `bun run mze` command.
       - name: Run live process tests in a container

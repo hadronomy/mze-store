@@ -158,7 +158,7 @@ The Docker commands are:
 ```sh
 bun run mze docker build
 bun run mze docker up
-bun run mze services ports
+bun run mze services status
 bun run mze docker logs
 bun run mze docker down
 ```
@@ -172,28 +172,35 @@ docker compose port storefront 3001
 
 Use `bun run build` to build all applications. Use `bun run mze lint` to run
 Oxlint. Use `bun run mze format` to run Oxfmt. Run `bun run mze --help` for the
-complete command tree. Add `--json` for versioned NDJSON output.
+complete command tree.
 
-Human output uses a compact event rail. The status mark shows the lifecycle
-state. Child process output passes through unchanged. Colors appear when the
-destination supports them, and `--json` never includes ANSI codes:
-
-```text
-→ mze dev started
-· services — PostgreSQL 49122; Redis 49123
-✓ mze dev ready
-```
-
-Doctor keeps the check label neutral. It colors only the status mark and puts
-failure detail on an indented line:
+A command either answers a question or does work. An answer fails if something
+in it is wrong, so its exit code is safe to use in a script:
 
 ```text
-→ doctor started
-  ✓ docker
-  ✗ services
-    PostgreSQL and Redis are not both running.
-✗ doctor failed
+$ bun run mze services status
+  services        2  ▮▮
+
+  services      postgres  port 49122
+                redis     port 49123
+
+  PASS          2 services  0.2s
 ```
+
+Work shows one row for each phase, and the full output of a phase that fails.
+Add `--verbose` to see the output of every task:
+
+```text
+→ build
+  ✔ oxlint plugin  0.3s
+  ⠙ packages
+      ⠙ @mze-store/ui#build  vp pack
+  ○ apps
+```
+
+A pipe gets one plain, complete line for each thing. Add `--json` to get an answer
+as one JSON value, or work as versioned NDJSON events. Answers go to stdout.
+Progress and errors go to stderr.
 
 Knip remains a report because its baseline is not empty. Vite+ caches the
 deterministic package builds and package type checks used by the normal
@@ -238,7 +245,7 @@ bun run mze docker up
 ```
 
 Compose assigns project-scoped containers, volumes, and random loopback host
-ports from the worktree directory. Run `bun run mze services ports` and the
+ports from the worktree directory. Run `bun run mze services status` and the
 application port commands above to find the active ports.
 
 View the stack:

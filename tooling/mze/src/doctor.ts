@@ -1,263 +1,130 @@
-import { Cause, Effect, FileSystem, Path, Schema } from "effect";
+import { Effect, FileSystem, Match, Runtime, Schema } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
 import { Environment } from "./environment.ts";
-import { Output } from "./output.ts";
+import { checkPlatform } from "./host.ts";
 import { Portless } from "./portless.ts";
-import { ServicePortInvalid } from "./services.ts";
+import { help, Problem } from "./problem.ts";
+import { Program } from "./program.ts";
+import { type Application, Repository } from "./repository.ts";
+import { Services } from "./services.ts";
+import { Toolchain } from "./toolchain.ts";
+import { View } from "./view.ts";
 
-interface Check {
-  readonly detail?: string;
-  readonly name: string;
-  readonly passed: boolean;
-}
+const groups = ["tools", "checkout", "services"] as const;
+type Group = (typeof groups)[number];
 
-/**
- * A single failed check.
- *
- * This never leaves the module: `inspect` catches every one of these and turns
- * it into a Check row, and `run` reports the whole set as one DoctorFailed. It
- * is deliberately not exported, so it cannot be mistaken for a failure the
- * reporter has to render.
- */
-class DoctorCheckFailed extends Schema.TaggedError<
-  DoctorCheckFailed,
-  { readonly brand: unique symbol }
->()("DoctorCheckFailed", {
-  detail: Schema.String,
-}) {}
+export const Check = Schema.Struct({
+  group: Schema.Literals(groups),
+  name: Schema.String,
+  finding: Schema.TaggedUnion({
+    Passed: { fact: Schema.String },
+    Failed: { reason: Schema.String, help: Schema.optionalKey(Schema.String) },
+  }),
+});
+export interface Check extends Schema.Schema.Type<typeof Check> {}
+const { Failed, Passed } = Check.fields.finding.cases;
 
-export class DoctorFailed extends Schema.TaggedError<
-  DoctorFailed,
-  { readonly brand: unique symbol }
->()("DoctorFailed", {
-  exitCode: Schema.Int,
-  failures: Schema.Array(Schema.String),
-}) {}
-
-const CheckFailureSchema = Schema.Union([
-  ChildCommand.CommandFailed,
-  ChildCommand.CommandExecutionFailed,
-  ChildCommand.ExecutableMissing,
-  DoctorCheckFailed,
-  Portless.PortlessUnavailable,
-  Portless.PortlessVersionMismatch,
-  ServicePortInvalid,
-]);
-type CheckFailure = typeof CheckFailureSchema.Type;
-
-function nonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
-}
-
-function failureDetail(name: string, error: CheckFailure | Error | string): string {
-  const failure = Schema.is(CheckFailureSchema)(error) ? error : undefined;
-
-  switch (failure?._tag) {
-    case "CommandFailed": {
-      const output = nonEmpty(failure.stderr) ?? nonEmpty(failure.stdout);
-      return output
-        ? `Command \`${failure.command}\` failed with exit code ${failure.exitCode}: ${output}`
-        : `Command \`${failure.command}\` failed with exit code ${failure.exitCode}.`;
-    }
-    case "CommandExecutionFailed": {
-      const description = nonEmpty(failure.description) ?? "No execution detail was available.";
-      return `Could not run \`${failure.command}\`: ${description}`;
-    }
-    case "ExecutableMissing":
-      return `Required executable not found: \`${failure.command}\`.`;
-    case "DoctorCheckFailed":
-      return nonEmpty(failure.detail) ?? `The ${name} check failed without a detail.`;
-    case "PortlessUnavailable":
-      return `Portless ${failure.detail} is unavailable. Install it with \`${failure.installCommand}\`.`;
-    case "PortlessVersionMismatch":
-      return `Portless ${failure.required} is required; found ${failure.found}. Install it with \`${failure.installCommand}\`.`;
-    case "ServicePortInvalid": {
-      const output = nonEmpty(failure.output) ?? "Docker returned no output.";
-      return `Docker returned an invalid port for ${failure.service}: ${output}`;
-    }
-    default:
-      return error instanceof Error && nonEmpty(error.message)
-        ? error.message.trim()
-        : `The ${name} check failed without a detail.`;
+/** Something in this checkout that a person or an agent must correct. */
+class Unready extends Schema.TaggedError<Unready, { readonly brand: unique symbol }>()("Unready", {
+  reason: Schema.String,
+  remedy: Schema.String,
+}) {
+  override readonly [Runtime.errorExitCode] = 1;
+  override get message() {
+    return this.reason;
+  }
+  override get [help]() {
+    return this.remedy;
   }
 }
 
-const inspect = <A, E, R>(
+/** Runs one probe. Its error already says what is wrong and what to do, so the check only keeps that. */
+const check = <E extends Error, R>(
+  group: Group,
   name: string,
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<Check, E, R> =>
-  Effect.matchCauseEffect(effect, {
-    onFailure: (cause) => {
-      if (Cause.hasInterruptsOnly(cause)) {
-        return Effect.failCause(cause);
-      }
-
-      const error = Cause.squash(cause);
-      const detailInput =
-        Schema.is(CheckFailureSchema)(error) || error instanceof Error ? error : String(error);
-      return Effect.succeed({
-        detail: failureDetail(name, detailInput),
+  probe: Effect.Effect<string, E, R>,
+): Effect.Effect<Check, never, R> =>
+  Effect.match(probe, {
+    onFailure: (error) => {
+      const problem = Problem.of(error);
+      const reason = problem.reasons.join("\n");
+      const remedy = problem.help[0];
+      return {
+        finding: Failed.make(remedy === undefined ? { reason } : { help: remedy, reason }),
+        group,
         name,
-        passed: false,
-      });
+      };
     },
-    onSuccess: () => Effect.succeed({ name, passed: true }),
+    onSuccess: (fact) => ({ finding: Passed.make({ fact }), group, name }),
   });
 
-const requireValue = (condition: boolean, detail: string) =>
-  condition ? Effect.void : Effect.fail(new DoctorCheckFailed({ detail }));
+// Linked worktrees share core.hooksPath, but each one needs its own dispatcher.
+// Git skips a missing hook without a warning.
+const gitHooks = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const repository = yield* Repository.Service;
+  const path = yield* Program.read`git rev-parse --git-path hooks/pre-commit`;
+  if (yield* fs.exists(repository.resolve(path))) return "installed";
+  return yield* new Unready({
+    reason: "Git runs no pre-commit hook here",
+    remedy: "Run `bun run mze setup`.",
+  });
+});
 
-const formatProblem = ({ name, problem }: Environment.Item) =>
-  problem === undefined ? [] : [`${name}: ${problem}.`];
-
-const SHARED_MEDUSA_HOST = "medusa.mze-store.localhost";
-
-const servicesHealthy = (output: string): boolean => {
-  try {
-    const values = output
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .flatMap((line) => {
-        const parsed: unknown = JSON.parse(line);
-        return Array.isArray(parsed) ? parsed : [parsed];
-      });
-
-    return ["postgres", "redis"].every((service) =>
-      values.some(
-        (value) =>
-          Schema.is(Schema.Struct({ Health: Schema.String, Service: Schema.String }))(value) &&
-          value.Service === service &&
-          value.Health === "healthy",
-      ),
-    );
-  } catch {
-    return false;
-  }
-};
-
-const sharedRouteAvailable = (output: string) => {
-  const route = output.split("\n").find((line) => line.includes(`://${SHARED_MEDUSA_HOST}`));
-  if (route === undefined) {
-    return Effect.void;
-  }
-
-  const owner = route.match(/\((?:pid (\d+)|alias)\)/)?.[0] ?? "an unknown owner";
-  return Effect.fail(
-    new DoctorCheckFailed({
-      detail: `${SHARED_MEDUSA_HOST} is owned by ${owner}. Use \`bun run mze dev storefront\` or stop that process.`,
-    }),
+const contract = Effect.fnUntraced(function* (application: Application) {
+  const variables = yield* Environment.inspect(application);
+  const problems = variables.flatMap(({ name, source }) =>
+    source._tag === "Rejected" ? [`${name}: ${source.reason}`] : [],
   );
-};
-
-export const run = (options: {
-  readonly cwd: string;
-  readonly nodeVersion: string;
-  readonly platform: string;
-}) =>
-  Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const fs = yield* FileSystem.FileSystem;
-    const output = yield* Output.Service;
-    const path = yield* Path.Path;
-
-    const bunVersion = commands
-      .capture({ executable: "bun", arguments: ["--version"] })
-      .pipe(
-        Effect.flatMap((result) =>
-          requireValue(result.stdout.trim() === "1.5.0", "Bun 1.5.0 is required."),
-        ),
-      );
-    const docker = commands.capture({ executable: "docker", arguments: ["--version"] });
-    const portlessRoutes = commands.capture({
-      executable: "portless",
-      arguments: ["doctor"],
-    });
-    const routeOwnership = commands
-      .capture({ executable: "portless", arguments: ["list"] })
-      .pipe(Effect.flatMap((result) => sharedRouteAvailable(result.stdout)));
-    const serviceHealth = commands
-      .capture({
-        executable: "docker",
-        arguments: ["compose", "ps", "--format", "json", "postgres", "redis"],
-        cwd: options.cwd,
-      })
-      .pipe(
-        Effect.flatMap((result) =>
-          requireValue(
-            servicesHealthy(result.stdout),
-            "PostgreSQL and Redis are not both running.",
-          ),
-        ),
-      );
-    // Linked worktrees share core.hooksPath, but each one needs its own dispatcher.
-    // Git skips a missing hook without a warning.
-    const gitHooks = commands
-      .capture({
-        executable: "git",
-        arguments: ["rev-parse", "--git-path", "hooks/pre-commit"],
-        cwd: options.cwd,
-      })
-      .pipe(
-        Effect.flatMap((result) => fs.exists(path.resolve(options.cwd, result.stdout.trim()))),
-        Effect.flatMap((exists) =>
-          requireValue(exists, "Git runs no pre-commit hook here. Run `vp hooks enable`."),
-        ),
-      );
-    const contract = (application: Environment.Application) =>
-      Environment.inspect(options.cwd, application).pipe(
-        Effect.map((items) => items.flatMap(formatProblem)),
-        Effect.flatMap((problems) => requireValue(problems.length === 0, problems.join("\n"))),
-      );
-    const checks = yield* Effect.all(
-      [
-        inspect(
-          "platform",
-          requireValue(
-            options.platform === "darwin" || options.platform === "linux",
-            `Unsupported platform: ${options.platform}`,
-          ),
-        ),
-        inspect(
-          "node",
-          requireValue(
-            options.nodeVersion === "26.15.1",
-            `Node 26.15.1 is required; found ${options.nodeVersion}.`,
-          ),
-        ),
-        inspect("bun", bunVersion),
-        inspect("git hooks", gitHooks),
-        inspect("docker", docker),
-        inspect("portless", Portless.checkVersion),
-        inspect("portless health", portlessRoutes),
-        inspect("Medusa route ownership", routeOwnership),
-        inspect("storefront environment", contract("storefront")),
-        inspect("medusa environment", contract("medusa")),
-        inspect("services", serviceHealth),
-      ],
-      { concurrency: "unbounded" },
-    );
-
-    for (const check of checks) {
-      yield* output.write({
-        command: "doctor",
-        data: {
-          detail: check.detail,
-          message: `${check.passed ? "✓" : "✗"} ${check.name}${check.detail === undefined ? "" : `: ${check.detail}`}`,
-          name: check.name,
-          passed: check.passed,
-        },
-        event: "message",
-        stream: "stdout",
-      });
-    }
-
-    const failures = checks.filter((check) => !check.passed).map((check) => check.name);
-    if (failures.length > 0) {
-      return yield* new DoctorFailed({ exitCode: 1, failures });
-    }
+  if (problems.length === 0) return `${variables.length} variables`;
+  return yield* new Unready({
+    reason: problems.join("\n"),
+    remedy: "Run `bun run mze env` to see where each value comes from.",
   });
+});
+
+const services = Effect.gen(function* () {
+  const all = yield* Services.status;
+  const text = all.map((each) => `${each.service}: ${Services.describe(each)}`).join(", ");
+  if (all.every(({ condition }) => condition._tag === "Healthy")) return text;
+  return yield* new Unready({ reason: text, remedy: "Run `bun run mze services start`." });
+});
+
+/** Without Portless, each probe that uses it has that one reason. */
+const withPortless = <A, E, R>(probe: Effect.Effect<A, E, R>, fact: string) =>
+  Toolchain.check("portless").pipe(Effect.andThen(probe), Effect.as(fact));
+
+/** Looks at everything that `mze dev` needs, and changes nothing. */
+export const run = Effect.all(
+  [
+    check("tools", "platform", checkPlatform),
+    check("tools", "node", Toolchain.check("node")),
+    check("tools", "bun", Toolchain.check("bun")),
+    check("tools", "docker", Effect.map(Program.read`docker --version`, Toolchain.versionIn)),
+    check("tools", "portless", Toolchain.check("portless")),
+    check("checkout", "git hooks", gitHooks),
+    check("checkout", "storefront environment", contract("storefront")),
+    check("checkout", "medusa environment", contract("medusa")),
+    check("services", "containers", services),
+    check("services", "portless routes", withPortless(Program.read`portless doctor`, "ready")),
+    check("services", "medusa address", withPortless(Portless.checkMedusaRoute, "free")),
+  ],
+  { concurrency: "unbounded" },
+).pipe(Effect.withSpan("Doctor.run"));
+
+export const view = View.make({
+  groups,
+  items: (checks) =>
+    checks.map(({ finding, group, name }) => ({
+      group,
+      name,
+      state: Match.valueTags(finding, {
+        Failed: ({ help, reason }) => View.bad(reason, help),
+        Passed: ({ fact }) => View.fact(fact),
+      }),
+    })),
+  noun: "check",
+  result: Schema.Array(Check),
+});
 
 export * as Doctor from "./doctor.ts";

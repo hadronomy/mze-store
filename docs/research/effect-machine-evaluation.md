@@ -11,9 +11,9 @@ flat sequential list into a small dependency graph.
 npm registry, and the `Effect-TS/effect` repository's own source tree —
 fetched directly, not read through blog posts. Cross-checked against
 [`tooling/mze/src/tasks.ts`](../../tooling/mze/src/tasks.ts),
-[`tooling/mze/src/child-command.ts`](../../tooling/mze/src/child-command.ts),
+[`tooling/mze/src/child-command.ts`](../../tooling/mze/src/program.ts),
 [`tooling/mze/src/output.ts`](../../tooling/mze/src/output.ts),
-[`tooling/mze/src/renderer.ts`](../../tooling/mze/src/renderer.ts),
+[`tooling/mze/src/renderer.ts`](../../tooling/mze/src/rows.ts),
 [ADR-0023](../adr/0023-effect-supervises-repository-commands.md), and
 [ADR-0027](../adr/0027-batch-commands-report-phase-rows.md).
 

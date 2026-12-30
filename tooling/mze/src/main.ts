@@ -16,5 +16,6 @@ const teardown: Runtime.Teardown = (exit, onExit) =>
 
 Cli.run(process.argv.slice(2)).pipe(
   Effect.provide(NodeServices.layer),
-  NodeRuntime.runMain({ teardown }),
+  // `Run.reported` shows each error.
+  NodeRuntime.runMain({ disableErrorReporting: true, teardown }),
 );

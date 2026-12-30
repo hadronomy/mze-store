@@ -1,184 +1,139 @@
-import { expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
-import { Cause, Effect, Exit, FileSystem, Path, Ref } from "effect";
+import { expect, it } from "@effect/vitest";
+import { Cause, Effect, Exit, FileSystem, Layer } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
 import { Doctor } from "./doctor.ts";
-import { Output } from "./output.ts";
+import { Fakes } from "./fakes.ts";
+import { Host } from "./host.ts";
+import { Program } from "./program.ts";
+import { Repository } from "./repository.ts";
+import { Toolchain } from "./toolchain.ts";
+import { View } from "./view.ts";
 
-const runDoctor = (options: {
-  readonly bunFailure?: ChildCommand.Error;
-  readonly contractProblem?: string;
-  readonly hookInstalled?: boolean;
-  readonly interrupt?: boolean;
-  readonly redisHealth: "healthy" | "starting";
-  readonly route?: string;
-}) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "mze-doctor-test-" });
-      for (const app of ["storefront", "medusa"]) {
-        const directory = path.join(cwd, "apps", app);
-        yield* fs.makeDirectory(directory, { recursive: true });
-      }
+type Response = string | Effect.Effect<string, Program.Error>;
 
-      if (options.hookInstalled !== false) {
-        yield* fs.writeFileString(path.join(cwd, "pre-commit"), "vp staged\n");
-      }
+/** Runs the doctor in a healthy checkout, apart from the given answers. */
+const diagnose = (
+  answers: Readonly<Record<string, Response>> = {},
+  options: { readonly hook?: boolean } = {},
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "mze-doctor-test-" });
+    if (options.hook !== false) yield* fs.writeFileString(`${root}/pre-commit`, "vp staged\n");
 
-      const written = yield* Ref.make<Array<Output.Event>>([]);
-      const childCommands = ChildCommand.Service.of({
-        capture: (spec) =>
-          options.interrupt && spec.executable === "bun"
-            ? Effect.interrupt
-            : options.bunFailure && spec.executable === "bun"
-              ? Effect.fail(options.bunFailure)
-              : Effect.succeed({
-                  exitCode: 0,
-                  stderr: "",
-                  stdout:
-                    spec.executable === "varlock"
-                      ? JSON.stringify({
-                          config: { ITEM: { isSensitive: false } },
-                          errors:
-                            options.contractProblem === undefined
-                              ? {}
-                              : { configItems: { ITEM: options.contractProblem } },
-                          overrideKeys: [],
-                          sources: [],
-                        })
-                      : spec.executable === "git"
-                        ? "pre-commit\n"
-                        : spec.executable === "bun"
-                          ? "1.5.0\n"
-                          : spec.executable === "portless" && spec.arguments[0] === "--version"
-                            ? "portless 0.15.5\n"
-                            : spec.executable === "portless" && spec.arguments[0] === "list"
-                              ? (options.route ?? "No active routes.\n")
-                              : spec.arguments.includes("ps")
-                                ? JSON.stringify([
-                                    { Health: "healthy", Service: "postgres" },
-                                    { Health: options.redisHealth, Service: "redis" },
-                                  ])
-                                : "ok\n",
-                }),
-        run: () => Effect.void,
-      });
-      const error = yield* Doctor.run({
-        cwd,
-        nodeVersion: "26.15.1",
-        platform: "linux",
-      }).pipe(
-        Effect.provideService(ChildCommand.Service, childCommands),
-        Effect.provideService(
-          Output.Service,
-          Output.Service.of({
-            write: (event) => Ref.update(written, (current) => [...current, event]),
-          }),
-        ),
-        Effect.flip,
-      );
+    const healthy = {
+      "bun --version": "1.5.0\n",
+      "docker --version": "Docker version 29.4.0, build 9d7ad9f\n",
+      "docker compose ps --format json postgres redis": Fakes.containers(),
+      "git rev-parse --git-path hooks/pre-commit": "pre-commit\n",
+      "portless --version": "portless 0.15.5\n",
+      "portless doctor": "ok\n",
+      "portless list": "No active routes.\n",
+      "varlock load --agent --format json-full": contract(),
+    };
+    const responses = new Map<string, Response>(Object.entries({ ...healthy, ...answers }));
+    const programs = Fakes.programs(({ command }) => {
+      return responses.get(command) ?? Effect.die(`${command} was not expected`);
+    });
+    return yield* Doctor.run.pipe(
+      Effect.provide(Layer.mergeAll(programs.layer, Repository.at(root))),
+      Effect.provideService(Host, { node: Toolchain.tools.node.version, platform: "linux" }),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-      return { error, written: yield* Ref.get(written) };
-    }),
+const contract = (problem?: string) =>
+  JSON.stringify({
+    config: { ITEM: { isSensitive: false } },
+    errors: problem === undefined ? {} : { configItems: { ITEM: problem } },
+    overrideKeys: [],
+    sources: [],
+  });
+
+const faults = (checks: ReadonlyArray<Doctor.Check>) =>
+  checks.flatMap(({ finding, name }) =>
+    finding._tag === "Failed" ? [{ help: finding.help, name, reason: finding.reason }] : [],
   );
+
+it.effect("passes in a healthy checkout, and shows what it found", () =>
+  Effect.gen(function* () {
+    const checks = yield* diagnose();
+    expect(faults(checks)).toEqual([]);
+    yield* View.outcome(Doctor.view, checks, 0).verdict;
+    expect(checks).toContainEqual({
+      finding: { _tag: "Passed", fact: "29.4.0" },
+      group: "tools",
+      name: "docker",
+    });
+  }),
+);
 
 it.effect("rejects services that are not healthy", () =>
   Effect.gen(function* () {
-    const { error, written } = yield* runDoctor({ redisHealth: "starting" });
-
-    expect(error._tag).toBe("DoctorFailed");
-    if (error._tag === "DoctorFailed") {
-      expect(error.failures).toEqual(["services"]);
-    }
-    expect(written.every(({ stream }) => stream === "stdout")).toBe(true);
-  }).pipe(Effect.provide(NodeServices.layer)),
+    const checks = yield* diagnose({
+      "docker compose ps --format json postgres redis": Fakes.containers({ redis: "starting" }),
+    });
+    expect(faults(checks)).toEqual([
+      {
+        help: "Run `bun run mze services start`.",
+        name: "containers",
+        reason: "postgres: port 41001, redis: starting",
+      },
+    ]);
+  }),
 );
 
 it.effect("reports a worktree where Git skips the pre-commit hook", () =>
   Effect.gen(function* () {
-    const { error } = yield* runDoctor({ hookInstalled: false, redisHealth: "healthy" });
-
-    expect(error).toMatchObject({ _tag: "DoctorFailed", failures: ["git hooks"] });
-  }).pipe(Effect.provide(NodeServices.layer)),
+    const checks = yield* diagnose({}, { hook: false });
+    expect(faults(checks)).toMatchObject([{ help: "Run `bun run mze setup`.", name: "git hooks" }]);
+  }),
 );
 
-it.effect("reports the item that breaks an environment contract", () =>
+it.effect("reports the variable that breaks an environment contract", () =>
   Effect.gen(function* () {
-    const { error, written } = yield* runDoctor({
-      contractProblem: "Value is required but is currently empty",
-      redisHealth: "healthy",
+    const checks = yield* diagnose({
+      "varlock load --agent --format json-full": contract("Value is required"),
     });
-
-    expect(error).toMatchObject({ failures: ["storefront environment", "medusa environment"] });
-    expect(written).toContainEqual(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          detail: "ITEM: Value is required but is currently empty.",
-          name: "medusa environment",
-        }),
-      }),
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
+    const reason = "ITEM: Value is required";
+    expect(faults(checks)).toMatchObject([
+      { name: "storefront environment", reason },
+      { name: "medusa environment", reason },
+    ]);
+  }),
 );
 
-it.effect("reports the owner of the shared Medusa route", () =>
+it.effect("gives each probe of a missing Portless the same reason", () =>
   Effect.gen(function* () {
-    const { error, written } = yield* runDoctor({
-      redisHealth: "healthy",
-      route: "https://medusa.mze-store.localhost -> localhost:4321 (pid 1234)\n",
+    const checks = yield* diagnose({
+      "portless --version": Effect.fail(new Program.ExecutableMissing({ executable: "portless" })),
     });
-
-    if (error._tag === "DoctorFailed") {
-      expect(error.failures).toEqual(["Medusa route ownership"]);
-    }
-    expect(written).toContainEqual(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          detail: expect.stringContaining("(pid 1234)"),
-          message: expect.stringContaining("(pid 1234)"),
-        }),
-        event: "message",
-        stream: "stdout",
-      }),
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
+    const found = faults(checks);
+    expect(found.map(({ name }) => name)).toEqual([
+      "portless",
+      "portless routes",
+      "medusa address",
+    ]);
+    expect(new Set(found.map(({ reason }) => reason)).size).toBe(1);
+  }),
 );
 
-it.effect("adds a non-empty detail for a silent child-command failure", () =>
+it.effect("shows what a failed program said", () =>
   Effect.gen(function* () {
-    const { written } = yield* runDoctor({
-      bunFailure: new ChildCommand.CommandFailed({
-        command: "bun --version",
-        exitCode: 9,
-        stderr: "",
-        stdout: "",
-      }),
-      redisHealth: "healthy",
+    const checks = yield* diagnose({
+      "bun --version": Effect.fail(
+        Fakes.commandFailed({ command: "bun --version", exitCode: 9, isShown: false, stderr: "x" }),
+      ),
     });
-
-    expect(written).toContainEqual(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          detail: "Command `bun --version` failed with exit code 9.",
-          name: "bun",
-          passed: false,
-        }),
-        stream: "stdout",
-      }),
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
+    expect(faults(checks)).toEqual([
+      { help: undefined, name: "bun", reason: "`bun --version` stopped with code 9\nx" },
+    ]);
+  }),
 );
 
-it.effect("preserves interruption while running checks", () =>
+it.effect("stays interruptible while it runs the probes", () =>
   Effect.gen(function* () {
-    const exit = yield* Effect.exit(runDoctor({ interrupt: true, redisHealth: "healthy" }));
-
-    expect(Exit.isFailure(exit)).toBe(true);
-    if (Exit.isFailure(exit)) {
-      expect(Cause.hasInterruptsOnly(exit.cause)).toBe(true);
-    }
-  }).pipe(Effect.provide(NodeServices.layer)),
+    const exit = yield* Effect.exit(diagnose({ "bun --version": Effect.interrupt }));
+    expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+  }),
 );

@@ -1,21 +1,14 @@
-import { Effect } from "effect";
+import { Program } from "./program.ts";
 
-import { ChildCommand } from "./child-command.ts";
+export const compose = Program.within`docker compose`;
 
-const run = (cwd: string, arguments_: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    yield* commands.run({ executable: "docker", arguments: ["compose", ...arguments_], cwd });
-  });
+export const build = compose.run`build`;
 
-export const build = (cwd: string) => run(cwd, ["build"]);
+export const up = compose.run`up -d --build --wait --wait-timeout 180`;
 
-export const down = (cwd: string, deleteVolumes: boolean) =>
-  run(cwd, ["down", ...(deleteVolumes ? ["--volumes"] : [])]);
+export const logs = compose.run`logs -f`;
 
-export const logs = (cwd: string) => run(cwd, ["logs", "-f"]);
-
-export const up = (cwd: string) =>
-  run(cwd, ["up", "-d", "--build", "--wait", "--wait-timeout", "180"]);
+export const down = (options: { readonly deleteVolumes: boolean }) =>
+  compose.run`down ${options.deleteVolumes ? ["--volumes"] : []}`;
 
 export * as Docker from "./docker.ts";
