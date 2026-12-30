@@ -3,6 +3,7 @@ import { Chalk, type ChalkInstance } from "chalk";
 import { Context, Effect, Fiber, Layer, Ref, Stdio, Stream } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
+import { Phase } from "./phase.ts";
 import { TaskLog } from "./task-log.ts";
 import { TerminalCapabilities } from "./terminal-capabilities.ts";
 
@@ -35,7 +36,6 @@ export interface Row {
    * cannot live on `State` because concurrent phases each need their own tail.
    */
   readonly pending: string;
-  readonly startedAt?: number;
   readonly elapsedMillis?: number;
 }
 
@@ -193,12 +193,7 @@ export type Mode =
   | "verbose";
 
 export interface Interface {
-  /** Declare every phase up front so the reader can see how many remain. */
-  readonly begin: (phases: ReadonlyArray<string>) => Effect.Effect<void, PlatformError>;
-  readonly transition: (
-    phase: string,
-    status: Exclude<Status, "pending">,
-  ) => Effect.Effect<void, PlatformError>;
+  readonly report: (progress: Phase.Progress) => Effect.Effect<void, PlatformError>;
   /**
    * Route one chunk of child output to the row it belongs to: captured
    * always, displayed per mode.
@@ -222,22 +217,6 @@ export interface Options {
   /** Force color in tests. Omit to use Chalk's stream detection. */
   readonly color?: boolean;
 }
-
-const startRow = (row: Row, now: number): Row => ({
-  ...row,
-  pending: "",
-  startedAt: now,
-  status: "running",
-});
-
-const settleRow = (row: Row, status: Exclude<Status, "pending">, now: number): Row => ({
-  ...row,
-  elapsedMillis: row.startedAt === undefined ? undefined : now - row.startedAt,
-  pending: "",
-  status,
-  subtasks: [],
-  tail: "",
-});
 
 export const layer = (mode: Mode, options: Options = {}) =>
   Layer.effect(
@@ -431,16 +410,19 @@ export const layer = (mode: Mode, options: Options = {}) =>
           );
         });
 
-      const transition = (phase: string, status: Exclude<Status, "pending">) =>
+      const transition = (
+        phase: string,
+        status: Exclude<Status, "pending">,
+        elapsedMillis?: number,
+      ) =>
         Effect.gen(function* () {
-          const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
           yield* Ref.update(state, (current) => ({
             ...current,
             rows: current.rows.map((row) =>
               row.name === phase
                 ? status === "running"
-                  ? startRow(row, now)
-                  : settleRow(row, status, now)
+                  ? { ...row, status, pending: "" }
+                  : { ...row, status, elapsedMillis, pending: "", subtasks: [], tail: "" }
                 : row,
             ),
           }));
@@ -507,7 +489,15 @@ export const layer = (mode: Mode, options: Options = {}) =>
           return mode === "verbose" ? yield* writeText(text) : undefined;
         });
 
-      return Service.of({ begin, childOutput, transition });
+      const report = (progress: Phase.Progress) =>
+        Phase.Progress.$match(progress, {
+          Planned: ({ phases }) => begin(phases),
+          Started: ({ phase }) => transition(phase, "running"),
+          Skipped: ({ phase }) => transition(phase, "skipped"),
+          Succeeded: ({ phase, elapsedMillis }) => transition(phase, "succeeded", elapsedMillis),
+          Failed: ({ phase, elapsedMillis }) => transition(phase, "failed", elapsedMillis),
+        });
+      return Service.of({ childOutput, report });
     }),
   );
 

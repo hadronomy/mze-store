@@ -186,7 +186,7 @@ it.effect("leaves phase rows to the renderer in human mode", () => {
     const output = yield* Output.Service;
     yield* output.write({
       command: "build",
-      data: { phase: "packages" },
+      data: { phase: "packages", elapsedMillis: 0 },
       event: "phase-started",
       stream: "stdout",
     });

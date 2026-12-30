@@ -2,21 +2,9 @@ import { Context, Effect, Layer, Option, PlatformError, Ref, Schema, Stream } fr
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
 
 import { Output } from "./output.ts";
+import { Phase } from "./phase.ts";
 
 const MAX_CAPTURED_OUTPUT = 16_384;
-
-/**
- * Which phase, if any, is running commands through this service right now.
- *
- * `phase.ts` provides this locally around each node's own effect, so
- * `child-output` events can name the row they belong to without threading a
- * `phase` argument through every `Spec` and every `run` call site — a caller
- * outside any phase reads the default and leaves the event untagged.
- */
-export const CurrentPhase = Context.Reference<Option.Option<string>>(
-  "@mze-store/tooling/ChildCommand/CurrentPhase",
-  { defaultValue: () => Option.none() },
-);
 
 export interface Spec {
   readonly executable: string;
@@ -164,7 +152,7 @@ export const layer = Layer.effect(
 
     const run = Effect.fn("ChildCommand.run")((spec: Spec) =>
       Effect.gen(function* () {
-        const phase = yield* CurrentPhase;
+        const phase = yield* Phase.Current;
         yield* execute(spec, (stream, text) =>
           output.write({
             command: spec.executable,
