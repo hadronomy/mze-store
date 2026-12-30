@@ -214,11 +214,13 @@ jobs:
       - name: Run live process tests
         run: ./node_modules/.bin/vp test tooling/mze/src/child-command.test.ts tooling/mze/src/cli.live.test.ts
 
+      # The Node image has no Bun, and a test runs the canonical `bun run mze` command.
       - name: Run live process tests in a container
         if: matrix.os == 'ubuntu-24.04'
         run: >-
           docker run --rm
           --volume "$PWD:/workspace"
+          --volume "$(command -v bun):/usr/local/bin/bun:ro"
           --workdir /workspace
           node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
           ./node_modules/.bin/vp test tooling/mze/src/cli.live.test.ts
