@@ -1,6 +1,8 @@
 import { Effect, Path, Schema } from "effect";
 
 import { ChildCommand } from "./child-command.ts";
+import { Environment } from "./environment.ts";
+import { Output } from "./output.ts";
 import { Portless } from "./portless.ts";
 import { Services } from "./services.ts";
 
@@ -21,6 +23,24 @@ export class DevelopmentProcessExited extends Schema.TaggedError<
   exitCode: Schema.Int,
   process: Schema.String,
 }) {}
+
+/** Say that payments are off, and how to turn them on, instead of a failed start. */
+const announcePayments = (cwd: string) =>
+  Effect.gen(function* () {
+    const items = yield* Environment.inspect(cwd, "medusa");
+    if (!items.some((item) => item.name === "STRIPE_API_KEY" && item.origin === "unset")) return;
+
+    const output = yield* Output.Service;
+    yield* output.write({
+      command: "dev",
+      data: {
+        message:
+          "Payments are off because there is no Stripe key. Add a test key with `bun run mze env set STRIPE_API_KEY`.",
+      },
+      event: "message",
+      stream: "stdout",
+    });
+  });
 
 const supervise = <R>(process: string, effect: Effect.Effect<void, Portless.Error, R>) =>
   effect.pipe(
@@ -79,6 +99,8 @@ export const run = (options: {
     if (options.target === "storefront") {
       return yield* storefront;
     }
+
+    yield* announcePayments(options.cwd);
 
     const medusa = supervise(
       "Medusa",

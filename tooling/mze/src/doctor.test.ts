@@ -8,6 +8,7 @@ import { Output } from "./output.ts";
 
 const runDoctor = (options: {
   readonly bunFailure?: ChildCommand.Error;
+  readonly contractProblem?: string;
   readonly interrupt?: boolean;
   readonly redisHealth: "healthy" | "starting";
   readonly route?: string;
@@ -20,7 +21,6 @@ const runDoctor = (options: {
       for (const app of ["storefront", "medusa"]) {
         const directory = path.join(cwd, "apps", app);
         yield* fs.makeDirectory(directory, { recursive: true });
-        yield* fs.writeFileString(path.join(directory, ".env"), "TEST=true\n");
       }
 
       const written = yield* Ref.make<Array<Output.Event>>([]);
@@ -34,18 +34,28 @@ const runDoctor = (options: {
                   exitCode: 0,
                   stderr: "",
                   stdout:
-                    spec.executable === "bun"
-                      ? "1.5.0\n"
-                      : spec.executable === "portless" && spec.arguments[0] === "--version"
-                        ? "portless 0.15.5\n"
-                        : spec.executable === "portless" && spec.arguments[0] === "list"
-                          ? (options.route ?? "No active routes.\n")
-                          : spec.arguments.includes("ps")
-                            ? JSON.stringify([
-                                { Health: "healthy", Service: "postgres" },
-                                { Health: options.redisHealth, Service: "redis" },
-                              ])
-                            : "ok\n",
+                    spec.executable === "varlock"
+                      ? JSON.stringify({
+                          config: { ITEM: { isSensitive: false } },
+                          errors:
+                            options.contractProblem === undefined
+                              ? {}
+                              : { configItems: { ITEM: options.contractProblem } },
+                          overrideKeys: [],
+                          sources: [],
+                        })
+                      : spec.executable === "bun"
+                        ? "1.5.0\n"
+                        : spec.executable === "portless" && spec.arguments[0] === "--version"
+                          ? "portless 0.15.5\n"
+                          : spec.executable === "portless" && spec.arguments[0] === "list"
+                            ? (options.route ?? "No active routes.\n")
+                            : spec.arguments.includes("ps")
+                              ? JSON.stringify([
+                                  { Health: "healthy", Service: "postgres" },
+                                  { Health: options.redisHealth, Service: "redis" },
+                                ])
+                              : "ok\n",
                 }),
         run: () => Effect.void,
       });
@@ -77,6 +87,25 @@ it.effect("rejects services that are not healthy", () =>
       expect(error.failures).toEqual(["services"]);
     }
     expect(written.every(({ stream }) => stream === "stdout")).toBe(true);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("reports the item that breaks an environment contract", () =>
+  Effect.gen(function* () {
+    const { error, written } = yield* runDoctor({
+      contractProblem: "Value is required but is currently empty",
+      redisHealth: "healthy",
+    });
+
+    expect(error).toMatchObject({ failures: ["storefront environment", "medusa environment"] });
+    expect(written).toContainEqual(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          detail: "ITEM: Value is required but is currently empty.",
+          name: "medusa environment",
+        }),
+      }),
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

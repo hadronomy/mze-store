@@ -2,7 +2,7 @@ import { defineConfig } from "@medusajs/framework/utils";
 import { resolve } from "node:path";
 import { ENV as RESOLVED } from "varlock/init-server";
 import { adminFavicon } from "~/admin/favicon";
-import { STRIPE_MODULE_ID } from "~/payment/stripe";
+import { STRIPE_KEY_WITHOUT_ACCOUNT, STRIPE_MODULE_ID } from "~/payment/stripe";
 import type { CoercedEnvSchema } from "./env";
 
 // The value comes from `varlock/init-server`, which is CommonJS, and the type
@@ -57,7 +57,7 @@ export default defineConfig({
           {
             resolve: "@medusajs/medusa/payment-stripe",
             id: STRIPE_MODULE_ID,
-            options: { apiKey: ENV.STRIPE_API_KEY },
+            options: { apiKey: ENV.STRIPE_API_KEY ?? STRIPE_KEY_WITHOUT_ACCOUNT },
           },
         ],
       },

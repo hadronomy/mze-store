@@ -11,7 +11,6 @@ why it is neither bundled nor bundle-able.
 
 ```sh
 bun run mze services start
-cp apps/medusa/.env.template apps/medusa/.env
 bun --cwd apps/medusa run db:migrate
 bun --cwd apps/medusa run seed
 bun --cwd apps/medusa run seed:probe   # development only, see below
@@ -26,9 +25,9 @@ URL. See the [Portless integration note](../../docs/research/portless-integratio
 Or run `docker compose up medusa` from the repository root to run the backend in
 a container. Compose starts its PostgreSQL, Redis, and migration dependencies.
 
-Before you run Medusa directly, set `STRIPE_API_KEY` in `apps/medusa/.env`.
-For Compose, set it in the shell or in the repository `.env` file. Use a Stripe
-test secret key for local development.
+Medusa starts without a Stripe account, with payments off. To turn them on, save a
+Stripe test key with `bun run mze env set STRIPE_API_KEY`. For Compose, set the key
+in the shell or in the repository `.env` file.
 
 Go through `bun run`, not the `medusa` binary directly: bun links it into this
 package's own `node_modules/.bin`, never the workspace root (ADR-0001), so a

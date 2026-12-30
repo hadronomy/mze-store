@@ -2,6 +2,7 @@ import { Chalk, chalkStderr, type ChalkInstance } from "chalk";
 import { Clock, Context, Effect, Layer, Option, Stdio, Stream } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
+import type { Environment } from "./environment.ts";
 import type { Phase } from "./phase.ts";
 import { elapsed, Renderer } from "./renderer.ts";
 
@@ -45,6 +46,10 @@ export type Event =
       /** Which running phase produced this chunk, when the caller runs inside one. */
       readonly phase?: string;
       readonly event: "child-output";
+    })
+  | (BaseEvent & {
+      readonly data: Environment.Item;
+      readonly event: "environment";
     })
   | (BaseEvent & {
       readonly data: { readonly exitCode: number; readonly message: string };
@@ -118,6 +123,27 @@ const indent = (text: string, prefix = "  "): string =>
     .map((line) => `${prefix}${line}`)
     .join("\n");
 
+function environmentRow(item: Environment.Item, colors: ChalkInstance): string {
+  const origins = {
+    default: "default",
+    file: item.file ?? "file",
+    services: "set by mze when the services start",
+    shell: "shell",
+    unset: "not set",
+  } satisfies Record<Environment.Origin, string>;
+  const mark =
+    item.problem !== undefined
+      ? colors.red("✗")
+      : item.origin === "unset"
+        ? colors.dim("○")
+        : colors.green("✓");
+  // Pad before coloring: escape codes count as characters.
+  const name = colors.bold(item.name.padEnd(20));
+  const kind = item.sensitive ? colors.dim(" · secret") : "";
+  const problem = item.problem === undefined ? "" : `\n${indent(colors.red(item.problem), "    ")}`;
+  return `${mark} ${colors.dim(item.application.padEnd(11))}${name}${origins[item.origin]}${kind}${problem}\n`;
+}
+
 function humanText(event: Event, colors: ChalkInstance): string {
   if (event.event === "child-output") {
     return event.data;
@@ -133,6 +159,10 @@ function humanText(event: Event, colors: ChalkInstance): string {
     event.event === "phase-skipped"
   ) {
     return "";
+  }
+
+  if (event.event === "environment") {
+    return environmentRow(event.data, colors);
   }
 
   if (event.event === "failed") {

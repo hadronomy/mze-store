@@ -50,6 +50,12 @@ ADR-0012 pins the Medusa backend to ts-node 10.9.2, which refuses ESM. `varlock/
 
 - **A pre-commit scan guards the values the schema knows are secret.** `varlock scan --staged` resolves each application's sensitive values, a developer's own `.env.local` included, then fails the commit if one appears in a staged file. It runs through the existing `staged` block in `vite.config.ts`, so `vp config` installs it with the hooks already in place. Two flags are load-bearing and neither is obvious: `--staged` reports paths from the git root, so the task runs there, while the root schema declares no resolvable secret — `--path` supplies the application schemas as entry points instead. Run from an application directory, the scan silently finds nothing, because git reports paths the application cannot resolve.
 
+- **Development values are public, and the same items are secret everywhere else.** `JWT_SECRET`, `COOKIE_SECRET` and `BETTER_AUTH_SECRET` resolve through `if(forEnv(development), …)` and are marked `@sensitive=not(forEnv(development))`. A new checkout therefore works without a file, a prompt or a generation step, with or without `mze`. Both images set `APP_ENV=production`, so a container that lacks one of these values stops and names it. The cost is that all checkouts share the local signing values, and that the commit scan skips a developer's own replacement for these three items.
+
+  Two alternatives lost. Varlock's `cache(randomHex(64))` returned a new value on each non-interactive run on macOS, because the Secure Enclave asks a person to approve every decrypt. A generated `.env.local` works, but it adds a file and leaves any command that runs before `mze` without a value.
+
+- **`STRIPE_API_KEY` is a real credential, so it has no committed value.** It is sensitive in every environment and optional only in development. Medusa then registers Stripe with a key that Stripe rejects, because the Region seed refers to the provider. `mze env set` checks a value against the contract before it writes `.env.local`.
+
 - **Telemetry is off for the whole repository.** varlock reports anonymous usage by default, and `varlock telemetry disable` writes only to the user's own config directory. The opt-out therefore lives in three places that do not read each other: `[env]` in `mise.toml` for developer shells, `ENV` in both build and runtime stages of each image, and the workflow `env` block for CI. Editing `mise.toml` invalidates `mise trust`, so each developer runs `mise trust` once after this change.
 
 ## Related

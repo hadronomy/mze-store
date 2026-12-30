@@ -80,15 +80,15 @@ Install the locked workspace dependencies:
 bun install --frozen-lockfile
 ```
 
-Run the interactive setup. It creates only missing environment files after
-confirmation, verifies Node, Bun, and Docker, and installs the Vite+ Git hooks:
+Run the setup. It verifies Node, Bun, and Docker, and installs the Vite+ Git hooks.
+It asks nothing and is safe to repeat, so agents run the same command. The
+committed `.env.schema` files supply the development values:
 
 ```sh
 bun run mze setup
 ```
 
-Set a Stripe test secret in `apps/medusa/.env`. Install the pinned Portless
-version, then start development:
+Install the pinned Portless version, then start development:
 
 ```sh
 bun add --global portless@0.15.5
@@ -98,6 +98,15 @@ bun run dev
 The development command starts or reuses PostgreSQL and Redis, waits for both
 services to become healthy, and injects their worktree ports without changing
 environment files. It then starts the Storefront and Medusa through Portless.
+Payments are off until you save a Stripe test key. `mze env` lists every item and
+its source, never its value:
+
+```sh
+bun run mze env
+bun run mze env set STRIPE_API_KEY              # hidden input
+bun run mze env set STRIPE_API_KEY < key.txt    # scripts and agents
+```
+
 Start only the Storefront when another worktree owns the shared Medusa route:
 
 ```sh
@@ -219,8 +228,8 @@ The Medusa Store API is the only API surface. The Storefront calls Medusa under
 It includes the Storefront, Medusa, PostgreSQL, Redis, and the Medusa migration
 job. It is not the production deployment target.
 
-Before you start the full stack, set `STRIPE_API_KEY` in the shell or the
-repository `.env` file.
+The stack starts without a Stripe account, with payments off. To turn them on, set
+`STRIPE_API_KEY` to a Stripe test key in the shell or the repository `.env` file.
 
 Start the complete stack with:
 

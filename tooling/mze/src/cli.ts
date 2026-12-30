@@ -7,6 +7,7 @@ import { Database } from "./database.ts";
 import { Dev } from "./dev.ts";
 import { Docker } from "./docker.ts";
 import { Doctor } from "./doctor.ts";
+import { Environment } from "./environment.ts";
 import { Output } from "./output.ts";
 import { Renderer } from "./renderer.ts";
 import { Reporter } from "./reporter.ts";
@@ -118,8 +119,22 @@ const execute = <A, E, R>(
   });
 
 const setup = Command.make("setup", {}, () =>
-  execute("setup", ({ cwd, mode, nodeVersion }) => Setup.run({ cwd, mode, nodeVersion })),
-).pipe(Command.withDescription("Prepare environment files and Git hooks."));
+  execute("setup", ({ cwd, nodeVersion }) => Setup.run({ cwd, nodeVersion })),
+).pipe(Command.withDescription("Check the local tools and install the Git hooks."));
+
+const environmentSet = Command.make("set", { name: Argument.String("name") }, ({ name }) =>
+  execute("env set", ({ cwd, mode }) => Environment.set({ cwd, mode, name })),
+).pipe(
+  Command.withDescription(
+    "Save your own value in the ignored .env.local file. Asks for it with hidden input, or reads it from stdin.",
+  ),
+);
+const environment = Command.make("env", {}, () =>
+  execute("env", ({ cwd }) => Environment.list(cwd)),
+).pipe(
+  Command.withDescription("List each environment item and its source, without the values."),
+  Command.withSubcommands([environmentSet]),
+);
 
 const doctor = Command.make("doctor", {}, () =>
   execute("doctor", ({ cwd, nodeVersion, platform }) => Doctor.run({ cwd, nodeVersion, platform })),
@@ -241,6 +256,7 @@ const docker = Command.make("docker").pipe(
 export const command = root.pipe(
   Command.withSubcommands([
     setup,
+    environment,
     doctor,
     dev,
     build,
