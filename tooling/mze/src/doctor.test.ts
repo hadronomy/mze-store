@@ -35,7 +35,7 @@ const runDoctor = (options: {
                   stderr: "",
                   stdout:
                     spec.executable === "bun"
-                      ? "1.3.14\n"
+                      ? "1.5.0\n"
                       : spec.executable === "portless" && spec.arguments[0] === "--version"
                         ? "portless 0.15.5\n"
                         : spec.executable === "portless" && spec.arguments[0] === "list"
@@ -51,7 +51,7 @@ const runDoctor = (options: {
       });
       const error = yield* Doctor.run({
         cwd,
-        nodeVersion: "24.18.1",
+        nodeVersion: "26.15.1",
         platform: "linux",
       }).pipe(
         Effect.provideService(ChildCommand.Service, childCommands),

@@ -2,7 +2,7 @@
 
 This decision replaces the state machine and reporting interface in
 [ADR-0029](0029-mze-phases-become-a-graph-and-effect-machine-models-their-state.md).
-The dependency graph, output version and renderer lifetime stay the same.
+The output version and renderer lifetime stay the same.
 
 ## Decision
 
@@ -14,6 +14,12 @@ There is no public handle for starting or finishing a phase separately.
 `Phase.all` visits shared nodes once per graph. It rejects cycles and duplicate
 names on distinct nodes. Node identity controls scheduling. The name identifies
 a row in the terminal and the NDJSON stream.
+
+In `mze check`, type-aware lint waits for the application type checks.
+Medusa replaces its generated declarations during the build. Oxlint reads
+those files through the Medusa TypeScript configuration even when its own
+file scan excludes generated paths. Package and application type checks
+can still run concurrently.
 
 Each run allocates its own completion signals. A node releases dependent work
 after its last report. A separate `Deferred<never, E>` stores the first typed

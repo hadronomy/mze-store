@@ -19,8 +19,6 @@ async function withRedis<T>(use: (redis: Redis) => Promise<T>): Promise<T> {
 }
 
 medusaIntegrationTestRunner({
-  inApp: true,
-  env: {},
   hooks: {
     // Empty the database before the backend starts. Every key found after this
     // point comes from this run, and not from a run before it.

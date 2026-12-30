@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.0 - 2026-12-30
+
+- The rule uses the native Oxlint plugin API. The `effect-oxlint` fork is gone.
+- Module resolution uses the TypeScript 7.1 API from `typescript/sync`.
+- The rule leaves a specifier alone when its source contains an escape. The
+  previous fix could write an unterminated string.
+- Baseline report schema 4 removes the `FileContext` lifecycle.
+
 ## 0.0.0 - 2026-08-13
 
 - The project rule uses Oxlint's `createOnce` lifecycle. Static setup runs once.

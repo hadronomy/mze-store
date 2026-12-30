@@ -73,6 +73,11 @@ test("a cross-directory import uses the source surface alias and keeps its suffi
   );
 });
 
+test("a JavaScript extension selects the same TypeScript file", () => {
+  const filename = join(projectRoot, "src/features/view.ts");
+  expect(getPreferredSpecifier(filename, "../shared/value.js")).toBe("~/shared/value.js");
+});
+
 test("a same-directory import uses ./", () => {
   const filename = join(projectRoot, "src/features/view.ts");
 
@@ -135,7 +140,7 @@ test("vp lint --fix applies the plugin once and is idempotent", { timeout: 30_00
       `{ "compilerOptions": { "moduleResolution": "bundler", "paths": { "~/*": ["./src/*"] } } }`,
     );
     await writeFile(join(cliProjectRoot, "src/shared/value.ts"), "export const value = 1;\n");
-    await writeFile(sourcePath, `import { value } from "../shared/value";\nvoid value;\n`);
+    await writeFile(sourcePath, `import { value } from "../shared/value";\nexport { value };\n`);
 
     const runLintFix = () =>
       execFileAsync(resolve(workspaceRoot, "node_modules/.bin/vp"), ["lint", "--fix", sourcePath], {
@@ -146,7 +151,7 @@ test("vp lint --fix applies the plugin once and is idempotent", { timeout: 30_00
     const firstResult = await readFile(sourcePath, "utf8");
     await runLintFix();
 
-    expect(firstResult).toBe(`import { value } from "~/shared/value";\nvoid value;\n`);
+    expect(firstResult).toBe(`import { value } from "~/shared/value";\nexport { value };\n`);
     expect(await readFile(sourcePath, "utf8")).toBe(firstResult);
   } finally {
     await rm(cliProjectRoot, { recursive: true, force: true });
@@ -186,7 +191,7 @@ test(
           `const part = "value";`,
           "void import(`../shared/${part}`);",
           `function local(require: (path: string) => unknown) { require("../shared/value"); }`,
-          `void value; void valueModule; const typed: Value = 1; void typed; void local;`,
+          `const typed: Value = 1; export { value, valueModule, typed, local };`,
           "",
         ].join("\n"),
       );
@@ -212,7 +217,7 @@ test(
           `const part = "value";`,
           "void import(`../shared/${part}`);",
           `function local(require: (path: string) => unknown) { require("../shared/value"); }`,
-          `void value; void valueModule; const typed: Value = 1; void typed; void local;`,
+          `const typed: Value = 1; export { value, valueModule, typed, local };`,
           "",
         ].join("\n"),
       );
@@ -221,3 +226,13 @@ test(
     }
   },
 );
+
+test("vp lint --fix keeps escaped specifiers valid", { timeout: 30_000 }, async () => {
+  await writeProjectFile("src/shared/it's.ts", "export {};\n");
+  const source = String.raw`export * from '../shared/it\'s';` + "\n";
+  const file = await writeProjectFile("src/features/escaped.ts", source);
+  await execFileAsync(resolve(workspaceRoot, "node_modules/.bin/vp"), ["lint", "--fix", file], {
+    cwd: workspaceRoot,
+  });
+  expect(await readFile(file, "utf8")).toBe(source);
+});

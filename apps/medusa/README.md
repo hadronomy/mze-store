@@ -49,9 +49,10 @@ Run this command from the repository root:
 bun run check
 ```
 
-CI runs the same command. The Medusa workspace maps its task to `medusa build`.
-This build generates `.medusa/types` before it compiles the backend and the
-admin dashboard. A bare `tsc --noEmit` does not prove that the backend builds.
+CI runs the same command. The Medusa task runs `medusa build`, which generates
+`.medusa/types` and compiles the backend and the admin dashboard. It then runs
+`tsc --noEmit` for the backend and again for the admin, because `medusa build`
+does not type-check the admin or the integration tests.
 
 ## The seed
 
@@ -180,18 +181,14 @@ verify that one when you run the backend.
 reason that ADR-0001 forbids a direct `@mikro-orm/*`: the test client and the
 modules under test must use one copy of the driver, and not two.
 
-## React is pinned to 18
-
-`@medusajs/dashboard` — the admin UI the bundler pulls in — requires React 18,
-so the admin bundle cannot use the workspace catalog's React 19. The two never
-meet: this app and the storefront resolve their own copies.
+## Dependencies that nothing here imports
 
 `@medusajs/dashboard` looks unused — nothing here imports it — but it is a fifth
 member of ADR-0001's list of dependencies you must declare anyway. The generated
 admin entry does `@import "@medusajs/dashboard/css"`, resolved from this
 directory rather than from the bundler's, so under bun's isolated layout dropping
-it fails the build with `ENOENT ... '@medusajs/dashboard/css'`. It also owns the
-React 18 constraint. `@medusajs/admin-shared` is declared alongside it.
+it fails the build with `ENOENT ... '@medusajs/dashboard/css'`. `@medusajs/admin-shared` and
+`@medusajs/cloud` are declared for the same reason.
 
 Admin extensions will additionally want `@medusajs/ui` and a
 `@tanstack/react-query` matching the dashboard's pinned copy; the phase that adds

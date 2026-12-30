@@ -24,7 +24,7 @@ module.exports = {
       },
     ],
   },
-  testEnvironment: "node",
+  preset: "@medusajs/test-utils",
   moduleFileExtensions: ["js", "ts", "json"],
   moduleNameMapper: {
     "^~/(.*)$": "<rootDir>/src/$1",

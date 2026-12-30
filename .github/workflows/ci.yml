@@ -32,13 +32,13 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: 24.18.1
+          node-version: 26.15.1
           package-manager-cache: false
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.3.14
+          bun-version: 1.5.0
 
       - name: Find the Bun download cache
         id: bun-cache-path
@@ -49,7 +49,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.bun-cache-path.outputs.path }}
-          key: bun-download-${{ runner.os }}-${{ runner.arch }}-node24.18.1-bun1.3.14-${{ hashFiles('bun.lock') }}
+          key: bun-download-${{ runner.os }}-${{ runner.arch }}-node26.15.1-bun1.5.0-${{ hashFiles('bun.lock') }}
 
       - name: Start the install timer
         run: echo "INSTALL_STARTED=$(date +%s)" >> "$GITHUB_ENV"
@@ -65,11 +65,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ runner.arch }}-node24.18.1-bun1.3.14-v1-${{ hashFiles('bun.lock', 'vite.config.ts', 'package.json', 'mise.toml') }}-${{ github.event.pull_request.number || github.ref_name }}-${{ github.sha }}
+          key: vite-task-${{ runner.os }}-${{ runner.arch }}-node26.15.1-bun1.5.0-v1-${{ hashFiles('bun.lock', 'vite.config.ts', 'package.json', 'mise.toml') }}-${{ github.event.pull_request.number || github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            vite-task-${{ runner.os }}-${{ runner.arch }}-node24.18.1-bun1.3.14-v1-${{ hashFiles('bun.lock', 'vite.config.ts', 'package.json', 'mise.toml') }}-${{ github.event.pull_request.number || github.ref_name }}-
-            vite-task-${{ runner.os }}-${{ runner.arch }}-node24.18.1-bun1.3.14-v1-${{ hashFiles('bun.lock', 'vite.config.ts', 'package.json', 'mise.toml') }}-
-            vite-task-${{ runner.os }}-${{ runner.arch }}-node24.18.1-bun1.3.14-v1-
+            vite-task-${{ runner.os }}-${{ runner.arch }}-node26.15.1-bun1.5.0-v1-${{ hashFiles('bun.lock', 'vite.config.ts', 'package.json', 'mise.toml') }}-${{ github.event.pull_request.number || github.ref_name }}-
+            vite-task-${{ runner.os }}-${{ runner.arch }}-node26.15.1-bun1.5.0-v1-${{ hashFiles('bun.lock', 'vite.config.ts', 'package.json', 'mise.toml') }}-
+            vite-task-${{ runner.os }}-${{ runner.arch }}-node26.15.1-bun1.5.0-v1-
 
       - name: Add workspace binaries to PATH
         run: echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
@@ -153,13 +153,13 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: 24.18.1
+          node-version: 26.15.1
           package-manager-cache: false
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.3.14
+          bun-version: 1.5.0
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -169,7 +169,7 @@ jobs:
         run: >-
           ./node_modules/.bin/vp test bench --run
           tooling/oxlint/test/visitor.bench.ts
-          --outputJson "$RUNNER_TEMP/oxlint-benchmark.json"
+          --reporter=json --outputFile "$RUNNER_TEMP/oxlint-benchmark.json"
 
       - name: Preserve Oxlint benchmark results
         if: always()
@@ -200,13 +200,13 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: 24.18.1
+          node-version: 26.15.1
           package-manager-cache: false
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.3.14
+          bun-version: 1.5.0
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -220,7 +220,7 @@ jobs:
           docker run --rm
           --volume "$PWD:/workspace"
           --workdir /workspace
-          node:24.18.1-bookworm@sha256:19cd848a0e073d34bd8cd5545a1b6b4d28489b3e3b607366621ced442bd5f6b4
+          node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
           ./node_modules/.bin/vp test tooling/mze/src/cli.live.test.ts
 
   docker-integration:

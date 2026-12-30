@@ -26,18 +26,18 @@
     "test": "vp run build && vp test --dir test"
   },
   "dependencies": {
-    "@oxlint/plugins": "1.78.0",
-    "effect": "4.0.0-rc.109",
-    "effect-oxlint": "https://github.com/hadronomy/effect-oxlint/archive/ef3bfa21d55db6227391720ce52726bfc116f32f.tar.gz",
+    "@oxlint/plugins": "1.99.0",
+    "effect": "catalog:",
     "typescript": "catalog:"
   },
   "devDependencies": {
-    "@effect/vitest": "4.0.0-rc.109",
+    "@effect/vitest": "catalog:",
     "@mze-store/config": "workspace:*",
     "@types/node": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
-    "node": ">=24.18.1"
+    "node": ">=26.15.1"
   }
 }

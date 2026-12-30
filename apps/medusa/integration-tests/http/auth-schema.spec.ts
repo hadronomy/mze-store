@@ -11,8 +11,6 @@ type AccountOrOperatorTable = {
 };
 
 medusaIntegrationTestRunner({
-  inApp: true,
-  env: {},
   testSuite: ({ dbConfig, dbConnection }) => {
     beforeAll(async () => {
       const authDb = drizzle(dbConfig.clientUrl);

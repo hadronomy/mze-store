@@ -26,7 +26,7 @@ Use a named lint suppression for a rare exception. Vite+ reports unused suppress
 
 Oxlint JavaScript plugins are an alpha API. The CLI integration test protects this local plugin from upstream API changes. Keep the local plugin packages on the same current `@oxlint/plugins` version.
 
-The project-specific rule owns its Effect plan, visitors, and compiled rule in its own module. Import it from `@mze-store/oxlint/rules`. The plugin entry point only maps that rule to its Oxlint name.
+The rule uses the native `createOnce` API from `@oxlint/plugins`. The plugin entry point only maps that rule to its Oxlint name.
 
 The directory is a private workspace package. Run these commands from the repository root:
 
@@ -56,52 +56,24 @@ no change. Computed imports and a locally shadowed `require` must stay unchanged
 The filename test supplies a virtual filename and a different physical filename.
 Module resolution must use the physical filename.
 
-The `createOnce` context has this lifecycle:
-
-| Phase                              | Available context                                    |
-| ---------------------------------- | ---------------------------------------------------- |
-| Static setup                       | Decoded options and services from a static `Layer`   |
-| `before`                           | The current `FileContext`                            |
-| Effectful and synchronous visitors | The current `FileContext`                            |
-| `after`                            | The current `FileContext` until the callback returns |
-
-`FileContext` contains the rule ID, both filenames, working directory, options,
-source code, language options, settings, and report functions. It is not
-available during static setup or after `after` returns.
-
 Run the baseline with:
 
 ```sh
 vp test --run tooling/oxlint/test/baseline.test.ts
 ```
 
-## Certified versions
+## Host version
 
-The package supports this exact cohort:
-
-| Surface                            | Version      |
-| ---------------------------------- | ------------ |
-| Node                               | 24.18.1      |
-| Bun package manager                | 1.3.14       |
-| Effect and `@effect/vitest`        | 4.0.0-rc.109 |
-| `effect-oxlint` fork               | `ef3bfa21`   |
-| Local `@oxlint/plugins` dependency | 1.78.0       |
-| Direct Oxlint dependency           | 1.78.0       |
-| Vite+                              | 0.2.6        |
-| Oxlint hosted by Vite+             | 1.75.0       |
-| Plugin API hosted by Vite+         | 1.73.0       |
-| TypeScript lock resolution         | 6.0.3        |
-
-The local plugin API and the Vite+ host API are separate compatibility
-surfaces. The package compiles with 1.78.0. The real Vite+ consumer test loads
-the result through the 1.73.0 host API and Oxlint 1.75.0.
+Vite+ hosts the plugin with its bundled Oxlint. `test/certification.test.ts` reads
+that version from `vp toolchain --json` and requires the same version of
+`@oxlint/plugins`.
 
 ## Performance benchmark
 
-`test/visitor.bench.ts` measures batches of 10,000 callbacks for
-`Visitor.onSync` and `Visitor.onEffect`. It also measures the complete real Vite+
-consumer fixture. Vitest records the mean, standard deviation, percentiles,
-relative margin of error, and sample count.
+`test/visitor.bench.ts` measures three workloads: a batch of 10,000 package
+imports that the rule ignores, one directory import that it resolves, and the
+complete Vite+ consumer fixture. Vitest records the mean, percentiles, relative
+margin of error, and sample count.
 
 Run the benchmark with:
 
@@ -109,7 +81,7 @@ Run the benchmark with:
 vp test bench tooling/oxlint/test/visitor.bench.ts
 ```
 
-CI publishes the JSON and text reports as informational artifacts. Benchmark
+CI publishes the JSON report as an informational artifact. Benchmark
 results do not block a pull request. The hosted runner does not provide a fixed
 CPU model, so an absolute timing limit is not a portable code contract.
 

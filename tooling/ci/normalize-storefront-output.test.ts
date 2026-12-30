@@ -10,7 +10,7 @@ const normalizationScript = fileURLToPath(
   new URL("./normalize-storefront-output.mjs", import.meta.url),
 );
 
-const serverFixture = `//#region #nitro/virtual/public-assets-data
+const serverFixture = `// #nitro/virtual/public-assets-data
 var public_assets_data_default = {
 \t"/assets/z.js": {
 \t\t"mtime": "2026-08-13T22:40:57.063Z",
@@ -21,7 +21,7 @@ var public_assets_data_default = {
 \t\t"path": "../public/assets/a.js"
 \t}
 };
-//#endregion
+const following = "leave this alone";
 `;
 
 it("normalizes Nitro build dates and public asset metadata", async () => {
@@ -40,6 +40,7 @@ it("normalizes Nitro build dates and public asset metadata", async () => {
   const firstBuildInfo = await readFile(`${directory}/nitro.json`, "utf8");
 
   expect(JSON.parse(firstBuildInfo)).toMatchObject({ date: "2026-08-13T20:00:00.000Z" });
+  expect(firstServer).toContain('const following = "leave this alone";');
   expect(firstServer.indexOf('"/assets/a.js"')).toBeLessThan(firstServer.indexOf('"/assets/z.js"'));
   expect(firstServer.match(/2026-08-13T20:00:00.000Z/gu)).toHaveLength(2);
 

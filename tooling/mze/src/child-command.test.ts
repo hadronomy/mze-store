@@ -65,6 +65,22 @@ it.live("returns the exact nonzero child exit code", () => {
   }).pipe((effect) => provideLiveChildCommand(effect, outputLayer));
 });
 
+it.live("keeps the stderr tail when a signal stops a child", () =>
+  Effect.gen(function* () {
+    const commands = yield* ChildCommand.Service;
+    const failure = yield* commands
+      .capture({
+        executable: process.execPath,
+        arguments: [
+          "-e",
+          'process.stderr.write("stopping", () => process.kill(process.pid, "SIGTERM"))',
+        ],
+      })
+      .pipe(Effect.flip);
+    expect(failure).toMatchObject({ _tag: "CommandFailed", exitCode: 143, stderr: "stopping" });
+  }).pipe(provideLiveChildCommand),
+);
+
 it.live("reports a missing executable with exit code 127", () =>
   Effect.gen(function* () {
     const commands = yield* ChildCommand.Service;

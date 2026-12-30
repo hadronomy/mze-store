@@ -59,11 +59,17 @@ it("names every phase before any of them run", () => {
     "oxlint plugin",
     "packages",
     "tooling types",
-    "format and lint",
     "package types",
     "app types",
+    "format and lint",
   ]);
   expect(Phase.names(Tasks.lint("/repo"))).toEqual(["oxlint plugin", "packages", "lint"]);
+});
+
+it("waits for Medusa to finish generating declarations before type-aware lint", () => {
+  const graph = Tasks.check("/repo");
+  const lint = graph.nodes.find((node) => node.name === "format and lint");
+  expect(lint?.dependencies.map((node) => node.name)).toContain("app types");
 });
 
 it("apps depends only on packages, not on oxlint plugin", () => {

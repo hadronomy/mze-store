@@ -55,19 +55,8 @@ export const build = (cwd: string) => {
   return Phase.all(oxlintPlugin, apps);
 };
 
-/**
- * `oxlint plugin`'s own `check-types` task depends on its own `build` task
- * (declared in `tooling/oxlint/vite.config.ts`), so Vite+'s graph builds it
- * before `format and lint` needs the built plugin — this command never has to
- * ask for that build directly.
- *
- * `format and lint` reads source through the built plugin, not through any
- * package's `dist/`, so it depends only on `oxlint plugin`. `package types`
- * and `app types` read declarations, so they depend only on `packages`.
- * `tooling types` and `packages` share no dependency with anything else here
- * and run alongside whatever else is ready.
- */
 export const check = (cwd: string) => {
+  // Vite+ builds the plugin as a prerequisite of its type check.
   const oxlintPlugin = Phase.make(
     "oxlint plugin",
     vpRun(cwd, ["--filter", "@mze-store/oxlint", "check-types"]),
@@ -76,9 +65,6 @@ export const check = (cwd: string) => {
   const toolingTypes = Phase.make(
     "tooling types",
     vpRun(cwd, ["--filter", "@mze-store/mze", "check-types"]),
-  );
-  const formatAndLint = Phase.make("format and lint", vp(cwd, ["check"])).pipe(
-    Phase.after(oxlintPlugin),
   );
   const packageTypes = Phase.make(
     "package types",
@@ -89,7 +75,14 @@ export const check = (cwd: string) => {
     vpRun(cwd, ["--filter", "./apps/*", "check-types"]),
   ).pipe(Phase.after(packages));
 
-  return Phase.all(oxlintPlugin, packages, toolingTypes, formatAndLint, packageTypes, appTypes);
+  // One run reports every format and lint failure.
+  // Type-aware lint reads .medusa/types through tsconfig while Medusa's build replaces it.
+  const formatAndLint = Phase.make(
+    "format and lint",
+    vp(cwd, ["check", "--continue-on-error"]),
+  ).pipe(Phase.after(oxlintPlugin), Phase.after(appTypes));
+
+  return Phase.all(oxlintPlugin, packages, toolingTypes, packageTypes, appTypes, formatAndLint);
 };
 
 /**
@@ -132,7 +125,6 @@ export const test = (cwd: string, target: "e2e" | "workspace") =>
   target === "e2e"
     ? run(cwd, "playwright", ["test", "--config=e2e/playwright.config.ts"])
     : Effect.gen(function* () {
-        yield* vpRun(cwd, ["--filter", "@mze-store/oxlint", "build"]);
         const environment = yield* Services.start(cwd);
         yield* run(cwd, "vp", ["test"], environment);
         yield* run(cwd, "vp", ["run", "--filter", "medusa", "test"], environment);

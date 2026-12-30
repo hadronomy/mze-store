@@ -275,7 +275,7 @@ preload = ["varlock/auto-load"]
 ```
 
 > If you do this, you will no longer have to use `bun run varlock run --
-yourscript` or use `import 'varlock/auto-load'` in your code!
+> yourscript` or use `import 'varlock/auto-load'` in your code!
 
 It comes with a documented caution: do not use preload with a framework
 integration, because those integrations watch `.env` files for live reload.
@@ -645,7 +645,7 @@ pass contradicts:
    The correct statement is narrower: the hook extends the report and cannot
    replace it, because auto-load writes varlock's stderr first.
 3. **"What you can build is a wrapper that parses `varlock load --format
-json-full` and reprints it — which means running resolution twice, or
+   json-full` and reprints it — which means running resolution twice, or
    wrapping the wrapper."** Wrong since 1.16.0. Blob reuse skips the second
    resolution when the directory matches, and the hook path costs no second
    resolution at all.

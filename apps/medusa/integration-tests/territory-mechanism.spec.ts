@@ -54,8 +54,6 @@ const TOY_DECLARATION = {
 } as const satisfies TerritoryDeclaration<"pt", ToyProvinceCode>;
 
 medusaIntegrationTestRunner({
-  inApp: true,
-  env: {},
   testSuite: ({ getContainer }) => {
     beforeAll(async () => {
       await seedTerritory(getContainer(), TOY_DECLARATION);

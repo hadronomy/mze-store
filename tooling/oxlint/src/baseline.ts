@@ -7,7 +7,7 @@ import { Schema } from "effect";
 
 const workspaceRoot = resolve(import.meta.dirname, "../../..");
 const vpPath = resolve(workspaceRoot, "node_modules/.bin/vp");
-const baselineSeed = "effect-oxlint-baseline-v3";
+const baselineSeed = "oxlint-baseline-v4";
 
 interface ReferenceCase {
   readonly name: string;
@@ -82,7 +82,7 @@ const ignoredCases = [
 const trailingSource = [
   `const part = "value";`,
   ...ignoredCases.map(({ source }) => source),
-  `void value; void valueModule; const typed: Value = 1; void typed; void local;`,
+  `const typed: Value = 1; export { value, valueModule, typed, local };`,
   "",
 ];
 const originalSource = [...referenceCases.map(({ before }) => before), ...trailingSource].join(
@@ -110,28 +110,6 @@ const LintOutput = Schema.Struct({
 });
 const decodeLintOutput = Schema.decodeUnknownSync(Schema.fromJsonString(LintOutput));
 
-export const createOnceContextContract = {
-  setup: {
-    available: ["decoded options", "static Layer services"],
-    fileContextAvailable: false,
-  },
-  fileCallbacks: {
-    phases: ["before", "effectful visitor", "synchronous visitor", "after"],
-    properties: [
-      "id",
-      "filename",
-      "physicalFilename",
-      "cwd",
-      "options",
-      "sourceCode",
-      "languageOptions",
-      "settings",
-      "report",
-      "reportEffect",
-    ],
-  },
-} as const;
-
 export interface BehaviorResult {
   readonly name: string;
   readonly diagnostic: {
@@ -148,7 +126,7 @@ export interface BehaviorResult {
 }
 
 export interface BaselineReport {
-  readonly schemaVersion: 3;
+  readonly schemaVersion: 4;
   readonly seed: typeof baselineSeed;
   readonly input: {
     readonly fileCount: number;
@@ -166,7 +144,6 @@ export interface BaselineReport {
     readonly cleanOnSecondRun: boolean;
     readonly outputBytes: number;
   };
-  readonly lifecycle: typeof createOnceContextContract;
 }
 
 const tsconfig = `{
@@ -272,7 +249,7 @@ export async function runOxlintBaseline(): Promise<BaselineReport> {
       };
     });
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       seed: baselineSeed,
       input: {
         fileCount: 2,
@@ -290,7 +267,6 @@ export async function runOxlintBaseline(): Promise<BaselineReport> {
         cleanOnSecondRun: secondFix === firstFix,
         outputBytes: Buffer.byteLength(firstFix),
       },
-      lifecycle: createOnceContextContract,
     };
   } finally {
     await rm(projectRoot, { recursive: true, force: true });

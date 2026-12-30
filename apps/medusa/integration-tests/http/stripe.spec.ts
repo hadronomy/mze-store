@@ -1,6 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { ProvinceCode } from "@mze-store/territory/spain";
-import nock from "nock";
 import { z } from "@medusajs/framework/zod";
 import { seedTerritoryProbe, type SeededProbe } from "~/territory/probe";
 import { seedTerritory, type SeededTerritory } from "~/territory/seed";
@@ -9,7 +8,6 @@ import { CURRENCY, SPAIN, SPAIN_DECLARATION } from "~/territory/spain";
 jest.setTimeout(120 * 1000);
 
 const PENINSULAR_PROVINCE: ProvinceCode = "es-m";
-const STRIPE_EMULATOR_PORT = 4_009;
 const STRIPE_PAYMENT_PROVIDER_ID = "pp_stripe_stripe";
 
 const StripePaymentIntentFormSchema = z.looseObject({
@@ -45,37 +43,35 @@ const StripeRequestHeadersSchema = z.object({
 
 type StripeRequestHeaders = z.infer<typeof StripeRequestHeadersSchema>;
 
-function decodeStripePaymentIntentBody(body: nock.Body): StripeDecodedPaymentIntentBody {
+function decodeStripePaymentIntentBody(body: string): StripeDecodedPaymentIntentBody {
   const raw = z.string().min(1).parse(body);
   return { form: StripePaymentIntentBodyCodec.decode(raw), raw };
 }
 
-function decodeStripeRequestHeaders(
-  headers: Readonly<Record<string, string>>,
-): StripeRequestHeaders {
+function decodeStripeRequestHeaders(headers: Headers): StripeRequestHeaders {
   return StripeRequestHeadersSchema.parse({
-    authorization: headers.authorization,
-    contentType: headers["content-type"],
+    authorization: headers.get("authorization"),
+    contentType: headers.get("content-type"),
   });
 }
 
 const startStripeEmulator = async () => {
   const { createEmulator } = await import("emulate");
-  return createEmulator({ service: "stripe", port: STRIPE_EMULATOR_PORT });
+  return createEmulator({ service: "stripe", port: 0 });
 };
 
 type StripeEmulator = Awaited<ReturnType<typeof startStripeEmulator>>;
 
 medusaIntegrationTestRunner({
-  inApp: true,
-  env: {},
   testSuite: ({ api, getContainer }) => {
     let seeded: SeededTerritory;
     let probe: SeededProbe;
     let stripeEmulator: StripeEmulator;
+    let nock: typeof import("nock", { with: { "resolution-mode": "import" } }).default;
     let capturedPaymentSessionId: string | undefined;
 
     beforeAll(async () => {
+      nock = (await import("nock")).default;
       stripeEmulator = await startStripeEmulator();
       seeded = await seedTerritory(getContainer(), SPAIN_DECLARATION);
       probe = await seedTerritoryProbe(getContainer(), seeded);
@@ -101,9 +97,9 @@ medusaIntegrationTestRunner({
     it("creates a Stripe Payment Intent through the Store API", async () => {
       const stripeBridge = nock("https://api.stripe.com")
         .post("/v1/payment_intents")
-        .reply(async function (_path, body) {
-          const { form, raw } = decodeStripePaymentIntentBody(body);
-          const headers = decodeStripeRequestHeaders(this.req.headers);
+        .reply(async (request: Request) => {
+          const { form, raw } = decodeStripePaymentIntentBody(await request.text());
+          const headers = decodeStripeRequestHeaders(request.headers);
           capturedPaymentSessionId = form["metadata[session_id]"];
 
           const response = await fetch(`${stripeEmulator.url}/v1/payment_intents`, {

@@ -19,11 +19,17 @@ interface Check {
  * is deliberately not exported, so it cannot be mistaken for a failure the
  * reporter has to render.
  */
-class DoctorCheckFailed extends Schema.TaggedError<DoctorCheckFailed>()("DoctorCheckFailed", {
+class DoctorCheckFailed extends Schema.TaggedError<
+  DoctorCheckFailed,
+  { readonly brand: unique symbol }
+>()("DoctorCheckFailed", {
   detail: Schema.String,
 }) {}
 
-export class DoctorFailed extends Schema.TaggedError<DoctorFailed>()("DoctorFailed", {
+export class DoctorFailed extends Schema.TaggedError<
+  DoctorFailed,
+  { readonly brand: unique symbol }
+>()("DoctorFailed", {
   exitCode: Schema.Int,
   failures: Schema.Array(Schema.String),
 }) {}
@@ -157,7 +163,7 @@ export const run = (options: {
       .capture({ executable: "bun", arguments: ["--version"] })
       .pipe(
         Effect.flatMap((result) =>
-          requireValue(result.stdout.trim() === "1.3.14", "Bun 1.3.14 is required."),
+          requireValue(result.stdout.trim() === "1.5.0", "Bun 1.5.0 is required."),
         ),
       );
     const docker = commands.capture({ executable: "docker", arguments: ["--version"] });
@@ -194,8 +200,8 @@ export const run = (options: {
         inspect(
           "node",
           requireValue(
-            options.nodeVersion === "24.18.1",
-            `Node 24.18.1 is required; found ${options.nodeVersion}.`,
+            options.nodeVersion === "26.15.1",
+            `Node 26.15.1 is required; found ${options.nodeVersion}.`,
           ),
         ),
         inspect("bun", bunVersion),

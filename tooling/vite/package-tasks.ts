@@ -39,8 +39,7 @@ export function packageBuildTask(command: string, dependencies: string[] = []) {
   return {
     command,
     dependsOn: dependencies.map(packageSelector),
-    input: packageInputs(dependencies),
-    output: [{ auto: true }],
+    cache: { input: packageInputs(dependencies), output: [{ auto: true }] },
   };
 }
 
@@ -48,7 +47,6 @@ export function packageTypecheckTask(dependencies: string[] = []) {
   return {
     command: "tsc --noEmit",
     dependsOn: dependencies.map(packageSelector),
-    input: packageInputs(dependencies),
-    output: [],
+    cache: { input: packageInputs(dependencies), output: [] },
   };
 }

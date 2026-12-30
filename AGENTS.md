@@ -7,7 +7,7 @@ boundary.
 
 ## Toolchain
 
-- Mise pins Node 24.18.1 and Bun 1.3.14 in [`mise.toml`](./mise.toml).
+- Mise pins Node 26.15.1 and Bun 1.5.0 in [`mise.toml`](./mise.toml).
 - Bun is the package manager. Node runs Medusa and the other Node processes.
 - Vite+ owns formatting, linting, tests, staged checks, and workspace tasks.
 - Oxlint and Oxfmt use [`vite.config.ts`](./vite.config.ts).
@@ -34,17 +34,23 @@ To add a package, create a directory with a `package.json` under `apps/`,
 `packages/`, or `tooling/`. Nothing else needs an edit: the workspace globs and
 both Dockerfiles name the directories rather than the packages.
 
-`tooling/mze` is a workspace package that pins typescript 7 and `@effect/tsgo`,
-so Effect diagnostics appear under `tsc` and not only in an editor. Its
-`prepare` script patches that binary on `bun install`. The rest of the
-repository stays on typescript 6 — see
-[ADR-0028](docs/adr/0028-mze-pins-typescript-7-for-effect-diagnostics.md).
-`mze check` runs the check through its `tooling types` phase.
+Every workspace compiles with TypeScript 7.1. `tooling/mze` runs the same
+version through `effect-tsgo tsc`, which adds the Effect diagnostics. Medusa
+also installs `@typescript/typescript6`, because its `ts-node` loader needs the
+TypeScript 6 library. See
+[ADR-0031](docs/adr/0031-one-compiler-for-the-workspace.md).
+
+Vite+ pins Oxlint, Oxfmt, Vite, Rolldown and Vitest as one set. Read the bundled
+versions with `vp toolchain`, and update them together with `vite-plus`. Keep
+`@oxlint/plugins` equal to the bundled Oxlint. A test enforces this.
 
 `bun run build`, `bun run check`, and `mze lint` report one row per phase and
 keep each task's output unless it fails. Pass `--verbose` for the full output,
 or `--json` for the NDJSON event stream. See
 [ADR-0027](docs/adr/0027-batch-commands-report-phase-rows.md).
+
+While you work, `vp test --changed` runs only the Vitest tests that your changes
+affect. Run `bun run test` before you finish.
 
 `bun run test` and direct Medusa development need PostgreSQL and Redis. Copy
 `apps/storefront/.env.template` and `apps/medusa/.env.template` before you run

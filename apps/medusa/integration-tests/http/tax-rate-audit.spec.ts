@@ -48,8 +48,6 @@ const TOY_DECLARATION = {
 } as const satisfies TerritoryDeclaration<"pt", "pt-30">;
 
 medusaIntegrationTestRunner({
-  inApp: true,
-  env: {},
   testSuite: function taxRateAuditTestSuite({ api, getContainer }) {
     it("records Province changes from two Operators once per idempotency key", async function () {
       const firstOperator = await signInAsOperator(getContainer(), api, {

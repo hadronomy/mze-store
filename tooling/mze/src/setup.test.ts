@@ -22,7 +22,7 @@ it.effect("keeps JSON setup mode read-only", () =>
 );
 
 it.effect("rejects setup in CI even when stdin is a terminal", () =>
-  Setup.run({ cwd: "/repo", mode: "human", nodeVersion: "24.18.1" }).pipe(
+  Setup.run({ cwd: "/repo", mode: "human", nodeVersion: "26.15.1" }).pipe(
     Effect.provideService(ChildCommand.Service, noCommands),
     Effect.provide(Stdio.layerTest({ stdinIsTerminal: Effect.succeed(true) })),
     Effect.provideService(
