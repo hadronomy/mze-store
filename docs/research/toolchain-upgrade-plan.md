@@ -23,12 +23,19 @@ sections keep the experiments from revision `75d36c7`, which led to these choice
 - `effect-tsgo tsc` in place of a patched binary. Two new Effect rules are errors.
 - The native Oxlint plugin API and the TypeScript 7.1 module resolver.
 - `vp check --continue-on-error`, so one run reports format and lint failures.
+- `vp hooks enable` in setup, and a doctor check for a worktree without a hook.
 - Vitest type assertions for the Province code union and the phase events.
 - The Vitest benchmark fixture and JSON reporter.
 - `Stdio.stderrIsTerminal`, and `exitStatus` for commands that a signal stops.
 
 ## Problems that the test suites did not report
 
+- Vite+ 1.x no longer creates `.vite-hooks/pre-commit`, and Git ignored the whole
+  directory. A new clone had no commit checks. The script is now committed.
+- Varlock stops a response that contains a sensitive value. The local database
+  password was `password`, a word in the admin bundle, so the admin page stayed
+  blank. The default is now `mze-local-postgres`. The container smoke tests load
+  the admin script.
 - The import fix removed the escape from `'../shared/it\'s'` and broke the string.
   The rule now leaves an escaped specifier alone.
 - Better Auth 1.7 removed the `issuer` column. The migration stops if it finds an

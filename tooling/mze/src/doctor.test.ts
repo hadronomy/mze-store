@@ -9,6 +9,7 @@ import { Output } from "./output.ts";
 const runDoctor = (options: {
   readonly bunFailure?: ChildCommand.Error;
   readonly contractProblem?: string;
+  readonly hookInstalled?: boolean;
   readonly interrupt?: boolean;
   readonly redisHealth: "healthy" | "starting";
   readonly route?: string;
@@ -21,6 +22,10 @@ const runDoctor = (options: {
       for (const app of ["storefront", "medusa"]) {
         const directory = path.join(cwd, "apps", app);
         yield* fs.makeDirectory(directory, { recursive: true });
+      }
+
+      if (options.hookInstalled !== false) {
+        yield* fs.writeFileString(path.join(cwd, "pre-commit"), "vp staged\n");
       }
 
       const written = yield* Ref.make<Array<Output.Event>>([]);
@@ -44,18 +49,20 @@ const runDoctor = (options: {
                           overrideKeys: [],
                           sources: [],
                         })
-                      : spec.executable === "bun"
-                        ? "1.5.0\n"
-                        : spec.executable === "portless" && spec.arguments[0] === "--version"
-                          ? "portless 0.15.5\n"
-                          : spec.executable === "portless" && spec.arguments[0] === "list"
-                            ? (options.route ?? "No active routes.\n")
-                            : spec.arguments.includes("ps")
-                              ? JSON.stringify([
-                                  { Health: "healthy", Service: "postgres" },
-                                  { Health: options.redisHealth, Service: "redis" },
-                                ])
-                              : "ok\n",
+                      : spec.executable === "git"
+                        ? "pre-commit\n"
+                        : spec.executable === "bun"
+                          ? "1.5.0\n"
+                          : spec.executable === "portless" && spec.arguments[0] === "--version"
+                            ? "portless 0.15.5\n"
+                            : spec.executable === "portless" && spec.arguments[0] === "list"
+                              ? (options.route ?? "No active routes.\n")
+                              : spec.arguments.includes("ps")
+                                ? JSON.stringify([
+                                    { Health: "healthy", Service: "postgres" },
+                                    { Health: options.redisHealth, Service: "redis" },
+                                  ])
+                                : "ok\n",
                 }),
         run: () => Effect.void,
       });
@@ -87,6 +94,14 @@ it.effect("rejects services that are not healthy", () =>
       expect(error.failures).toEqual(["services"]);
     }
     expect(written.every(({ stream }) => stream === "stdout")).toBe(true);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("reports a worktree where Git skips the pre-commit hook", () =>
+  Effect.gen(function* () {
+    const { error } = yield* runDoctor({ hookInstalled: false, redisHealth: "healthy" });
+
+    expect(error).toMatchObject({ _tag: "DoctorFailed", failures: ["git hooks"] });
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

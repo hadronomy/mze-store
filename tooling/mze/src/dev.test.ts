@@ -54,10 +54,10 @@ it.effect("starts a Storefront with discovered service ports", () =>
       cwd: "/repo/apps/storefront",
       environment: {
         DB_HOST: "localhost",
-        DB_PASSWORD: "password",
+        DB_PASSWORD: "mze-local-postgres",
         DB_PORT: "41001",
         DB_USERNAME: "postgres",
-        POSTGRES_PASSWORD: "password",
+        POSTGRES_PASSWORD: "mze-local-postgres",
         REDIS_PORT: "41002",
       },
     });

@@ -17,7 +17,9 @@ x-medusa-env: &medusa-env
   DB_HOST: postgres
   DB_PORT: "5432"
   DB_USERNAME: postgres
-  DB_PASSWORD: ${POSTGRES_PASSWORD:-password}
+  # Varlock stops any response that contains this value. A common word such as
+  # "password" appears in the admin bundle and leaves Operators with a blank page.
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-mze-local-postgres}
   REDIS_HOST: redis
   REDIS_PORT: "6379"
   # The defaults suit the local stack. A storefront on another origin must
@@ -52,7 +54,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-mze-local-postgres}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
     depends_on:
@@ -122,7 +124,7 @@ services:
     environment:
       POSTGRES_DB: mze-store
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mze-local-postgres}
     ports:
       - "127.0.0.1::5432"
     volumes:

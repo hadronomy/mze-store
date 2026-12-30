@@ -1,4 +1,4 @@
-import { Cause, Effect, Schema } from "effect";
+import { Cause, Effect, FileSystem, Path, Schema } from "effect";
 
 import { ChildCommand } from "./child-command.ts";
 import { Environment } from "./environment.ts";
@@ -159,7 +159,9 @@ export const run = (options: {
 }) =>
   Effect.gen(function* () {
     const commands = yield* ChildCommand.Service;
+    const fs = yield* FileSystem.FileSystem;
     const output = yield* Output.Service;
+    const path = yield* Path.Path;
 
     const bunVersion = commands
       .capture({ executable: "bun", arguments: ["--version"] })
@@ -190,6 +192,20 @@ export const run = (options: {
           ),
         ),
       );
+    // Linked worktrees share core.hooksPath, but each one needs its own dispatcher.
+    // Git skips a missing hook without a warning.
+    const gitHooks = commands
+      .capture({
+        executable: "git",
+        arguments: ["rev-parse", "--git-path", "hooks/pre-commit"],
+        cwd: options.cwd,
+      })
+      .pipe(
+        Effect.flatMap((result) => fs.exists(path.resolve(options.cwd, result.stdout.trim()))),
+        Effect.flatMap((exists) =>
+          requireValue(exists, "Git runs no pre-commit hook here. Run `vp hooks enable`."),
+        ),
+      );
     const contract = (application: Environment.Application) =>
       Environment.inspect(options.cwd, application).pipe(
         Effect.map((items) => items.flatMap(formatProblem)),
@@ -212,6 +228,7 @@ export const run = (options: {
           ),
         ),
         inspect("bun", bunVersion),
+        inspect("git hooks", gitHooks),
         inspect("docker", docker),
         inspect("portless", Portless.checkVersion),
         inspect("portless health", portlessRoutes),

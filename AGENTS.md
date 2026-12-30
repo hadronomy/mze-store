@@ -59,6 +59,10 @@ each item and its source, never its value. Payments stay off until you save a
 Stripe test key with `mze env set STRIPE_API_KEY`. The command asks with hidden
 input in a terminal, and reads stdin everywhere else.
 
+Git hooks run the staged checks and the secret scan. Each worktree needs its own
+hook dispatcher, so run `vp hooks enable` in a new worktree. `mze doctor` reports
+a worktree where Git skips the hook.
+
 ## Invariants
 
 - Medusa owns commerce and the Operator admin.
@@ -82,7 +86,7 @@ Do not edit generated output. The root Vite+ config ignores these paths:
 - `packages/*/dist/`
 - `tooling/oxlint/dist/`
 - `node_modules/` and `.cache/`
-- `.vite-hooks/`
+- `.vite-hooks/_/`
 - `test-results/` and `playwright-report/`
 
 Compose uses the worktree directory as its project name by default. Use
