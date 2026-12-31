@@ -140,7 +140,7 @@ Odoo ── mze_medusa_bridge ──► OdooBridge ──► Import ──► Sh
                                                └──► History (catalog_import, catalog_mapping)
 
 POST /admin/catalog/imports   starts an import, or returns the one that runs
-     { "approve": [ids] }     and puts these Waiting Variants on sale
+     { "approve": […] }       and uses the prices that waited
 GET  /admin/catalog/imports   the latest one: counts, and a reason for each problem
 ```
 

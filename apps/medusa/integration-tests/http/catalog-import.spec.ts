@@ -140,6 +140,10 @@ medusaIntegrationTestRunner({
       };
     };
 
+    const approve = (
+      ...approved: Array<{ variant_id: string | undefined; price: number | null }>
+    ) => api.post("/admin/catalog/imports", { approve: approved }, operator);
+
     /** Writes what Odoo does not have, and publishes. */
     const publish = (id: string) =>
       api.post(`/admin/products/${id}`, { ...WRITTEN, status: "published" }, operator);
@@ -330,17 +334,39 @@ medusaIntegrationTestRunner({
       await importFrom(both);
       expect((await productOf(109)).variants).toMatchObject({
         "SKU-1090": { price: 10, metadata: { shelf: "A3" } },
-        "SKU-1091": { price: null, metadata: { awaits_approval: true } },
+        "SKU-1091": { price: null, metadata: { price_proposal: 10 } },
       });
       expect(await importFrom(both)).toMatchObject({ unchanged: 1 });
 
       const waiting = (await productOf(109)).variants["SKU-1091"]?.id;
-      await api.post("/admin/catalog/imports", { approve: [waiting] }, operator);
+      await approve({ variant_id: waiting, price: 10 });
       expect(await finishedImport()).toMatchObject({ updated: 1, problems: [] });
       expect((await productOf(109)).variants).toMatchObject({
         "SKU-1090": { price: 10, metadata: { shelf: "A3" } },
         "SKU-1091": { price: 10, metadata: {} },
       });
+    });
+
+    it("holds a price that changes a lot, until an Operator approves it", async () => {
+      const costs = (price: string) =>
+        importFrom(odooItem(120, {}, [odooVariant(1200, { price })]));
+      await costs("10.00");
+      const { id, variants } = await productOf(120);
+      await publish(id);
+      const variantId = variants["SKU-1200"]?.id;
+
+      await costs("1.00");
+      expect((await productOf(120)).variants).toMatchObject({
+        "SKU-1200": { price: 10, metadata: { price_proposal: 1 } },
+      });
+
+      await approve({ variant_id: variantId, price: 2 });
+      await finishedImport();
+      expect((await productOf(120)).variants["SKU-1200"]).toMatchObject({ price: 10 });
+
+      await approve({ variant_id: variantId, price: 1 });
+      await finishedImport();
+      expect((await productOf(120)).variants["SKU-1200"]).toMatchObject({ price: 1, metadata: {} });
     });
 
     it("refuses to publish an incomplete Product, says what is missing, and changes nothing", async () => {
@@ -491,7 +517,11 @@ medusaIntegrationTestRunner({
 
       expect(others).toMatchObject([{ id: first.id }, { id: first.id }]);
       await expect(
-        api.post("/admin/catalog/imports", { approve: ["variant_any"] }, operator),
+        api.post(
+          "/admin/catalog/imports",
+          { approve: [{ variant_id: "variant_any", price: 1 }] },
+          operator,
+        ),
       ).rejects.toMatchObject({ response: { status: 409 } });
       expect(await finishedImport()).toMatchObject({ id: first.id, state: "done", created: 120 });
     });

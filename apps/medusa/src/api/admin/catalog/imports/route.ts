@@ -7,8 +7,7 @@ import { importCatalogWorkflow } from "~/workflows/import-catalog";
 
 /**
  * Starts an import in the background. A second request returns the import that
- * runs already. With `approve`, the import also puts those waiting Variants on
- * sale.
+ * runs already. With `approve`, the import also uses the prices that waited.
  */
 export async function POST(
   req: AuthenticatedMedusaRequest<StartCatalogImport>,

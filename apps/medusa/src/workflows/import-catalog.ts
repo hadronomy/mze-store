@@ -8,8 +8,9 @@ import {
   when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { Import, VariantId } from "@mze-store/catalog";
+import { Import, Price, VariantId } from "@mze-store/catalog";
 import { Cause, Effect, Layer, Schedule } from "effect";
+import type { StartCatalogImport } from "~/api/admin/catalog/imports/schema";
 import * as MedusaHistory from "~/catalog/history";
 import * as MedusaOdoo from "~/catalog/odoo";
 import * as MedusaShop from "~/catalog/shop";
@@ -19,8 +20,7 @@ import { messageOf } from "./error-message";
 
 interface ImportCatalogInput {
   readonly operatorId: string;
-  /** The waiting Variants that this import puts on sale. */
-  readonly approve: Array<string>;
+  readonly approve: StartCatalogImport["approve"];
 }
 
 const beginImportStep = createStep(
@@ -42,7 +42,10 @@ const beginImportStep = createStep(
 /** Runs after the HTTP answer. The Catalog Import record tells an Operator how it ended. */
 const importProductsStep = createStep(
   { name: "import-catalog-products", async: true },
-  async ({ importId, approve }: { importId: string; approve: Array<string> }, { container }) => {
+  async (
+    { importId, approve }: { importId: string } & Pick<ImportCatalogInput, "approve">,
+    { container },
+  ) => {
     await Effect.runPromise(importProducts(container, importId, approve));
 
     return new StepResponse(undefined);
@@ -66,7 +69,7 @@ export const importCatalogWorkflow = createWorkflow(
 const importProducts = (
   container: MedusaContainer,
   importId: string,
-  approve: ReadonlyArray<string>,
+  approve: ImportCatalogInput["approve"],
 ) => {
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
   const showLife = Effect.promise(() => catalog.showLife(importId)).pipe(
@@ -75,7 +78,12 @@ const importProducts = (
 
   return Effect.gen(function* () {
     yield* Effect.forkChild(showLife);
-    return yield* Import.run({ approved: approve.map((id) => VariantId.make(id)) });
+    return yield* Import.run({
+      approved: approve.map(({ variant_id, price }) => [
+        VariantId.make(variant_id),
+        price === null ? "none" : Price.make(price),
+      ]),
+    });
   }).pipe(
     Effect.provide(
       Layer.mergeAll(

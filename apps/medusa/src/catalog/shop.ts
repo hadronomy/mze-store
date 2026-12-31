@@ -19,21 +19,23 @@ import {
   Offer,
   Price,
   ProductId,
+  Proposal,
   SalesChannelId,
   Shop,
   Sku,
   VariantId,
 } from "@mze-store/catalog";
 import type { Product, Variant } from "@mze-store/catalog";
-import { Effect, Equal, HashSet, Layer } from "effect";
+import { Effect, Equal, HashSet, Layer, Option, Schema } from "effect";
 import { findShippingProfile, findStore } from "~/territory/queries";
 import { messageOf } from "~/workflows/error-message";
 import { allowIncomplete } from "./publishing";
 
 const PARALLEL_PRODUCTS = 4;
 
-/** Marks a Variant that waits for an Operator, in the metadata of the Variant. */
-export const AWAITS_APPROVAL = "awaits_approval";
+/** Where a Variant keeps its Price Proposal: in its metadata. */
+const PRICE_PROPOSAL = "price_proposal";
+const readProposal = Schema.decodeUnknownOption(Proposal);
 
 interface Settings {
   readonly channel: SalesChannelId;
@@ -220,9 +222,11 @@ async function readRecords(container: MedusaContainer, { channel, currency }: Se
           ),
           ...(price && Number(price.amount) > 0
             ? { price: Price.make(Number(price.amount)) }
-            : variant.metadata?.[AWAITS_APPROVAL] === true
-              ? { price: "waiting" as const }
-              : null),
+            : null),
+          ...Option.match(readProposal(variant.metadata?.[PRICE_PROPOSAL]), {
+            onNone: () => null,
+            onSome: (proposal) => ({ proposal }),
+          }),
           ...(variant.sku ? { sku: Sku.make(variant.sku) } : null),
           ...(variant.barcode ? { barcode: Barcode.make(variant.barcode) } : null),
           ...(isFirst && stock.sku ? { stock: Sku.make(stock.sku) } : null),
@@ -372,7 +376,7 @@ async function updateProduct(
             // Medusa replaces the metadata, and an Operator can keep notes there.
             metadata: {
               ...stored.variants.find(({ id }) => id === variant.id)?.metadata,
-              [AWAITS_APPROVAL]: variant.price === "waiting" ? true : undefined,
+              [PRICE_PROPOSAL]: variant.proposal,
             },
           })),
         },
@@ -415,6 +419,5 @@ const variantInput = ({ id, choice, price, sku, barcode }: Variant, currency: st
   barcode: barcode ?? null,
   manage_inventory: true,
   options: choice,
-  prices:
-    price === undefined || price === "waiting" ? [] : [{ amount: price, currency_code: currency }],
+  prices: price === undefined ? [] : [{ amount: price, currency_code: currency }],
 });

@@ -1,6 +1,6 @@
 import { Array, HashSet, Result, Struct } from "effect";
 import { Listing } from "./listing";
-import type { Listings, ProductId, VariantId } from "./listing";
+import type { Listings, Price, ProductId, Proposal, Variant, VariantId } from "./listing";
 import * as Offer from "./offer";
 
 /** One Product that an import cannot take, and why. */
@@ -17,8 +17,8 @@ export interface Input {
   readonly imported: HashSet.HashSet<ProductId>;
   /** The Variants in open Orders. */
   readonly ordered: HashSet.HashSet<VariantId>;
-  /** The waiting Variants that an Operator puts on sale with this import. */
-  readonly approved: HashSet.HashSet<VariantId>;
+  /** The proposals that an Operator approves with this import. */
+  readonly approved: ReadonlyMap<VariantId, Proposal>;
 }
 
 export interface Decision {
@@ -27,7 +27,7 @@ export interface Decision {
 }
 
 /** What Odoo asks for one Product. After a failure, the Product stays as it is now. */
-interface Proposal extends Offer.Identified {
+interface Candidate extends Offer.Identified {
   readonly now: Offer.Offer | undefined;
   readonly next: Result.Result<Offer.Offer, string>;
 }
@@ -40,7 +40,7 @@ interface Proposal extends Offer.Identified {
  */
 export const from = ({ live, sold, imported, ordered, approved }: Input): Decision => {
   const shelf = new Map(Offer.all(live).map((offer) => [offer.product.id, offer]));
-  const proposals = sold.map((identified): Proposal => {
+  const candidates = sold.map((identified): Candidate => {
     const now = shelf.get(identified.id);
     const next = Offer.make(identified).pipe(
       Result.map((offer) => (now ? keepingOperatorsPart(now, offer, approved) : offer)),
@@ -51,7 +51,7 @@ export const from = ({ live, sold, imported, ordered, approved }: Input): Decisi
 
   const isSold = new Set(sold.map(({ id }) => id));
   const claimed = namesIn(
-    proposals.flatMap(({ next }) => (Result.isSuccess(next) ? [next.success] : [])),
+    candidates.flatMap(({ next }) => (Result.isSuccess(next) ? [next.success] : [])),
   );
   const others = [...shelf.values()].flatMap((offer) => {
     if (isSold.has(offer.product.id)) {
@@ -60,7 +60,7 @@ export const from = ({ live, sold, imported, ordered, approved }: Input): Decisi
     return [HashSet.has(imported, offer.product.id) ? retired(offer, claimed) : offer];
   });
 
-  return settle(proposals, others);
+  return settle(candidates, others);
 };
 
 /**
@@ -69,12 +69,12 @@ export const from = ({ live, sold, imported, ordered, approved }: Input): Decisi
  * what the shop shows now has no contested name.
  */
 const settle = (
-  proposals: ReadonlyArray<Proposal>,
+  candidates: ReadonlyArray<Candidate>,
   others: ReadonlyArray<Offer.Offer>,
 ): Decision => {
   const offers = [
     ...others,
-    ...proposals.flatMap(({ now, next }) =>
+    ...candidates.flatMap(({ now, next }) =>
       Result.getOrElse(Result.map(next, Array.of), () => (now ? [now] : [])),
     ),
   ];
@@ -83,10 +83,10 @@ const settle = (
     Variant: offers.flatMap(({ variants }) => variants),
   };
   const lost = refusals(offers, records);
-  if (!proposals.some(({ id, next }) => Result.isSuccess(next) && lost.has(id))) {
+  if (!candidates.some(({ id, next }) => Result.isSuccess(next) && lost.has(id))) {
     return {
       wanted: Result.getOrThrow(Listing.state("Wanted", records)),
-      problems: proposals.flatMap(({ item: { template }, next }) =>
+      problems: candidates.flatMap(({ item: { template }, next }) =>
         Result.isFailure(next)
           ? [{ odooId: template.id, name: template.name, reason: next.failure }]
           : [],
@@ -95,11 +95,11 @@ const settle = (
   }
 
   return settle(
-    proposals.map((proposal) => {
-      const reason = lost.get(proposal.id);
-      return Result.isSuccess(proposal.next) && reason !== undefined
-        ? { ...proposal, next: Result.fail(reason) }
-        : proposal;
+    candidates.map((candidate) => {
+      const reason = lost.get(candidate.id);
+      return Result.isSuccess(candidate.next) && reason !== undefined
+        ? { ...candidate, next: Result.fail(reason) }
+        : candidate;
     }),
     others,
   );
@@ -134,28 +134,46 @@ const refusals = (
   );
 };
 
-/** The Operator owns the title and the status, and decides when a new Variant of a Published Product goes on sale. */
+/** The Operator owns the title and the status, and approves what a Published Product costs. */
 const keepingOperatorsPart = (
   now: Offer.Offer,
   { product, variants }: Offer.Offer,
-  approved: HashSet.HashSet<VariantId>,
+  approved: ReadonlyMap<VariantId, Proposal>,
 ): Offer.Offer => {
-  const accepted = HashSet.union(
-    approved,
-    HashSet.fromIterable(
-      now.variants.filter(({ price }) => price !== "waiting").map(({ id }) => id),
-    ),
-  );
+  const live = new Map(now.variants.map((variant) => [variant.id, variant]));
   return {
     product: Struct.assign(product, Struct.pick(now.product, ["title", "status"])),
     variants:
       now.product.status === "published"
         ? variants.map((variant) =>
-            HashSet.has(accepted, variant.id)
-              ? variant
-              : Struct.assign(variant, { price: "waiting" as const }),
+            priced(live.get(variant.id)?.price, variant, approved.get(variant.id)),
           )
         : variants,
+  };
+};
+
+/** From this part of the old price on, a change can be a typing error. It waits for an Operator. */
+const BIG_CHANGE = 0.3;
+
+/**
+ * Uses the price from Odoo, or proposes it. An approval names the price that
+ * the Operator saw, so a price that Odoo changed since then waits again.
+ */
+const priced = (now: Price | undefined, odoo: Variant, approved: Proposal | undefined): Variant => {
+  const isSmall =
+    now === odoo.price ||
+    (now !== undefined &&
+      odoo.price !== undefined &&
+      Math.abs(odoo.price - now) < now * BIG_CHANGE);
+  const proposal = odoo.price ?? "none";
+  if (isSmall || approved === proposal) {
+    return odoo;
+  }
+
+  return {
+    ...Struct.omit(odoo, ["price"]),
+    ...(now === undefined ? null : { price: now }),
+    proposal,
   };
 };
 
@@ -173,14 +191,14 @@ const keepingOrders = (
     : Result.succeed(offer);
 };
 
-/** Out of the shop, and complete, so that it can come back. It gives up only the names that a sold Product claims. */
+/** Out of the shop, and complete, so that it can come back. It gives up only the names that a sold Product claims, and its proposals: Odoo asks for nothing now. */
 const retired = (
   { product, variants }: Offer.Offer,
   claimed: ReadonlySet<string>,
 ): Offer.Offer => ({
   product: Struct.omit(product, ["channel"]),
   variants: variants.map(({ sku, stock, barcode, ...variant }) => ({
-    ...variant,
+    ...Struct.omit(variant, ["proposal"]),
     ...(sku === undefined || claimed.has(sku) ? null : { sku }),
     ...(stock === undefined || claimed.has(stock) ? null : { stock }),
     ...(barcode === undefined || claimed.has(barcode) ? null : { barcode }),

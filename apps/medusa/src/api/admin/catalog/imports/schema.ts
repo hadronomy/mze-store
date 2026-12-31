@@ -1,7 +1,14 @@
 import { z } from "@medusajs/framework/zod";
 
 export const StartCatalogImportSchema = z.strictObject({
-  /** The IDs of the waiting Variants to put on sale. */
-  approve: z.array(z.string().min(1)).default([]),
+  /**
+   * The Price Proposals to approve. Each one names the price that the Operator
+   * saw, and `null` takes the price away.
+   */
+  approve: z
+    .array(
+      z.strictObject({ variant_id: z.string().min(1), price: z.number().positive().nullable() }),
+    )
+    .default([]),
 });
 export type StartCatalogImport = z.infer<typeof StartCatalogImportSchema>;
