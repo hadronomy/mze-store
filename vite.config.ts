@@ -13,7 +13,7 @@ const ignorePatterns = [
   "apps/medusa/.medusa/**",
   "packages/*/dist/**",
   "tooling/oxlint/dist/**",
-  ".vite-hooks/**",
+  ".vite-hooks/_/**",
   "test-results/**",
   "playwright-report/**",
 ];

@@ -247,7 +247,7 @@ jobs:
           medusa_port="$(docker compose port medusa 9000 | sed 's/.*://')"
           storefront_port="$(docker compose port storefront 3001 | sed 's/.*://')"
           curl --fail --silent --show-error "http://127.0.0.1:${medusa_port}/health" >/dev/null
-          curl --fail --silent --show-error "http://127.0.0.1:${medusa_port}/app" >/dev/null
+          tooling/ci/smoke-admin.sh "http://127.0.0.1:${medusa_port}"
           curl --fail --silent --show-error "http://127.0.0.1:${storefront_port}/" >/dev/null
 
       - name: Show Compose logs
@@ -292,7 +292,7 @@ jobs:
         env:
           POSTGRES_DB: mze-store
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: password
+          POSTGRES_PASSWORD: mze-local-postgres
         ports:
           - 5432:5432
         options: >-

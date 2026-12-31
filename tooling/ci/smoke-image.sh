@@ -33,7 +33,7 @@ refuse_without() {
   local secret="$1"
   local output
 
-  if output="$(docker run --rm --env "DB_PORT=5432" --env "DB_PASSWORD=password" \
+  if output="$(docker run --rm --env "DB_PORT=5432" --env "DB_PASSWORD=mze-local-postgres" \
     --env "REDIS_PORT=6379" "$image_ref" true 2>&1)"; then
     echo "$image_name started without $secret" >&2
     return 1
@@ -51,7 +51,7 @@ case "$image_name" in
       --env "DB_HOST=127.0.0.1"
       --env "DB_PORT=5432"
       --env "DB_USERNAME=postgres"
-      --env "DB_PASSWORD=password"
+      --env "DB_PASSWORD=mze-local-postgres"
       --env "REDIS_HOST=127.0.0.1"
       --env "REDIS_PORT=6379"
       --env "STORE_CORS=http://127.0.0.1:3001"
@@ -68,6 +68,7 @@ case "$image_name" in
       "${medusa_environment[@]}" "$image_ref" >/dev/null
     wait_for_url "http://127.0.0.1:9000/health"
     wait_for_url "http://127.0.0.1:9000/app"
+    "$(dirname "$0")/smoke-admin.sh" "http://127.0.0.1:9000"
     ;;
   storefront)
     refuse_without BETTER_AUTH_SECRET
@@ -79,7 +80,7 @@ case "$image_name" in
       --env "DB_HOST=127.0.0.1" \
       --env "DB_PORT=5432" \
       --env "DB_USERNAME=postgres" \
-      --env "DB_PASSWORD=password" \
+      --env "DB_PASSWORD=mze-local-postgres" \
       --env "REDIS_HOST=127.0.0.1" \
       --env "REDIS_PORT=6379" \
       "$image_ref" >/dev/null

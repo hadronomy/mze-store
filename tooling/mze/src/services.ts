@@ -73,6 +73,9 @@ export const ports = (cwd: string) =>
     return { postgres, redis } satisfies Ports;
   });
 
+/** Keep this equal to the default in docker-compose.yml, which explains the choice. */
+const LOCAL_PASSWORD = "mze-local-postgres";
+
 export const start = (cwd: string) =>
   Effect.gen(function* () {
     const commands = yield* ChildCommand.Service;
@@ -82,10 +85,10 @@ export const start = (cwd: string) =>
     // something an operator can act on, so it does not belong in the channel
     // every caller of `start` has to carry.
     const configuredPassword = yield* Config.Redacted("POSTGRES_PASSWORD").pipe(
-      Config.withDefault(Redacted.make("password")),
+      Config.withDefault(Redacted.make(LOCAL_PASSWORD)),
       Effect.orDie,
     );
-    const password = Redacted.value(configuredPassword) || "password";
+    const password = Redacted.value(configuredPassword) || LOCAL_PASSWORD;
 
     yield* commands
       .run({

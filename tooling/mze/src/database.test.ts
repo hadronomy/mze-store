@@ -48,10 +48,10 @@ it.effect("maps accepted data loss to a non-interactive database push", () =>
       cwd: "/repo",
       environment: {
         DB_HOST: "localhost",
-        DB_PASSWORD: "password",
+        DB_PASSWORD: "mze-local-postgres",
         DB_PORT: "49153",
         DB_USERNAME: "postgres",
-        POSTGRES_PASSWORD: "password",
+        POSTGRES_PASSWORD: "mze-local-postgres",
         REDIS_PORT: "49154",
       },
     });
