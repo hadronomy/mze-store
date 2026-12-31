@@ -28,6 +28,7 @@ import type { Product, Variant } from "@mze-store/catalog";
 import { Effect, Equal, HashSet, Layer } from "effect";
 import { findShippingProfile, findStore } from "~/territory/queries";
 import { messageOf } from "~/workflows/error-message";
+import { MAY_BE_INCOMPLETE } from "./publishing";
 
 const PARALLEL_PRODUCTS = 4;
 
@@ -358,6 +359,8 @@ async function updateProduct(
 
   await updateProductsWorkflow(container).run({
     input: {
+      // Odoo can replace every Variant, and then the Product waits for an Operator.
+      additional_data: MAY_BE_INCOMPLETE,
       products: [
         {
           id: product.id,

@@ -5,6 +5,7 @@ import {
   createProductsWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { MAY_BE_INCOMPLETE } from "~/catalog/publishing";
 import { onlyCreated } from "./created";
 import { findProductByHandle, findPublishableKeyByTitle } from "./queries";
 import type { SeededTerritory } from "./seed";
@@ -63,6 +64,7 @@ async function ensureProbeProduct(
 
   const { result } = await createProductsWorkflow(container).run({
     input: {
+      additional_data: MAY_BE_INCOMPLETE,
       products: [
         {
           title: "Tax model probe",

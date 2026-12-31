@@ -29,6 +29,12 @@ const ImportResponseSchema = z.object({ catalog_import: ImportSchema });
 const inOrder = (values: ReadonlyArray<{ value: string; rank?: number | null }>) =>
   [...values].sort((one, other) => (one.rank ?? 0) - (other.rank ?? 0)).map(({ value }) => value);
 
+/** The Operator's part of a Product. */
+const WRITTEN = {
+  description: "A gel for dry skin.",
+  images: [{ url: "https://images.example/gel.jpg" }],
+};
+
 const SIZE = odooAttribute(1, "Size", { 11: "250 ml", 12: "500 ml" });
 
 medusaIntegrationTestRunner({
@@ -134,8 +140,9 @@ medusaIntegrationTestRunner({
       };
     };
 
-    const setStatus = (id: string, status: "draft" | "published") =>
-      api.post(`/admin/products/${id}`, { status }, operator);
+    /** Writes what Odoo does not have, and publishes. */
+    const publish = (id: string) =>
+      api.post(`/admin/products/${id}`, { ...WRITTEN, status: "published" }, operator);
 
     const inStore = async (id: string, province = "es-tf") => {
       const { data } = await api.get(
@@ -159,7 +166,7 @@ medusaIntegrationTestRunner({
       expect(product).toMatchObject({ title: "A-TOPIC GEL", status: "draft" });
       expect(await inStore(product.id)).toBeUndefined();
 
-      await setStatus(product.id, "published");
+      await publish(product.id);
       const canarias = await inStore(product.id);
       expect(canarias.variants[0].calculated_price.calculated_amount_with_tax).toBeCloseTo(8.45, 4);
       const madrid = await inStore(product.id, "es-m");
@@ -296,7 +303,7 @@ medusaIntegrationTestRunner({
     it("takes an archived Product out of the store, and brings it back as it was", async () => {
       await importFrom(odooItem(108));
       const { id } = await productOf(108);
-      await setStatus(id, "published");
+      await publish(id);
 
       await importFrom(odooItem(108, { active: false }));
       expect(await inStore(id)).toBeUndefined();
@@ -311,7 +318,7 @@ medusaIntegrationTestRunner({
       const large = odooVariant(1091, { values: { 1: 12 } });
       await importFrom(odooItem(109, { attributes: [SIZE] }, [small]));
       const { id } = await productOf(109);
-      await setStatus(id, "published");
+      await publish(id);
       const smallId = (await productOf(109)).variants["SKU-1090"]?.id;
       await api.post(
         `/admin/products/${id}/variants/${smallId}`,
@@ -326,6 +333,96 @@ medusaIntegrationTestRunner({
         "SKU-1091": { price: null, metadata: { awaits_approval: true } },
       });
       expect(await importFrom(both)).toMatchObject({ unchanged: 1 });
+
+      const waiting = (await productOf(109)).variants["SKU-1091"]?.id;
+      await api.post("/admin/catalog/imports", { approve: [waiting] }, operator);
+      expect(await finishedImport()).toMatchObject({ updated: 1, problems: [] });
+      expect((await productOf(109)).variants).toMatchObject({
+        "SKU-1090": { price: 10, metadata: { shelf: "A3" } },
+        "SKU-1091": { price: 10, metadata: {} },
+      });
+    });
+
+    it("refuses to publish an incomplete Product, says what is missing, and changes nothing", async () => {
+      await importFrom(odooItem(117, { name: "Bare" }, [odooVariant(1170, { price: "0.00" })]));
+      const before = await productOf(117);
+
+      await expect(
+        api.post(
+          `/admin/products/${before.id}`,
+          { title: "Changed too", status: "published" },
+          operator,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: {
+            message: expect.stringContaining(
+              "needs a description, an image, and a Variant with a price.",
+            ),
+          },
+        },
+      });
+      expect(await productOf(117)).toEqual(before);
+
+      await api.post(
+        "/admin/products/batch",
+        { update: [{ id: before.id, status: "proposed" }] },
+        operator,
+      );
+      await expect(
+        api.post(
+          "/admin/products/batch",
+          { update: [{ id: before.id, status: "published" }] },
+          operator,
+        ),
+      ).rejects.toMatchObject({ response: { status: 400 } });
+      expect(await productOf(117)).toMatchObject({ status: "proposed" });
+    });
+
+    it("keeps a Published Product complete, and refuses one that is not in Odoo", async () => {
+      await importFrom(odooItem(118));
+      const { id } = await productOf(118);
+      await publish(id);
+      await expect(
+        api.post(`/admin/products/${id}`, { description: "" }, operator),
+      ).rejects.toMatchObject({
+        response: { data: { message: expect.stringContaining("needs a description.") } },
+      });
+
+      await expect(
+        api.post(
+          "/admin/products",
+          {
+            ...WRITTEN,
+            title: "By hand",
+            status: "published",
+            options: [{ title: "Form", values: ["One"] }],
+            variants: [
+              {
+                title: "One",
+                options: { Form: "One" },
+                prices: [{ amount: 5, currency_code: "eur" }],
+              },
+            ],
+          },
+          operator,
+        ),
+      ).rejects.toMatchObject({
+        response: { data: { message: expect.stringContaining("needs a Product in Odoo.") } },
+      });
+    });
+
+    it("still imports a Published Product when Odoo replaces all its Variants", async () => {
+      await importFrom(odooItem(119));
+      const { id } = await productOf(119);
+      await publish(id);
+
+      expect(await importFrom(odooItem(119, {}, [odooVariant(1191)]))).toMatchObject({
+        updated: 1,
+        problems: [],
+      });
+      expect((await productOf(119)).variants).toMatchObject({ "SKU-1191": { price: null } });
     });
 
     it("imports the rest when one Product has a problem, and keeps its last good version", async () => {
@@ -377,6 +474,9 @@ medusaIntegrationTestRunner({
       const [first, ...others] = await Promise.all([startImport(), startImport(), startImport()]);
 
       expect(others).toMatchObject([{ id: first.id }, { id: first.id }]);
+      await expect(
+        api.post("/admin/catalog/imports", { approve: ["variant_any"] }, operator),
+      ).rejects.toMatchObject({ response: { status: 409 } });
       expect(await finishedImport()).toMatchObject({ id: first.id, state: "done", created: 120 });
     });
 

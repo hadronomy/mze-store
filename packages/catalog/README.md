@@ -8,6 +8,7 @@ import { Import } from "@mze-store/catalog";
 
 const preview = Import.plan(); // reads and decides, and writes nothing
 const report = Import.run();
+const approval = Import.run({ approved: [variantId] }); // puts a Waiting Variant on sale
 ```
 
 Both need an `OdooBridge`, a `Shop` and a `History`. The design, and why it is a
