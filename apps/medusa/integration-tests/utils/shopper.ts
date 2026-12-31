@@ -2,6 +2,7 @@ import type { HttpTypes, MedusaContainer } from "@medusajs/framework/types";
 import Medusa from "@medusajs/js-sdk";
 import { ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import type { StoreCheckoutResponse } from "~/api/store/checkout/route";
 import { allowIncomplete } from "~/catalog/publishing";
 import { STRIPE_PAYMENT_PROVIDER_ID } from "~/payment/stripe";
 import { onlyCreated } from "~/territory/created";
@@ -17,6 +18,7 @@ export interface Address {
   readonly country_code: string;
   readonly postal_code: string;
   readonly province: ProvinceCode;
+  readonly phone: string;
 }
 
 export const IN_TENERIFE: Address = {
@@ -27,6 +29,7 @@ export const IN_TENERIFE: Address = {
   country_code: SPAIN,
   postal_code: "38001",
   province: "es-tf",
+  phone: "+34 600 00 00 00",
 };
 
 export const IN_MADRID: Address = {
@@ -77,7 +80,7 @@ export function shopperOf(
   { variantId }: { readonly variantId: string },
   publishableKey: string,
 ) {
-  const { store } = new Medusa({ baseUrl, publishableKey });
+  const { client, store } = new Medusa({ baseUrl, publishableKey });
 
   const optionsFor = async (cartId: string) =>
     (await store.fulfillment.listCartOptions({ cart_id: cartId })).shipping_options;
@@ -123,6 +126,8 @@ export function shopperOf(
 
       return onlyCreated(collection.payment_sessions ?? [], "payment session");
     },
+
+    checkout: async () => (await client.fetch<StoreCheckoutResponse>("/store/checkout")).checkout,
 
     complete: (cartId: string) => store.cart.complete(cartId),
   };

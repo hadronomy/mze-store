@@ -56,15 +56,23 @@ const PickupSchema = z.strictObject({
   opening_hours: z.string().trim().max(300),
 });
 
+export const PauseSchema = z.strictObject({
+  /** The first day with Orders again. Nothing when an Operator ends the pause. */
+  until: z.iso.date().nullable(),
+});
+
 export const CheckoutSettingsSchema = z.strictObject({
   zones: z.array(ZoneSchema),
   /** Absent when the shop has no pickup at all. */
   pickup: PickupSchema.nullable(),
+  /** While there is one, no Shopper can start a payment. */
+  pause: PauseSchema.nullable(),
 });
 
 export type Rate = z.infer<typeof RateSchema>;
 export type Zone = z.infer<typeof ZoneSchema>;
 export type Pickup = z.infer<typeof PickupSchema>;
+export type Pause = z.infer<typeof PauseSchema>;
 export type CheckoutSettings = z.infer<typeof CheckoutSettingsSchema>;
 
 /** The tax of a delivery to one Province. */
@@ -147,6 +155,14 @@ export function offersFor(
     ? [...deliveries, { name: pickup.name, price: 0, missing: undefined, is_pickup: true }]
     : deliveries;
 }
+
+const shopDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Atlantic/Canary" });
+
+/** The calendar day in the shop, as `2027-01-07`. */
+export const dayInShop = (now: Date): string => shopDay.format(now);
+
+export const isPausedOn = (pause: Pause | null, day: string): pause is Pause =>
+  pause !== null && (pause.until === null || day < pause.until);
 
 /** Everything that keeps these settings from being saved, in sentences for an Operator. */
 export function problemsOf(

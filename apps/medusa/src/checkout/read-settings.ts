@@ -5,6 +5,7 @@ import { z } from "@medusajs/framework/zod";
 import { country, provinces } from "@mze-store/territory/spain";
 import type { ProvinceCode } from "@mze-store/territory/spain";
 import { CURRENCY } from "~/territory/spain";
+import { readPause } from "./pause";
 import { withTax, zoneTax } from "./settings";
 import type { CheckoutSettingsResponse, ProvinceTax, Rate } from "./settings";
 
@@ -138,7 +139,7 @@ async function readTaxes(container: MedusaContainer): Promise<ReadonlyArray<Prov
 
 /** Reads what an Operator decides about the checkout, from the rows that Medusa charges with. */
 export async function readCheckout(container: MedusaContainer): Promise<Checkout> {
-  const [{ data }, taxes] = await Promise.all([
+  const [{ data }, taxes, { pause }] = await Promise.all([
     container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "fulfillment_set",
       fields: [
@@ -157,6 +158,7 @@ export async function readCheckout(container: MedusaContainer): Promise<Checkout
       ],
     }),
     readTaxes(container),
+    readPause(container),
   ]);
   const sets = z.array(StoredSet).parse(data);
   const shipping = sets.find(({ type }) => type === "shipping");
@@ -205,6 +207,7 @@ export async function readCheckout(container: MedusaContainer): Promise<Checkout
               opening_hours: pickupSet.location.metadata?.opening_hours ?? "",
             }
           : null,
+      pause,
     },
     taxes,
     pickup_provinces: pickupZone ? provincesOf(pickupZone) : [],

@@ -87,6 +87,18 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("asks for a phone number only when a carrier brings the Order", async () => {
+        const { id } = await shopper.fillCart({ ...IN_TENERIFE, phone: "600" });
+        await shopper.choose(id, "Envío a domicilio");
+
+        await expect(shopper.startPayment(id)).rejects.toMatchObject(
+          refused("This Cart needs a phone number for the carrier."),
+        );
+        await shopper.choose(id, "Recogida en la tienda");
+        // It passes our check, and stops at Stripe, which this suite does not start.
+        await expect(shopper.startPayment(id)).rejects.not.toMatchObject(refused("phone"));
+      });
+
       it("refuses a postal code in another Province", async () => {
         const { id } = await shopper.fillCart({ ...IN_TENERIFE, postal_code: "28001" });
         await shopper.choose(id, "Envío a domicilio");
