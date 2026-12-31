@@ -98,6 +98,10 @@ _Avoid_: send, issue, provide
 **Invoice**:
 The issued fiscal document for a sale. Distinct from an Order: an Order is the operational record of what was bought, an Invoice is the accounting record of what was charged. They have different owners and different retention.
 
+**Order number**:
+The six random digits that name an Order to people: on the phone, in an email, in the admin. A name and never a secret, so it opens nothing by itself.
+_Avoid_: Order ID (that is Medusa's internal key), display ID
+
 **Order Confirmation**:
 The email a Shopper receives when their Cart becomes an Order, one for each Order. Not a fiscal document and never an Invoice — it arrives before one exists.
 
