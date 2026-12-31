@@ -5,7 +5,7 @@ import * as Lines from "~/lines";
 import { Listing, Product, ProductId, SalesChannelId, Sku, Variant, VariantId } from "~/listing";
 import type { Listings, Proposal } from "~/listing";
 import * as Offer from "~/offer";
-import { itemOf } from "./utils/odoo";
+import { IGIC, itemOf } from "./utils/odoo";
 import type { ProductSketch } from "./utils/odoo";
 import { makeWorld } from "./utils/shop";
 
@@ -268,6 +268,23 @@ describe("Import", () => {
       yield* costs("0.00");
       yield* approve(...(yield* proposals));
       expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": null } });
+    }),
+  );
+
+  it.effect.each([
+    { name: "without tax", taxes: [] },
+    { name: "with tax", taxes: [IGIC] },
+  ])("holds a change of exactly 30 percent, in prices $name", ({ taxes }) =>
+    Effect.gen(function* () {
+      const { importFrom, proposals, publish } = yield* world;
+      const costs = (price: string) => importFrom({ id: 1, taxes, variants: [{ id: 10, price }] });
+      yield* costs("19.90");
+      yield* publish("Product 1");
+
+      yield* costs("13.93");
+      expect(yield* proposals).toHaveLength(1);
+      yield* costs("13.94");
+      expect(yield* proposals).toHaveLength(0);
     }),
   );
 
