@@ -105,11 +105,10 @@ rate changes by law on a date that a release cannot predict, so an Operator
 changes it in a form and not through a deploy. The seed never writes over that
 edit.
 
-**CAUTION: Before a Shopper can pay, put the real shipping prices in the admin**,
-under Settings → Locations & Shipping. The first ones are examples: 4.95 € in
-Canarias and 9.95 € on the peninsula and Baleares, with tax. The admin shows them
-without tax. Add the address of the shop to the location too, because pickup
-needs it.
+**CAUTION: Before a Shopper can pay, finish the list at the top of Settings →
+Shipping & checkout.** The first delivery prices are examples: 4.95 € in Canarias
+and 9.95 € on the peninsula and Baleares, with tax. The shop has no address yet, and
+a Shopper who collects an Order needs one.
 
 **CAUTION: Before a Shopper sees a price, a gestor must approve the rate that
 the admin shows.** EU law puts tax in the displayed price. A wrong rate is
@@ -163,10 +162,24 @@ An Operator owns the model in the admin, and needs no release to change it:
 
 - **Settings → Tax Regions** edits a rate, adds a Province such as `es-ce`, and
   adds an override for a Product.
-- **Settings → Locations & Shipping** edits the two Service Zones and the
-  Provinces in each one.
+- **Settings → Shipping & checkout** edits the Service Zones, the Provinces in each
+  one, and the delivery prices with tax. See [The checkout page](#the-checkout-page).
 - **Settings → Regions** edits the currency and the payment providers.
 - The price of a Variant is the number that both Provinces compute from.
+
+## The checkout page
+
+**Settings → Shipping & checkout** has everything that an Operator decides about the
+checkout: zones and delivery prices, pickup in the shop with its address and opening
+hours, and a pause for new Orders. It also says if payments and emails work.
+
+The right side shows what a Shopper gets, for any Province and any amount in the
+Cart. It follows each key, before anything is saved. One bar at the bottom lists the
+changes, and Save applies all of them or none.
+
+Do not use **Settings → Locations & Shipping** for the areas of a zone. That page
+knows only countries, so the server refuses what it saves. See
+[ADR-0041](../../docs/adr/0041-one-page-owns-what-the-checkout-offers.md).
 
 ## The Catalog page
 

@@ -133,7 +133,7 @@ medusaIntegrationTestRunner({
         payment: { mode: "test", methods: ["card", "bizum"] },
         emails: {
           is_on: true,
-          from: "MIZONA ECOLÓGICA <pedidos@example.com>",
+          from: process.env.EMAIL_FROM,
           latest: { kind: "order-confirmation", state: "sent", at: expect.any(String) },
         },
       });
