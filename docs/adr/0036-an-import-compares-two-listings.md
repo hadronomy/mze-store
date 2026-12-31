@@ -1,0 +1,108 @@
+# An import compares two Listings
+
+## The problem
+
+An import that walks through Odoo and corrects Medusa record by record breaks
+when names move. SKU `A` goes from one Product to another, and `B` comes back.
+Each single write is right, but the database refuses the first one, because the
+SKU is still taken. A stop halfway leaves a third state that no code expects.
+
+We tried to repair this step by step, and each repair found the next case. The
+steps were the wrong idea.
+
+## Decision
+
+A **Listing** is everything that the shop sells at one moment: all Products and
+all Variants, as plain records. An import reads the Listing that is live, works
+out the one that is wanted, and writes the difference.
+
+```ts
+export const Variant = Schema.Struct({
+  id: Relation.Key(VariantId),
+  sku: Relation.Unique(Sku),
+  // …
+});
+export const Listing = Relation.make({ Product, Variant });
+
+const { wanted, problems } = Wanted.from({ live, sold, ordered, imported });
+yield * Listing.converge(live, wanted, shop.write);
+```
+
+`packages/catalog` has the parts:
+
+| Module     | What it does                                                          |
+| ---------- | --------------------------------------------------------------------- |
+| `Relation` | records with keys and unique values: `diff`, `patch`, `converge`      |
+| `Offer`    | reads one Odoo Product as the shop would sell it, or says what to fix |
+| `Wanted`   | decides the whole Listing. A pure function                            |
+| `Import`   | reads, decides, records, writes, reports                              |
+| `Shop`     | what an import needs from a shop. Medusa implements it                |
+| `History`  | what the shop remembers about its imports                             |
+
+### Two writes, in any order of rows
+
+`converge` writes at most twice. The first write removes records, and releases
+each unique value that must move. What is left is a part of a valid Listing, so
+it is valid. The second write claims only values that nobody holds. No order of
+rows can fail in either write.
+
+Only `converge` can make a `Step`, and the types refuse a wanted Listing in the
+place of a live one.
+
+### After a stop, import again
+
+There is no compensation and no repair. The next import compares what is live
+now, whatever that is, with what Odoo says.
+
+### A Product is all new or all as it was
+
+A Product that cannot be sold, or that wants a name which another Product has,
+keeps its last good version. It goes into the report with the reason, and the
+others go on.
+
+### Who owns what
+
+| Odoo                                 | The Operator                  |
+| ------------------------------------ | ----------------------------- |
+| SKU, barcode, price, options         | title, texts, images          |
+| which Products and Variants are sold | status: when a Product is out |
+
+- A new Product is a draft. A new Variant of a Published Product has no price
+  until an Operator approves it, so nobody can buy it.
+- Medusa lists exactly the Variants that Odoo sells. One in an open Order stays
+  until the Order ships.
+- A Product that Odoo stops selling leaves the Sales Channel. It keeps its status
+  and comes back complete.
+- An import does not touch a Product that an Operator made by hand.
+
+### Prices have no tax
+
+Odoo sends a price with or without tax, and says which. Medusa keeps it without
+tax and adds the tax of the Shopper's Province. A price that keeps its tax would
+be taxed twice.
+
+### The history is a log of changes
+
+Before the first write, an import saves the complete change in
+`catalog_import`. The changes put together give the Listing of any day, and a
+change turned around is an undo.
+
+## Considered options
+
+- **A saga with compensation for each Product.** Compensation needs a correct
+  state to go back to, and it cannot run when the process is gone.
+- **Effect's `EventLog`.** It is for clients that write at the same time and
+  synchronize later. We have one writer, and one row for each import is enough.
+- **Classes as models.** `Schema.Class` ties the data to one constructor. A
+  record that goes through a diff, JSON and a database is easier as plain data.
+
+## Consequences
+
+- `test/relation.test.ts` checks the laws of `Relation` with random data, and
+  `test/import.test.ts` checks the import with random histories that stop
+  halfway. `integration-tests/catalog-law.spec.ts` does the same with Medusa and
+  PostgreSQL.
+- An import reads the complete shop. This is right for some thousand Products.
+  300 Products take 22 seconds to create, and half a second when nothing changed.
+- Medusa creates a new option when the name or the values of an attribute change.
+  Refer to a Variant by its ID or SKU, and never by the ID of an option.

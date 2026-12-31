@@ -97,6 +97,40 @@ The issued fiscal document for a sale. Distinct from an Order: an Order is the o
 **Order Confirmation**:
 The message a Shopper receives on checkout. Not a fiscal document and never an Invoice — it arrives before one exists.
 
+### Catalog
+
+**Listing**:
+Everything that the shop sells at one moment: all Products and Variants with their prices and codes. The live Listing is what Medusa has now, the wanted one is what an import aims at.
+_Avoid_: snapshot, catalog state, target state
+
+**Catalog Import**:
+One read of the whole Odoo catalog, and everything it changed in the shop. It brings the live Listing to the wanted one, and reports the Products that it could not take.
+_Avoid_: sync, synchronization, job
+
+**Catalog Mapping**:
+The pair of one Odoo record and the one Medusa record that stands for it.
+_Avoid_: link, external ID, reference
+
+**Odoo Integration Key**:
+An immutable UUID on an Odoo Product or Variant. It says which record this is. It is not a SKU and it is not an API key.
+_Avoid_: external ID, source ID, product code
+
+**Bridge Contract**:
+The request and response of one Odoo method that the bridge addon gives, with a version. The first one is `mze.odoo.catalog.v1`.
+_Avoid_: generic RPC, raw Odoo record, integration payload
+
+**Source Revision**:
+The latest change of anything that a Shopper would notice about an Odoo Product, and the ID of that Product. It is the cursor between two pages of the catalog.
+_Avoid_: sync token, checkpoint token, version number
+
+**Private Odoo Route**:
+The Odoo address that only our own network reaches. The public customer address is never one.
+_Avoid_: public API, customer route, external route
+
+**Service User**:
+The Odoo user that owns the API key of the bridge. It can read the bridge and nothing else.
+_Avoid_: integration user, bot user, system user
+
 ### Erasure
 
 **Erasure**:

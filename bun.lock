@@ -35,6 +35,7 @@
         "@medusajs/framework": "catalog:",
         "@medusajs/medusa": "catalog:",
         "@medusajs/ui": "4.3.15",
+        "@mze-store/catalog": "workspace:*",
         "@mze-store/design-tokens": "workspace:*",
         "@mze-store/odoo-bridge": "workspace:*",
         "@mze-store/territory": "workspace:*",
@@ -115,6 +116,20 @@
         "auth": "catalog:",
         "typescript": "catalog:",
         "zod": "catalog:",
+      },
+    },
+    "packages/catalog": {
+      "name": "@mze-store/catalog",
+      "version": "0.0.0",
+      "dependencies": {
+        "@mze-store/odoo-bridge": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@mze-store/config": "workspace:*",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
       },
     },
     "packages/config": {
@@ -974,6 +989,8 @@
     "@mswjs/interceptors": ["@mswjs/interceptors@0.45.16", "", { "dependencies": { "@open-draft/until": "^3.0.1", "@types/debug": "^4.1.13", "debug": "^4.4.3", "is-node-process": "^1.2.0", "outvariant": "^1.4.3", "rettime": "^0.11.12" } }, "sha512-OHIAaRTqvQcYe1NUvVS18qJh77oDeuXxylu+2ND65KinKxn4sPdYkKKjs/6XCj3Y03/mVnCzMJLQ2koQw0M3mQ=="],
 
     "@mze-store/auth": ["@mze-store/auth@workspace:packages/auth"],
+
+    "@mze-store/catalog": ["@mze-store/catalog@workspace:packages/catalog"],
 
     "@mze-store/config": ["@mze-store/config@workspace:packages/config"],
 

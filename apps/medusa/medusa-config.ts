@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { ENV as RESOLVED } from "varlock/init-server";
 import { adminFavicon } from "~/admin/favicon";
 import { STRIPE_KEY_WITHOUT_ACCOUNT, STRIPE_MODULE_ID } from "~/payment/stripe";
+import type { CatalogOptions } from "~/modules/catalog/types";
 import type { CoercedEnvSchema } from "./env";
 
 // The value comes from `varlock/init-server`, which is CommonJS, and the type
@@ -79,6 +80,16 @@ export default defineConfig({
     },
     {
       resolve: "./src/modules/tax-rate-audit",
+    },
+    {
+      resolve: "./src/modules/catalog",
+      options: {
+        odoo: {
+          apiKey: ENV.ODOO_API_KEY,
+          baseUrl: ENV.ODOO_BASE_URL,
+          database: ENV.ODOO_DATABASE,
+        },
+      } satisfies CatalogOptions,
     },
   ],
 });

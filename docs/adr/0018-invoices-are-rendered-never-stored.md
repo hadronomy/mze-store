@@ -39,5 +39,5 @@ Shelling out to the Typst binary sidesteps the constraint entirely — a subproc
 
 - A Typst binary lives in the Medusa image, and invoice templates are written in a non-JS language.
 - Viewing an Invoice depends on Odoo being reachable. Acceptable — it is an account-area action, never on the checkout path.
-- The Typst template carries Veri*Factu's layout requirements **from the first Invoice**, not from 2027: the QR at the start of the document before content begins, sized 30–40mm, with `QR tributario` above it and the `VERI*FACTU` legend below. These are hard constraints on the design, not decoration to add later — the QR's position and minimum size materially shape the page.
+- The Typst template carries Veri*Factu's layout requirements **from the first Invoice**, not from the statutory date: the QR at the start of the document before content begins, sized 30–40mm, with `QR tributario` above it and the `VERI*FACTU` legend below. These are hard constraints on the design, not decoration to add later — the QR's position and minimum size materially shape the page.
 - The QR payload comes from Odoo, like every other number. Medusa renders the code; it never computes what goes in it.

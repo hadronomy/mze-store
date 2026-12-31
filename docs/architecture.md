@@ -9,7 +9,7 @@ mze-store/
 ├── mise.toml                  tool versions (node, bun)
 ├── vite.config.ts             Vite+ workspace config
 ├── apps/
-│   ├── medusa/                Medusa backend + admin   CJS, module: Node16
+│   ├── medusa/                Medusa backend + admin   CJS, module: NodeNext
 │   └── storefront/            TanStack Start           ESM, moduleResolution: Bundler
 ├── packages/
 │   ├── medusa-sdk/            server half (holds token) + client half (calls server fns)
@@ -17,6 +17,8 @@ mze-store/
 │   ├── db/                    Drizzle — better-auth tables only, `auth` schema
 │   ├── design-tokens/         pure-TS design tokens; CSS generated from them
 │   ├── territory/             Province identity data and input schemas
+│   ├── odoo-bridge/           reads the Odoo catalog through one contract
+│   ├── catalog/               decides what an import changes in the shop
 │   ├── ui/                    shadcn primitives
 │   ├── env/                   validated environment
 │   └── config/                shared tsconfig base
@@ -24,7 +26,7 @@ mze-store/
     └── lint/                  the lint rules that the shared preset lacks
 ```
 
-**The two apps cannot share a tsconfig.** Medusa needs CJS, `Node16` resolution, and decorators; the storefront needs ESM and `Bundler`. `packages/config` carries only the strictness flags they agree on; each app overrides module resolution. Unifying these is the most likely way to break the workspace — and it has been tested, not assumed. See ADR-0012.
+**The two apps cannot share a tsconfig.** Medusa needs CJS, `NodeNext` resolution, and decorators; the storefront needs ESM and `Bundler`. `packages/config` carries only the strictness flags they agree on; each app overrides module resolution. Unifying these is the most likely way to break the workspace — and it has been tested, not assumed. See ADR-0012.
 
 **Only pure-TypeScript packages may be imported by both apps.** Anything the backend imports must emit CJS. Anything with runtime code or JSX picks a side. See ADR-0011 and ADR-0012.
 
@@ -125,7 +127,27 @@ Three rules hold this together:
 
 See ADR-0017 for the issue/deliver split, ADR-0023 for the renderer, and ADR-0018 for why rendering works this way.
 
-Veri\*Factu becomes mandatory in 2027 (January for corporations, July otherwise). Compliance is a vendor dependency on Odoo's `l10n_es_edi_verifactu`, not something this codebase implements.
+Veri\*Factu becomes mandatory before 6 October 2028 ([RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-27040)). Compliance is a vendor dependency on Odoo's `l10n_es_edi_verifactu`, not something this codebase implements.
+
+## Catalog import
+
+Odoo decides what the shop sells. An Operator decides how it looks and when it is
+out.
+
+```
+Odoo ── mze_medusa_bridge ──► OdooBridge ──► Import ──► Shop (Medusa)
+          private JSON-2      typed pages      │
+                                               └──► History (catalog_import, catalog_mapping)
+
+POST /admin/catalog/imports   starts an import, or returns the one that runs
+GET  /admin/catalog/imports   the latest one: counts, and a reason for each problem
+```
+
+An import compares two Listings, the live one and the wanted one, and writes the
+difference. `packages/catalog` decides and does not know Medusa.
+`apps/medusa/src/catalog` gives it Medusa as a `Shop`: each write is a Medusa
+workflow, so events, hooks and links all work. The Store API and the Cart never
+call Odoo. See ADR-0035 for the contract and ADR-0036 for the import.
 
 ## Layer discipline
 
@@ -135,4 +157,4 @@ Medusa's rule, and it is not optional:
 Module (data + CRUD)  →  Workflow (business logic, compensation)  →  API route (HTTP)  →  Storefront
 ```
 
-Mutations go through workflows. Routes validate and delegate. Business logic in a route is a defect, not a shortcut. Custom endpoints belong in `apps/medusa/src/api/store/*` — there is no parallel API layer. See ADR-0002.
+Mutations go through workflows. Routes validate and delegate. Business logic in a route is a defect, not a shortcut. Custom endpoints belong under `apps/medusa/src/api/admin/*` or `apps/medusa/src/api/store/*` — there is no parallel API layer. See ADR-0002.

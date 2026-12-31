@@ -26,6 +26,7 @@
     "@medusajs/framework": "catalog:",
     "@medusajs/medusa": "catalog:",
     "@medusajs/ui": "4.3.15",
+    "@mze-store/catalog": "workspace:*",
     "@mze-store/design-tokens": "workspace:*",
     "@mze-store/odoo-bridge": "workspace:*",
     "@mze-store/territory": "workspace:*",

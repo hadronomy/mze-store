@@ -14,6 +14,7 @@ export async function findStore(container: MedusaContainer) {
       "default_sales_channel_id",
       "default_region_id",
       "supported_currencies.currency_code",
+      "supported_currencies.is_default",
     ],
   });
 
@@ -85,11 +86,14 @@ export function findStockLocationById(container: MedusaContainer, id: string) {
   return findStockLocation(container, { id });
 }
 
-export async function findShippingProfileByName(container: MedusaContainer, name: string) {
+/** The profile that a Product gets when an Operator selects nothing else. */
+export const SHIPPING_PROFILE_TYPE = "default";
+
+export async function findShippingProfile(container: MedusaContainer) {
   const { data } = await queryOf(container).graph({
     entity: "shipping_profile",
     fields: ["id"],
-    filters: { name },
+    filters: { type: SHIPPING_PROFILE_TYPE },
   });
 
   return data[0];
