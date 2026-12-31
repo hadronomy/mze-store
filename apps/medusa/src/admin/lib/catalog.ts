@@ -25,11 +25,14 @@ import { sdk } from "./client";
 const CATALOG = "/admin/catalog";
 const PAGE_SIZE = 10;
 
-export interface Approval {
-  readonly variant_id: string;
-  /** The price that the Operator saw. `null` means no price. */
-  readonly price: number | null;
-}
+/** What an Operator agrees with: a price as it was on the page, where `null` means no price, or a Product that leaves. */
+export type Approval =
+  | { readonly variant_id: string; readonly price: number | null }
+  | { readonly product_id: string };
+
+/** The Variant or the Product that an approval is about. */
+export const subjectOf = (approval: Approval): string =>
+  "variant_id" in approval ? approval.variant_id : approval.product_id;
 
 const latestImport = queryOptions({
   queryKey: ["catalog", "latest"],
@@ -113,9 +116,9 @@ export interface CatalogImports {
   readonly isBusy: boolean;
   /** The import that this page started. */
   readonly startedId: string | undefined;
-  readonly isApproving: (variantId: string) => boolean;
-  /** This page approved it, and the import that uses the price ended well. */
-  readonly isApproved: (variantId: string) => boolean;
+  readonly isApproving: (id: string) => boolean;
+  /** This page approved it, and the import that does it ended well. */
+  readonly isApproved: (id: string) => boolean;
   readonly start: () => void;
   readonly approve: (approvals: ReadonlyArray<Approval>) => void;
   readonly undo: (importId: string) => void;
@@ -152,8 +155,8 @@ export function useCatalogImports(): CatalogImports {
     void client.invalidateQueries({ queryKey: ["products"] });
   }, [client, ended]);
 
-  const isAsked = (variantId: string) =>
-    (run.variables?.approve ?? []).some(({ variant_id }) => variant_id === variantId);
+  const isAsked = (id: string) =>
+    (run.variables?.approve ?? []).some((approval) => subjectOf(approval) === id);
 
   return {
     latest,
@@ -162,8 +165,8 @@ export function useCatalogImports(): CatalogImports {
     isBusy,
     startedId,
     // Until the page has the new data, or “Approve” would come back for a moment.
-    isApproving: (variantId) => (isBusy || isRefreshing) && isAsked(variantId),
-    isApproved: (variantId) => ended?.state === "done" && isAsked(variantId),
+    isApproving: (id) => (isBusy || isRefreshing) && isAsked(id),
+    isApproved: (id) => ended?.state === "done" && isAsked(id),
     start: () => run.mutate({ path: "" }),
     approve: (approve) => run.mutate({ path: "", approve }),
     undo: (importId) => run.mutate({ path: `/${importId}/undo` }),

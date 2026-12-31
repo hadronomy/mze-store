@@ -32,7 +32,7 @@ export interface LatestImportResponse {
 }
 
 export type LogLine = Lines.Line & {
-  /** What became of a Price Proposal. Absent when Odoo asked for another price since then. */
+  /** What became of what Odoo asked for. Absent when Odoo asked for something else since then. */
   readonly proposal?: "waits" | "approved";
 };
 
@@ -72,6 +72,14 @@ export interface WaitingPrice {
   readonly after: number | null;
 }
 
+/** A Product that Odoo does not sell any more, and that a Shopper can still buy. */
+export interface LeavingProduct {
+  readonly id: string;
+  readonly title: string;
+  readonly thumbnail: string | null;
+  readonly variant_count: number;
+}
+
 export interface CompleteDraft {
   readonly id: string;
   readonly title: string;
@@ -84,6 +92,8 @@ export interface OverviewResponse {
   readonly currency_code: string;
   readonly waiting: ReadonlyArray<WaitingPrice>;
   readonly waiting_count: number;
+  readonly leaving: ReadonlyArray<LeavingProduct>;
+  readonly leaving_count: number;
   readonly drafts: {
     readonly complete: ReadonlyArray<CompleteDraft>;
     readonly complete_count: number;
@@ -104,4 +114,5 @@ export interface CatalogProductResponse {
   /** What it needs before it can be published, such as “an image”. */
   readonly missing: ReadonlyArray<string>;
   readonly waiting: ReadonlyArray<WaitingPrice>;
+  readonly waits_to_leave: boolean;
 }

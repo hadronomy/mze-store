@@ -9,6 +9,7 @@ import { Import, Lines } from "@mze-store/catalog";
 const preview = Import.plan(); // reads and decides, and writes nothing
 const report = Import.run();
 const approval = Import.run({ approved: [[variantId, price]] }); // accepts a Price Proposal
+const exit = Import.run({ takenOut: [productId] }); // accepts an Exit Proposal
 const undo = Import.undo(change); // takes the latest change back
 
 const lines = Lines.of(change); // a change, as an Operator reads it

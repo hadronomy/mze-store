@@ -36,6 +36,8 @@ export const Product = Schema.Struct({
   status: Schema.Literals(["draft", "proposed", "published", "rejected"]),
   /** Absent when Odoo does not sell the Product. */
   channel: Schema.optionalKey(SalesChannelId),
+  /** Odoo does not sell the Product any more, and the shop still does until an Operator agrees. */
+  proposal: Schema.optionalKey(Schema.Literal("leave")),
   /** Option title to its values, in the order that a Shopper sees. */
   options: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 });

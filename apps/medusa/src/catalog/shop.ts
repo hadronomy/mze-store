@@ -36,6 +36,8 @@ const PARALLEL_PRODUCTS = 4;
 /** Where a Variant keeps its Price Proposal: in its metadata. */
 const PRICE_PROPOSAL = "price_proposal";
 const readProposal = Schema.decodeUnknownOption(Proposal);
+/** Where a Product that waits to leave says so. */
+const WAITS_TO_LEAVE = "waits_to_leave";
 
 export interface Settings {
   readonly channel: SalesChannelId;
@@ -183,6 +185,7 @@ export async function readRecords(
       "id",
       "title",
       "status",
+      "metadata",
       "sales_channels.id",
       "options.title",
       "options.values.value",
@@ -207,6 +210,7 @@ export async function readRecords(
       title: product.title,
       status: product.status,
       ...(product.sales_channels?.some((linked) => linked?.id === channel) ? { channel } : null),
+      ...(product.metadata?.[WAITS_TO_LEAVE] === true ? { proposal: "leave" as const } : null),
       options: Object.fromEntries(
         (product.options ?? []).map(({ title, values }) => [title, valuesInOrder(values)]),
       ),
@@ -376,12 +380,14 @@ async function updateProduct(
         {
           id: product.id,
           sales_channels: channelsOf(product),
+          // Medusa adds this to the metadata of a Product, and an empty text removes the key.
+          metadata: { [WAITS_TO_LEAVE]: product.proposal === "leave" ? true : "" },
           ...(missing.length + stale.length === 0
             ? null
             : { option_ids: [...kept, ...created].map(({ id }) => id) }),
           variants: variants.map((variant) => ({
             ...variantInput(variant, currency),
-            // Medusa replaces the metadata, and an Operator can keep notes there.
+            // Medusa replaces the metadata of a Variant, and an Operator can keep notes there.
             metadata: {
               ...stored.variants.find(({ id }) => id === variant.id)?.metadata,
               [PRICE_PROPOSAL]: variant.proposal,

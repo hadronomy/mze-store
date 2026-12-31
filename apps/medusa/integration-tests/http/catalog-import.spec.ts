@@ -373,6 +373,48 @@ medusaIntegrationTestRunner({
       expect((await productOf(120)).variants["SKU-1200"]).toMatchObject({ price: 1, metadata: {} });
     });
 
+    it("keeps many Products that would leave at once, until an Operator agrees", async () => {
+      const many = Array.from({ length: 11 }, (_, index) =>
+        odooItem(200 + index, { name: `Many ${index}` }),
+      );
+      await importFrom(...many);
+      const catalog = getContainer().resolve<CatalogModuleService>(CATALOG_MODULE);
+      const mappings = await catalog.listCatalogMappings({
+        kind: "product",
+        odoo_id: many.map(({ template }) => template.id),
+      });
+      await Promise.all(mappings.map(({ medusa_id: id }) => publish(id)));
+      const { id } = await productOf(200);
+      await api.post(`/admin/products/${id}`, { metadata: { shelf: "A3" } }, operator);
+      const read = async (path: string) => (await api.get(`/admin/catalog${path}`, operator)).data;
+
+      await importFrom();
+      expect(await inStore(id)).toMatchObject({ id });
+      expect(await read("")).toMatchObject({
+        leaving_count: 11,
+        leaving: expect.arrayContaining([
+          { id, title: "Many 0", thumbnail: null, variant_count: 1 },
+        ]),
+      });
+      expect(await read(`/products/${id}`)).toMatchObject({ waits_to_leave: true });
+
+      await api.post("/admin/catalog/imports", { approve: [{ product_id: id }] }, operator);
+      expect(await finishedImport()).toMatchObject({ updated: 1 });
+      expect(await inStore(id)).toBeUndefined();
+      expect(await read(`/imports?product_id=${id}&kind=left the shop`)).toMatchObject({
+        catalog_imports: [
+          { products: [{ lines: [{ kind: "left the shop" }] }] },
+          { products: [{ lines: [{ kind: "left the shop", waits: true, proposal: "approved" }] }] },
+        ],
+      });
+
+      await importFrom(...many);
+      expect(await read("")).toMatchObject({ leaving: [], leaving_count: 0 });
+      expect(await inStore(id)).toMatchObject({ id });
+      const { data } = await api.get(`/admin/products/${id}?fields=metadata`, operator);
+      expect(data.product.metadata).toEqual({ shelf: "A3" });
+    });
+
     it("refuses to publish an incomplete Product, says what is missing, and changes nothing", async () => {
       await importFrom(odooItem(117, { name: "Bare" }, [odooVariant(1170, { price: "0.00" })]));
       const before = await productOf(117);

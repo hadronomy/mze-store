@@ -30,6 +30,15 @@ export const KIND = {
   "proposal withdrawn": "Price stays",
 } satisfies Record<LogLine["kind"], string>;
 
+/** The name of one line. A Product that waits to leave is still there. */
+export const kindOf = ({ kind, variant, waits }: LogLine): string => {
+  if (kind === "left the shop" && waits) {
+    return "Leaves the shop";
+  }
+
+  return kind === "proposal withdrawn" && !variant ? "Stays" : KIND[kind];
+};
+
 /** What changed in one Product. Its name and its picture stand on the first line. */
 export const ChangeLines = ({ product, money, imports }: ChangeLinesProps): ReactNode => (
   <ul aria-label={product.title} className="border-t">
@@ -54,7 +63,7 @@ export const ChangeLines = ({ product, money, imports }: ChangeLinesProps): Reac
             variant={
               line.kind === "draft" ? plural(Number(line.after), "Variant") : line.variant?.title
             }
-            kind={KIND[line.kind]}
+            kind={kindOf(line)}
             before={before === undefined ? undefined : textOf(before, money)}
             after={after === undefined ? undefined : textOf(after, money)}
             isWaiting={line.waits === true}
@@ -108,15 +117,18 @@ function Fate({
   if (line.waits && !imports) {
     return <Done isShown>Will wait</Done>;
   }
-  if (!line.proposal || !line.variant || !imports) {
+  if (!line.proposal || !imports) {
     return null;
   }
 
   return (
     <Approval
-      variantId={line.variant.id}
-      price={amountOf(line.after)}
-      name={`${product.title} ${line.variant.title ?? ""}`}
+      approval={
+        line.variant
+          ? { variant_id: line.variant.id, price: amountOf(line.after) }
+          : { product_id: product.id }
+      }
+      name={`${product.title} ${line.variant?.title ?? ""}`}
       imports={imports}
       isApproved={line.proposal === "approved"}
     />

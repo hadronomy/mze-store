@@ -116,9 +116,43 @@ function CatalogPage(): ReactNode {
                 change={waiting}
                 action={
                   <Approval
-                    variantId={waiting.variant_id}
-                    price={waiting.after}
+                    approval={{ variant_id: waiting.variant_id, price: waiting.after }}
                     name={`${waiting.product_title} ${waiting.variant_title ?? ""}`}
+                    imports={imports}
+                    isApproved={isLeaving}
+                  />
+                }
+              />
+            )}
+          </SelectBlock>
+
+          <SelectBlock
+            items={data.leaving}
+            idOf={({ id }) => id}
+            total={data.leaving_count}
+            titleOf={(count) =>
+              count === 1
+                ? "1 Product waits to leave the shop"
+                : `${count} Products wait to leave the shop`
+            }
+            note="Odoo does not sell them any more. Shoppers can still buy them."
+            // So many at once can be a mistake in Odoo.
+            isSelectedAtFirst={() => false}
+            action="Approve"
+            isBusy={imports.isBusy}
+            onAction={(selected) => imports.approve(selected.map(({ id }) => ({ product_id: id })))}
+            isDone={({ id }) => imports.isApproved(id)}
+          >
+            {({ id, title, thumbnail, variant_count: count }, lane, isLeaving) => (
+              <Row
+                lane={lane}
+                product={{ title, thumbnail }}
+                variant={plural(count, "Variant")}
+                kind="Leaves the shop"
+                action={
+                  <Approval
+                    approval={{ product_id: id }}
+                    name={`that ${title} leaves the shop`}
                     imports={imports}
                     isApproved={isLeaving}
                   />

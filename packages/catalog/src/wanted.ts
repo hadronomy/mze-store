@@ -21,6 +21,8 @@ export interface Input {
   readonly ordered: HashSet.HashSet<VariantId>;
   /** The proposals that an Operator approves with this import. */
   readonly approved: ReadonlyMap<VariantId, Proposal>;
+  /** The Products that waited to leave the shop, and that an Operator takes out with this import. */
+  readonly takenOut: ReadonlySet<ProductId>;
 }
 
 export interface Decision {
@@ -43,7 +45,7 @@ interface Candidate {
  * Each Product is either all new or all as it was. One that the shop cannot
  * sell keeps its last good version, and the others go on.
  */
-export const from = ({ live, sold, imported, ordered, approved }: Input): Decision => {
+export const from = ({ live, sold, imported, ordered, approved, takenOut }: Input): Decision => {
   const shelf = new Map(Offer.all(live).map((offer) => [offer.product.id, offer]));
   const candidates = sold.map((identified): Candidate => {
     const now = shelf.get(identified.id);
@@ -65,14 +67,17 @@ export const from = ({ live, sold, imported, ordered, approved }: Input): Decisi
 
   const isSold = new Set(sold.map(({ id }) => id));
   const claimed = namesOf(candidates);
-  const others = [...shelf.values()].flatMap((offer) => {
-    if (isSold.has(offer.product.id)) {
-      return [];
-    }
-    return [HashSet.has(imported, offer.product.id) ? retired(offer, claimed) : offer];
-  });
+  const [gone, byHand] = Array.partition(
+    [...shelf.values()].filter(({ product }) => !isSold.has(product.id)),
+    (offer) =>
+      HashSet.has(imported, offer.product.id) ? Result.succeed(offer) : Result.fail(offer),
+  );
+  const waits = waitingToLeave(gone, takenOut);
 
-  return settle(candidates, others);
+  return settle(candidates, [
+    ...byHand,
+    ...gone.map((offer) => (waits.has(offer.product.id) ? held(offer) : retired(offer, claimed))),
+  ]);
 };
 
 export interface UndoInput {
@@ -274,6 +279,30 @@ const priced = (now: Price | undefined, odoo: Variant, approved: Proposal | unde
   };
 };
 
+/** When more Products than this leave at once, Odoo can have a mistake or a filter that is wrong. */
+const MOST_LEAVING = 10;
+
+/** The Products that a Shopper can still buy, although Odoo does not sell them. One that waits already waits on. */
+const waitingToLeave = (
+  gone: ReadonlyArray<Offer.Offer>,
+  takenOut: ReadonlySet<ProductId>,
+): ReadonlySet<ProductId> => {
+  const [waiting, leaving] = Array.partition(
+    gone.flatMap(({ product }) =>
+      product.status === "published" && product.channel !== undefined && !takenOut.has(product.id)
+        ? [product]
+        : [],
+    ),
+    ({ id, proposal }) => (proposal === undefined ? Result.fail(id) : Result.succeed(id)),
+  );
+  return new Set(leaving.length > MOST_LEAVING ? [...waiting, ...leaving] : waiting);
+};
+
+const held = ({ product, variants }: Offer.Offer): Offer.Offer => ({
+  product: Struct.assign(product, { proposal: "leave" as const }),
+  variants: variants.map(Struct.omit(["proposal"])),
+});
+
 const keepingOrders = (
   now: Offer.Offer | undefined,
   offer: Offer.Offer,
@@ -290,7 +319,7 @@ const retired = (
   { product, variants }: Offer.Offer,
   claimed: ReadonlySet<string>,
 ): Offer.Offer => ({
-  product: Struct.omit(product, ["channel"]),
+  product: Struct.omit(product, ["channel", "proposal"]),
   variants: variants.map(({ sku, stock, barcode, ...variant }) => ({
     ...Struct.omit(variant, ["proposal"]),
     ...(sku === undefined || claimed.has(sku) ? null : { sku }),

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { CatalogProductResponse, LogLine } from "../../api/admin/catalog/types";
 import { Approval } from "../components/catalog/approval";
-import { KIND, shownIn, textOf } from "../components/catalog/change-lines";
+import { kindOf, shownIn, textOf } from "../components/catalog/change-lines";
 import { catalogProduct, latestChangesOf, useCatalogImports } from "../lib/catalog";
 import { formatMoment, moneyIn } from "../lib/format";
 import type { Money } from "../lib/format";
@@ -40,6 +40,18 @@ function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>
       <Text size="small" className="text-ui-fg-subtle px-6 py-4">
         {error?.message ?? (data ? readinessOf(data, product.status === "published") : "Loading…")}
       </Text>
+      {data?.waits_to_leave && (
+        <div className="flex items-center gap-3 px-6 py-3">
+          <Text size="small" leading="compact" className="min-w-0 flex-1">
+            Odoo does not sell it any more. Shoppers can still buy it.
+          </Text>
+          <Approval
+            approval={{ product_id: product.id }}
+            name={`that ${product.title} leaves the shop`}
+            imports={imports}
+          />
+        </div>
+      )}
       {data && data.waiting.length > 0 && (
         <ul className="divide-y">
           {data.waiting.map((waiting) => (
@@ -52,8 +64,7 @@ function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>
                 {waiting.after === null ? "No price" : money(waiting.after)}
               </Text>
               <Approval
-                variantId={waiting.variant_id}
-                price={waiting.after}
+                approval={{ variant_id: waiting.variant_id, price: waiting.after }}
                 name={waiting.variant_title ?? product.title}
                 imports={imports}
               />
@@ -108,7 +119,7 @@ const describe = (line: LogLine, money: Money): string => {
     value === undefined ? [] : textOf(value, money),
   );
 
-  return [line.variant?.title, KIND[line.kind], values.join(" → ")].filter(Boolean).join(" · ");
+  return [line.variant?.title, kindOf(line), values.join(" → ")].filter(Boolean).join(" · ");
 };
 
 export default CatalogProductWidget;
