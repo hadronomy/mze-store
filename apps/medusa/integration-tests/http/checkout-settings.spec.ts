@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { offersFor } from "~/checkout/settings";
+import { offersFor, problemsOf } from "~/checkout/settings";
 import type { CheckoutSettings, CheckoutSettingsResponse, Zone } from "~/checkout/settings";
 import { onlyCreated } from "~/territory/created";
 import { openShop } from "../utils/open-shop";
@@ -200,8 +200,43 @@ medusaIntegrationTestRunner({
           ],
         })),
       ).rejects.toMatchObject(refused(400, "Las Palmas is in Canarias and Copy."));
+      await expect(
+        save(({ pickup, ...others }) => ({
+          ...others,
+          pickup: pickup && {
+            ...pickup,
+            address: { street: "Calle Mayor 1", postal_code: "99001", city: "La Laguna" },
+          },
+        })),
+      ).rejects.toMatchObject(refused(400, "needs a postal code"));
 
       expect(await read()).toEqual(before);
+    });
+
+    it("says what is missing while an Operator still writes", async () => {
+      const { settings, taxes } = await read();
+      const { zones, pickup } = settings;
+
+      expect(problemsOf(settings, taxes)).toEqual([]);
+      expect(
+        problemsOf(
+          {
+            ...settings,
+            zones: [...zones, { name: " ", provinces: [], rates: [] }],
+            pickup: pickup && {
+              ...pickup,
+              address: { street: "Calle Mayor 1", postal_code: "", city: "" },
+            },
+          },
+          taxes,
+        ),
+      ).toEqual([
+        "A zone needs a name.",
+        "The new zone has no Province.",
+        "The new zone has no delivery price.",
+        "The address of the shop needs a street and a city.",
+        "The address of the shop needs a postal code with five digits.",
+      ]);
     });
 
     it("takes a deleted zone back when a later part of the save fails", async () => {

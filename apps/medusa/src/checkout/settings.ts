@@ -1,5 +1,5 @@
 import { z } from "@medusajs/framework/zod";
-import { provinceCodeSchema, provinces } from "@mze-store/territory/spain";
+import { provinceCodeSchema, provinceOfPostalCode, provinces } from "@mze-store/territory/spain";
 import type { ProvinceCode } from "@mze-store/territory/spain";
 
 /**
@@ -109,7 +109,7 @@ export const provinceName = (code: ProvinceCode): string => NAMES.get(code) ?? c
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 export const provinceNames = (codes: ReadonlyArray<ProvinceCode>): string =>
-  listed.format(codes.map(provinceName));
+  listed.format(codes.map(provinceName).toSorted((one, other) => one.localeCompare(other, "es")));
 
 const taxesOf = (codes: ReadonlyArray<ProvinceCode>, taxes: ReadonlyArray<ProvinceTax>) =>
   taxes.filter(({ province }) => codes.includes(province));
@@ -166,22 +166,39 @@ export const isPausedOn = (pause: Pause | null, day: string): pause is Pause =>
 
 /** Everything that keeps these settings from being saved, in sentences for an Operator. */
 export function problemsOf(
-  { zones }: CheckoutSettings,
+  { zones, pickup }: CheckoutSettings,
   taxes: ReadonlyArray<ProvinceTax>,
 ): ReadonlyArray<string> {
   const names = zones.map(({ name }) => name.trim().toLowerCase());
+  const address = pickup?.address;
 
   return [
-    ...zones.flatMap(({ name, provinces: codes, rates }, index) => [
-      ...(names.indexOf(name.trim().toLowerCase()) < index
-        ? [`Two zones have the name ${name}.`]
-        : []),
-      ...(codes.length === 0 ? [`${name} has no Province.`] : []),
-      ...(rates.length === 0 ? [`${name} has no delivery price.`] : []),
-      ...(codes.length > 0 && !zoneTax({ provinces: codes }, taxes)
-        ? [`${name} has Provinces with different taxes. One price needs one tax.`]
-        : []),
-    ]),
+    ...zones.flatMap(({ name: written, provinces: codes, rates }, index) => {
+      const isNameless = written.trim() === "";
+      const name = isNameless ? "The new zone" : written;
+
+      return [
+        ...(isNameless ? ["A zone needs a name."] : []),
+        ...(!isNameless && names.indexOf(written.trim().toLowerCase()) < index
+          ? [`Two zones have the name ${name}.`]
+          : []),
+        ...(rates.some((rate) => rate.name.trim() === "")
+          ? [`${name} needs the text that a Shopper reads.`]
+          : []),
+        ...(codes.length === 0 ? [`${name} has no Province.`] : []),
+        ...(rates.length === 0 ? [`${name} has no delivery price.`] : []),
+        ...(codes.length > 0 && !zoneTax({ provinces: codes }, taxes)
+          ? [`${name} has Provinces with different taxes. One price needs one tax.`]
+          : []),
+      ];
+    }),
+    ...(pickup?.name.trim() === "" ? ["The pickup needs the text that a Shopper reads."] : []),
+    ...(address && [address.street, address.city].some((text) => text.trim() === "")
+      ? ["The address of the shop needs a street and a city."]
+      : []),
+    ...(address && !provinceOfPostalCode(address.postal_code)
+      ? ["The address of the shop needs a postal code with five digits."]
+      : []),
     ...provinces.flatMap(({ code, name }) => {
       const inside = zones.filter(({ provinces: codes }) => codes.includes(code));
 
