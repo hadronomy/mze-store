@@ -66,7 +66,7 @@ export const makeWorld = Effect.gen(function* () {
     }),
   );
 
-  /** The shop as an Operator sees it: SKU to price, by Product title. */
+  /** The shop as an Operator sees it: SKU to price, by Product title. “10, 7?” is a price of 10 and a proposal of 7. */
   const shelf = Effect.map(store.read, ({ Product, Variant }) =>
     Object.fromEntries(
       HashMap.toValues(Product).map(({ id, title, channel }) => [
@@ -74,7 +74,12 @@ export const makeWorld = Effect.gen(function* () {
         Object.fromEntries(
           HashMap.toValues(Variant)
             .filter(({ product }) => product === id)
-            .map(({ sku, price }) => [sku ?? "-", price ?? null]),
+            .map(({ sku, price, proposal }) => [
+              sku ?? "-",
+              proposal === undefined
+                ? (price ?? null)
+                : [price, `${proposal}?`].filter((shown) => shown !== undefined).join(", "),
+            ]),
         ),
       ]),
     ),

@@ -20,6 +20,10 @@ export type Barcode = typeof Barcode.Type;
 export const Price = Schema.Finite.check(Schema.isGreaterThan(0)).pipe(Schema.brand("Price"));
 export type Price = typeof Price.Type;
 
+/** What Odoo asks for a Variant while the shop waits for an Operator. “none” takes the price away. */
+export const Proposal = Schema.Union([Price, Schema.Literal("none")]);
+export type Proposal = typeof Proposal.Type;
+
 /** What a Variant is for each option: option title to value. */
 export const Choice = Schema.Record(Schema.String, Schema.String);
 export type Choice = typeof Choice.Type;
@@ -41,11 +45,9 @@ export const Variant = Schema.Struct({
   id: Relation.Key(VariantId),
   product: ProductId,
   choice: Choice,
-  /**
-   * Nobody can buy a Variant without a price. It is absent when Odoo gives
-   * none, and “waiting” until an Operator lets the shop use the one from Odoo.
-   */
-  price: Schema.optionalKey(Schema.Union([Price, Schema.Literal("waiting")])),
+  /** What the shop charges. Nobody can buy a Variant without a price. */
+  price: Schema.optionalKey(Price),
+  proposal: Schema.optionalKey(Proposal),
   sku: Relation.Unique(Sku),
   barcode: Relation.Unique(Barcode),
   /** The SKU of the Inventory Item. Medusa keeps it apart from the Variant's, and it is unique too. */

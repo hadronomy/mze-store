@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Equal, HashMap, HashSet, Ref, Result, Schema } from "effect";
 import * as Import from "~/import";
 import { Listing, Product, ProductId, SalesChannelId, Sku, Variant, VariantId } from "~/listing";
+import type { Proposal } from "~/listing";
 import * as Offer from "~/offer";
 import { itemOf } from "./utils/odoo";
 import type { ProductSketch } from "./utils/odoo";
@@ -9,7 +10,7 @@ import { makeWorld } from "./utils/shop";
 
 const world = Effect.gen(function* () {
   const all = yield* makeWorld;
-  const approve = (...approved: ReadonlyArray<VariantId>) =>
+  const approve = (...approved: ReadonlyArray<readonly [VariantId, Proposal]>) =>
     Import.run({ approved }).pipe(Effect.provide(all.layer));
   const importFrom = (...products: ReadonlyArray<ProductSketch>) =>
     Effect.andThen(Ref.set(all.items, products.map(itemOf)), approve());
@@ -24,7 +25,14 @@ const world = Effect.gen(function* () {
     } as never);
   });
 
-  return { ...all, importFrom, approve, publish };
+  /** What waits for an Operator, as the admin panel shows it. */
+  const proposals = Effect.map(all.store.read, ({ Variant }) =>
+    HashMap.toValues(Variant).flatMap(({ id, proposal }) =>
+      proposal === undefined ? [] : [[id, proposal] as const],
+    ),
+  );
+
+  return { ...all, importFrom, approve, proposals, publish };
 });
 
 describe("Import", () => {
@@ -182,7 +190,7 @@ describe("Import", () => {
 
   it.effect("keeps the Operator's title, and lets a new Variant of a Published Product wait", () =>
     Effect.gen(function* () {
-      const { importFrom, approve, shelf, store, publish } = yield* world;
+      const { importFrom, approve, proposals, shelf, publish } = yield* world;
       const small = { id: 10, values: { Size: "250 ml" } };
       yield* importFrom({ id: 1, variants: [small] });
       yield* publish("Product 1");
@@ -196,29 +204,45 @@ describe("Import", () => {
         ],
       } as const;
       yield* importFrom(both);
-      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12, "SKU-11": "waiting" } });
+      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12, "SKU-11": "10?" } });
       expect(yield* importFrom(both)).toMatchObject({ unchanged: 1 });
 
-      const waiting = HashMap.toValues((yield* store.read).Variant).find(
-        ({ price }) => price === "waiting",
-      )!;
-      expect(yield* approve(waiting.id)).toMatchObject({ updated: 1 });
+      expect(yield* approve(...(yield* proposals))).toMatchObject({ updated: 1 });
       expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12, "SKU-11": 10 } });
       expect(yield* importFrom(both)).toMatchObject({ unchanged: 1 });
     }),
   );
 
-  it.effect("sells a Variant again when its price comes back from zero", () =>
+  it.effect("holds a price that changes a lot, and uses the price that the Operator approved", () =>
     Effect.gen(function* () {
-      const { importFrom, shelf, publish } = yield* world;
-      const priced = (price: string) => importFrom({ id: 1, variants: [{ id: 10, price }] });
-      yield* priced("10.00");
+      const { importFrom, approve, proposals, shelf, publish } = yield* world;
+      const costs = (price: string) => importFrom({ id: 1, variants: [{ id: 10, price }] });
+      yield* costs("10.00");
       yield* publish("Product 1");
 
-      yield* priced("0.00");
+      for (const [price, shown] of [
+        ["12.99", 12.99],
+        ["10.00", 10],
+        ["13.00", "10, 13?"],
+        ["7.00", "10, 7?"],
+        ["0.00", "10, none?"],
+        ["7.01", 7.01],
+        ["10.00", "7.01, 10?"],
+      ] as const) {
+        yield* costs(price);
+        expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": shown } });
+      }
+
+      const seen = yield* proposals;
+      yield* costs("100.00");
+      yield* approve(...seen);
+      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": "7.01, 100?" } });
+      yield* approve(...(yield* proposals));
+      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 100 } });
+
+      yield* costs("0.00");
+      yield* approve(...(yield* proposals));
       expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": null } });
-      yield* priced("12.00");
-      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12 } });
     }),
   );
 
@@ -301,6 +325,7 @@ const Catalog = Schema.Struct({
   2: Sketch,
   3: Sketch,
   stopAfter: Schema.Literals([0, 1, 9]),
+  publish: Schema.Boolean,
 });
 const History = Schema.Array(Catalog).check(Schema.isMinLength(1), Schema.isMaxLength(5));
 
@@ -324,18 +349,32 @@ const bySize = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
 
 let checked = 0;
 it.effect.prop(
-  "whatever happened before, one complete import makes the shop agree with Odoo",
+  "whatever happened before, one complete import and an approval make the shop agree with Odoo",
   [History],
   ([history]) =>
     Effect.gen(function* () {
-      const { importFrom, store, writesLeft } = yield* world;
+      const { importFrom, approve, proposals, store, writesLeft } = yield* world;
       for (const catalog of history) {
         yield* Ref.set(writesLeft, catalog.stopAfter);
         yield* Effect.exit(importFrom(...productsOf(catalog)));
+        if (catalog.publish) {
+          const live = yield* store.read;
+          const published = Result.getOrThrow(
+            Listing.state("Wanted", {
+              Product: HashMap.toValues(live.Product).map((product) => ({
+                ...product,
+                status: "published" as const,
+              })),
+              Variant: HashMap.toValues(live.Variant),
+            }),
+          );
+          yield* Listing.converge(live, published, store.write);
+        }
       }
       yield* Ref.set(writesLeft, Number.POSITIVE_INFINITY);
       const last = productsOf(history.at(-1)!);
-      const { problems } = yield* importFrom(...last);
+      yield* importFrom(...last);
+      const { problems } = yield* approve(...(yield* proposals));
 
       const refused = new Set(problems.map(({ odooId }) => odooId));
       const live = yield* store.read;

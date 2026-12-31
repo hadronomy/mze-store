@@ -67,9 +67,13 @@ others go on.
 | SKU, barcode, price, options         | title, texts, images          |
 | which Products and Variants are sold | status: when a Product is out |
 
-- A new Product is a draft. A new Variant of a Published Product waits: it has no
-  price until an Operator approves it, so nobody can buy it. The approval is an
-  import that names the Variant, so it is one more change in the history.
+- A new Product is a draft, and it takes every price from Odoo.
+- A Published Product takes a small change at once. A new Variant, a price that
+  changes by 30 % or more, and a price that goes to zero become a Price Proposal.
+  The shop keeps what it had until an Operator approves. A typing error in Odoo
+  therefore reaches a Shopper only when it is small.
+- An approval is an import that names the Variant and the price that the Operator
+  saw. When Odoo asks for another price by then, that one waits again.
 - Medusa lists exactly the Variants that Odoo sells. One in an open Order stays
   until the Order ships.
 - A Product that Odoo stops selling leaves the Sales Channel. It keeps its status

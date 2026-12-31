@@ -107,9 +107,9 @@ _Avoid_: snapshot, catalog state, target state
 One read of the whole Odoo catalog, and everything it changed in the shop. It brings the live Listing to the wanted one, and reports the Products that it could not take.
 _Avoid_: sync, synchronization, job
 
-**Waiting Variant**:
-A new Variant of a Published Product that no Operator approved yet. It has no price, so nobody can buy it.
-_Avoid_: pending, blocked, unpriced
+**Price Proposal**:
+A price from Odoo that the shop does not use until an Operator approves it. Every new Variant of a Published Product starts with one. So does a price that changes by 30 % or more, or goes away, while its Product is published.
+_Avoid_: pending price, waiting price, override
 
 **Catalog Mapping**:
 The pair of one Odoo record and the one Medusa record that stands for it.

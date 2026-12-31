@@ -8,7 +8,7 @@ import type {
 import { Array, Data, Effect, HashMap, HashSet, Option, Result, Stream } from "effect";
 import * as History from "./history";
 import { Listing, Variant } from "./listing";
-import type { ListingChange, Listings, ProductId, VariantId } from "./listing";
+import type { ListingChange, Listings, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
 import * as Relation from "./relation";
 import * as Shop from "./shop";
@@ -32,8 +32,8 @@ export interface Report {
 }
 
 export interface Options {
-  /** The waiting Variants to put on sale. */
-  readonly approved?: Iterable<VariantId>;
+  /** The proposals to approve, each as the Operator saw it. */
+  readonly approved?: Iterable<readonly [VariantId, Proposal]>;
 }
 
 /** Everything that an import will do. It writes nothing. */
@@ -58,7 +58,7 @@ export const plan = Effect.fn("Import.plan")(function* ({ approved = [] }: Optio
     live,
     sold,
     ordered,
-    approved: HashSet.fromIterable(approved),
+    approved: new Map(approved),
     imported: HashSet.fromIterable(known.values()),
   });
   const change = Listing.diff(live, wanted);
