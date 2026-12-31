@@ -57,6 +57,8 @@ problem is therefore one email, however many checks see it.
 - A change in Odoo is in the shop after five minutes at most, plus the import.
 - The database permits one running import at a time, so more processes of Medusa do no
   harm.
+- When the checks themselves stop, nothing can send an alert. The page then says “Medusa
+  does not check Odoo”, and the monitoring of the server must do the rest.
 - An approval and an Undo wait up to 20 seconds for a check that runs.
 - Odoo answers one complete read every five minutes. When that is too much for it, change
   `MINUTES` in `src/odoo/schedule.ts`.

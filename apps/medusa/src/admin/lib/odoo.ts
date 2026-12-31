@@ -45,6 +45,9 @@ export function useSwitchAutomatic() {
 export const isFollowing = ({ status }: OdooResponse): boolean =>
   status.state !== "off" && status.state !== "not connected";
 
+/** One check can be lost in a restart of the server. Three in a row are a problem. */
+const MOST_LOST_CHECKS = 3;
+
 interface Answer {
   readonly tone: "good" | "bad" | "quiet";
   readonly title: string;
@@ -53,7 +56,7 @@ interface Answer {
 
 /** Does the shop agree with Odoo? The answer in one sentence, and what to know about it. */
 export function answerOf(
-  { status, next_check_at, is_checking }: OdooResponse,
+  { status, next_check_at, is_checking, day }: OdooResponse,
   isChecking = is_checking,
 ): Answer {
   const next = next_check_at === null ? "soon" : formatDistance(next_check_at);
@@ -82,6 +85,17 @@ export function answerOf(
       };
     }
     case "answered":
+      if (
+        Date.parse(day.until) - Date.parse(status.checked_at) >
+        (MOST_LOST_CHECKS + 1) * day.check_every_ms
+      ) {
+        return {
+          tone: "bad",
+          title: "Medusa does not check Odoo",
+          text: `The latest check was ${formatDistance(status.checked_at)}. Somebody must look at the log of the server.`,
+        };
+      }
+
       return {
         tone: "good",
         title: "The shop agrees with Odoo",
