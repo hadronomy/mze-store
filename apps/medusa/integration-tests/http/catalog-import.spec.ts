@@ -530,12 +530,12 @@ medusaIntegrationTestRunner({
       expect(await finishedImport()).toMatchObject({ id: first.id, state: "done", created: 120 });
     });
 
-    it("says why an import stopped when Odoo is down", async () => {
-      odoo.isDown = true;
+    it("says why an import stopped", async () => {
+      odoo.refusesKey = true;
 
       expect(await importFrom(odooItem(115))).toMatchObject({
         state: "failed",
-        error: expect.any(String),
+        error: "Odoo rejected the Service User API key.",
       });
     });
 

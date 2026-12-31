@@ -9,6 +9,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { Import, Listing, Price, VariantId } from "@mze-store/catalog";
+import { OdooBridge } from "@mze-store/odoo-bridge";
 import { Cause, Data, Effect, Layer, Schedule, Schema } from "effect";
 import type { StartCatalogImport } from "~/api/admin/catalog/imports/schema";
 import * as MedusaHistory from "~/catalog/history";
@@ -106,7 +107,7 @@ const read = (catalog: CatalogModuleService, approve: Task["approve"]) =>
       VariantId.make(variant_id),
       price === null ? "none" : Price.make(price),
     ]),
-  }).pipe(Effect.provide(MedusaOdoo.layer(catalog.odoo)));
+  }).pipe(Effect.provide(OdooBridge.patient.pipe(Layer.provide(MedusaOdoo.layer(catalog.odoo)))));
 
 const takeBack = Effect.fnUntraced(function* (catalog: CatalogModuleService, undoes: string) {
   // Another import can end between the request and this moment. None can start now.

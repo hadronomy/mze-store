@@ -103,7 +103,10 @@ export function startOdoo() {
   const realFetch = globalThis.fetch;
   const odoo = {
     items: [] as ReadonlyArray<OdooItem>,
+    /** A bad gateway. An import asks again for a minute, and a preview does not. */
     isDown: false,
+    /** The API key is wrong, so to ask again is no help. */
+    refusesKey: false,
     stop: () => {
       globalThis.fetch = realFetch;
     },
@@ -116,6 +119,9 @@ export function startOdoo() {
     }
     if (odoo.isDown) {
       return new Response("Bad gateway", { status: 502 });
+    }
+    if (odoo.refusesKey) {
+      return new Response("Unauthorized", { status: 401 });
     }
 
     const { cursor, limit } = decodeRequest(await request.json());
