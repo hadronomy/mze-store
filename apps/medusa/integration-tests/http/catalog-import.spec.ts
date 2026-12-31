@@ -757,6 +757,25 @@ medusaIntegrationTestRunner({
       });
     });
 
+    it("ends an import whose server stopped, and can take it back", async () => {
+      const catalog = getContainer().resolve<CatalogModuleService>(CATALOG_MODULE);
+      await importFrom(odooItem(142));
+      const before = await productOf(142);
+      const { id } = await importFrom(odooItem(142, {}, [odooVariant(1420, { price: "12.00" })]));
+      const seen = new Date(Date.now() - 2 * 60 * 1000);
+      await catalog.updateCatalogImports({ id, state: "running", seen_at: seen });
+
+      expect(await finishedImport()).toMatchObject({
+        id,
+        state: "failed",
+        error: "The server stopped during this import.",
+      });
+      await catalog.updateCatalogImports({ id, state: "running", seen_at: seen });
+      await api.post(`/admin/catalog/imports/${id}/undo`, {}, operator);
+      expect(await finishedImport()).toMatchObject({ state: "done", updated: 1 });
+      expect(await productOf(142)).toEqual(before);
+    });
+
     it("lets only an Operator import", async () => {
       await expect(api.post("/admin/catalog/imports", {})).rejects.toMatchObject({
         response: { status: 401 },

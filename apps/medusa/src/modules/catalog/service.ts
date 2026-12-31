@@ -94,10 +94,7 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
   ): Promise<{ record: CatalogImportRecord; isNew: boolean }> {
     const running = await this.runningImport();
     if (running) {
-      if (Date.now() - running.seen_at.getTime() < SILENCE_MS) {
-        return { record: running, isNew: false };
-      }
-      await this.failImport(running.id, "The server stopped during this import.");
+      return { record: running, isNew: false };
     }
 
     try {
@@ -120,16 +117,22 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
     }
   }
 
+  /** The import that runs. When its process is gone, it stopped, and this writes that down. */
   private async runningImport(): Promise<CatalogImportRecord | undefined> {
     const [running] = await this.listCatalogImports(
       { state: "running" },
       { select: [...SUMMARY], take: 1 },
     );
+    if (running && Date.now() - running.seen_at.getTime() >= SILENCE_MS) {
+      await this.failImport(running.id, "The server stopped during this import.");
+      return undefined;
+    }
 
     return running;
   }
 
   async latestImport(): Promise<CatalogImportRecord | null> {
+    await this.runningImport();
     const [latest] = await this.listCatalogImports(
       {},
       { select: [...SUMMARY], take: 1, order: { created_at: "DESC" } },
@@ -153,6 +156,7 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
    * something. Nothing newer builds on it, so the result is exact.
    */
   async undoableImport(): Promise<StoredImport | null> {
+    await this.runningImport();
     const [latest] = await this.listCatalogImports(
       { change: { $ne: null } },
       { take: 1, order: { created_at: "DESC" } },
