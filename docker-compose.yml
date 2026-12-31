@@ -35,6 +35,9 @@ x-medusa-env: &medusa-env
   # Stripe rejects this default, so payments stay off until you supply a test key
   # through the shell or the root .env file.
   STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_no_account}
+  # OpenBao or the deployment secret supplies this Service User credential.
+  # Keep the empty fallback so a missing credential stops Medusa at startup.
+  ODOO_API_KEY: ${ODOO_API_KEY:-}
 
 services:
   storefront:

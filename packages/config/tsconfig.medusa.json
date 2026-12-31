@@ -1,11 +1,11 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "//": "Medusa backend preset. Node16 emits CommonJS because Medusa loads user code through require() behind ts-node. The preset enables decorators. verbatimModuleSyntax stays disabled so TypeScript transforms ESM source syntax to CommonJS. See docs/adr/0012.",
+  "//": "Medusa backend preset. NodeNext emits CommonJS here, because Medusa loads user code through require() behind ts-node, and it knows that Node can require() an ESM-only package such as effect. The preset enables decorators. verbatimModuleSyntax stays disabled so TypeScript transforms ESM source syntax to CommonJS. See docs/adr/0012.",
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2022",
-    "module": "Node16",
-    "moduleResolution": "Node16",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "lib": ["ES2022"],
     "types": ["node"],
     "experimentalDecorators": true,

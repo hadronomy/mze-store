@@ -1,0 +1,47 @@
+# `@mze-store/odoo-bridge`
+
+Reads the Odoo catalog through the Bridge Contract. See
+[ADR-0035](../../docs/adr/0035-odoo-is-read-through-one-contract.md).
+
+```ts
+import { OdooBridge } from "@mze-store/odoo-bridge";
+import { Effect, Layer, Redacted } from "effect";
+import { FetchHttpClient } from "effect/http";
+
+const Odoo = OdooBridge.layer({
+  apiKey: Redacted.make(ENV.ODOO_API_KEY),
+  baseUrl: ENV.ODOO_BASE_URL,
+  database: ENV.ODOO_DATABASE,
+}).pipe(Layer.provide(FetchHttpClient.layer));
+
+const firstPage = OdooBridge.readCatalogBatch({ limit: 100 }).pipe(Effect.provide(Odoo));
+```
+
+- `readCatalogBatch({ cursor?, limit? })` reads one page of 1 to 100 Products.
+  Give it `nextCursor` to read the next one. `null` means that this was the last.
+- `checkContract` proves that Odoo has the method, that it is read-only, and that
+  it returns at least one Product.
+
+Each failure is a tagged error with a message that an Operator can read, so
+`Effect.catchTag("AuthenticationFailed", …)` works. When Odoo itself refuses a
+request, `OdooRequestRejected` keeps the reason that Odoo gave. A request stops
+after 20 seconds. `requestTimeout` changes that.
+
+## Catalog Batch
+
+Each Catalog Batch identifies the public price list, its ISO currency, and the
+time at which Odoo resolved prices. It returns no more than 100 Products. Each
+Product contains:
+
+- its immutable Odoo Integration Key, Odoo ID, Source Revision, name,
+  description, archive state, and sale state;
+- stable attribute, attribute-value, and template-value IDs;
+- the ordered tax rules, grouped-tax identity, base behavior, and Product image
+  reference;
+- every Variant, including archived or unsaleable Variants;
+- each Variant's immutable Odoo Integration Key, internal reference, barcode,
+  stable attribute-value IDs, image reference, and resolved price-list price.
+
+The resolved price follows Odoo's per-Variant price behavior. The contract does
+not include the POS `review_needed` field. Use `active` and `saleOk` for catalog
+publication decisions.

@@ -81,7 +81,12 @@ export default defineConfig({
     },
     overrides: [
       {
-        files: ["tooling/mze/**/*.ts", "tooling/lint/refused.ts"],
+        files: [
+          "tooling/mze/**/*.ts",
+          "tooling/lint/refused.ts",
+          "packages/{catalog,odoo-bridge}/src/**/*.ts",
+          "apps/medusa/src/catalog/**/*.ts",
+        ],
         // A test states the exact value that it expects, `_tag` included.
         excludeFiles: ["**/*.test.ts"],
         rules: {
