@@ -51,6 +51,8 @@ export default defineConfig({
       "apps/medusa/integration-tests/**",
     ],
     globalSetup: "./tooling/test/global-setup.ts",
+    // Some tests start a real program. On a busy machine, 5 seconds are not enough.
+    testTimeout: 30_000,
   },
   lint: {
     extends: [cloudflare],

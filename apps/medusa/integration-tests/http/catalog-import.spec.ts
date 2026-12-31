@@ -1,0 +1,398 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { z } from "@medusajs/framework/zod";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { CatalogModuleService } from "~/modules/catalog";
+import { CATALOG_MODULE } from "~/modules/catalog";
+import { seedTerritoryProbe } from "~/territory/probe";
+import { seedTerritory } from "~/territory/seed";
+import type { SeededTerritory } from "~/territory/seed";
+import { SPAIN_DECLARATION } from "~/territory/spain";
+import { IGIC_INCLUDED, odooAttribute, odooItem, odooVariant, startOdoo } from "../utils/odoo";
+import { signInAsOperator } from "../utils/operator";
+
+jest.setTimeout(120 * 1000);
+
+const ImportSchema = z.object({
+  id: z.string(),
+  state: z.enum(["running", "done", "failed"]),
+  created: z.number(),
+  updated: z.number(),
+  unchanged: z.number(),
+  skipped: z.number(),
+  problems: z.array(z.object({ odooId: z.number(), name: z.string(), reason: z.string() })),
+  error: z.string().nullable(),
+});
+const ImportResponseSchema = z.object({ catalog_import: ImportSchema });
+
+/** As a Shopper sees them. Medusa's own types leave the rank out. */
+const inOrder = (values: ReadonlyArray<{ value: string; rank?: number | null }>) =>
+  [...values].sort((one, other) => (one.rank ?? 0) - (other.rank ?? 0)).map(({ value }) => value);
+
+const SIZE = odooAttribute(1, "Size", { 11: "250 ml", 12: "500 ml" });
+
+medusaIntegrationTestRunner({
+  testSuite: ({ api, getContainer }) => {
+    let odoo: ReturnType<typeof startOdoo>;
+    let seeded: SeededTerritory;
+    let publishableKey: string;
+    let operator: { headers: Record<string, string> };
+
+    beforeAll(async () => {
+      seeded = await seedTerritory(getContainer(), SPAIN_DECLARATION);
+      ({ publishableKey } = await seedTerritoryProbe(getContainer(), seeded));
+    });
+
+    beforeEach(async () => {
+      odoo = startOdoo();
+      operator = await signInAsOperator(getContainer(), api, {
+        email: `operator-${Date.now()}@mze.store`,
+        password: "supersecret",
+      });
+    });
+
+    afterEach(() => {
+      odoo.stop();
+    });
+
+    const startImport = async () => {
+      const response = await api.post("/admin/catalog/imports", {}, operator);
+      expect(response.status).toBe(202);
+
+      return ImportResponseSchema.parse(response.data).catalog_import;
+    };
+
+    const finishedImport = async () => {
+      for (;;) {
+        const response = await api.get("/admin/catalog/imports", operator);
+        const latest = ImportResponseSchema.parse(response.data).catalog_import;
+        if (latest.state !== "running") {
+          return latest;
+        }
+        await sleep(50);
+      }
+    };
+
+    /** Puts these items in Odoo and imports them. */
+    const importFrom = async (...items: typeof odoo.items) => {
+      odoo.items = items;
+      await startImport();
+
+      return finishedImport();
+    };
+
+    const productOf = async (odooId: number) => {
+      const catalog = getContainer().resolve<CatalogModuleService>(CATALOG_MODULE);
+      const [mapping] = await catalog.listCatalogMappings({ kind: "product", odoo_id: odooId });
+      if (!mapping) {
+        throw new Error(`No Product was imported for Odoo record ${odooId}.`);
+      }
+      const { data } = await getContainer()
+        .resolve(ContainerRegistrationKeys.QUERY)
+        .graph({
+          entity: "product",
+          filters: { id: mapping.medusa_id },
+          fields: [
+            "id",
+            "title",
+            "status",
+            "sales_channels.id",
+            "options.title",
+            "options.values.value",
+            "options.values.rank",
+            "variants.id",
+            "variants.sku",
+            "variants.title",
+            "variants.metadata",
+            "variants.options.value",
+            "variants.price_set.prices.amount",
+            "variants.inventory_items.inventory.sku",
+          ],
+        });
+      const [product] = data;
+      if (!product) {
+        throw new Error(`The Product ${mapping.medusa_id} is gone.`);
+      }
+
+      return {
+        ...product,
+        options: Object.fromEntries(
+          product.options.map(({ title, values }) => [title, inOrder(values)]),
+        ),
+        variants: Object.fromEntries(
+          product.variants.map((variant) => [
+            variant.sku,
+            {
+              id: variant.id,
+              choice: variant.options.map(({ value }) => value).sort(),
+              price: variant.price_set?.prices?.[0]?.amount ?? null,
+              metadata: variant.metadata,
+              stock: variant.inventory_items?.[0]?.inventory?.sku ?? null,
+            },
+          ]),
+        ),
+      };
+    };
+
+    const setStatus = (id: string, status: "draft" | "published") =>
+      api.post(`/admin/products/${id}`, { status }, operator);
+
+    const inStore = async (id: string, province = "es-tf") => {
+      const { data } = await api.get(
+        `/store/products?id=${id}&region_id=${seeded.regionId}&country_code=es` +
+          `&province=${province}&fields=*variants.calculated_price`,
+        { headers: { "x-publishable-api-key": publishableKey } },
+      );
+
+      return data.products[0];
+    };
+
+    it("imports a Product as a draft, and charges a Shopper the Odoo price", async () => {
+      const report = await importFrom(
+        odooItem(101, { name: "A-TOPIC GEL", taxes: [IGIC_INCLUDED] }, [
+          odooVariant(1010, { price: "8.45" }),
+        ]),
+      );
+
+      expect(report).toMatchObject({ state: "done", created: 1, problems: [] });
+      const product = await productOf(101);
+      expect(product).toMatchObject({ title: "A-TOPIC GEL", status: "draft" });
+      expect(await inStore(product.id)).toBeUndefined();
+
+      await setStatus(product.id, "published");
+      const canarias = await inStore(product.id);
+      expect(canarias.variants[0].calculated_price.calculated_amount_with_tax).toBeCloseTo(8.45, 4);
+      const madrid = await inStore(product.id, "es-m");
+      expect(madrid.variants[0].calculated_price.calculated_amount_with_tax).toBeCloseTo(9.5556, 3);
+    });
+
+    it("changes nothing when Odoo did not change", async () => {
+      const item = odooItem(102, { attributes: [SIZE] }, [
+        odooVariant(1020, { values: { 1: 11 } }),
+        odooVariant(1021, { values: { 1: 12 } }),
+      ]);
+      await importFrom(item);
+      const before = await productOf(102);
+
+      expect(await importFrom(item)).toMatchObject({ created: 0, updated: 0, unchanged: 1 });
+      expect(await productOf(102)).toEqual(before);
+    });
+
+    it("keeps the Operator's title and follows Odoo's SKU and price", async () => {
+      await importFrom(odooItem(103));
+      const { id, variants } = await productOf(103);
+      await api.post(`/admin/products/${id}`, { title: "Written by an Operator" }, operator);
+
+      const report = await importFrom(
+        odooItem(103, { name: "Renamed in Odoo" }, [
+          odooVariant(1030, { default_code: "NEW-SKU", price: "12.00" }),
+        ]),
+      );
+
+      expect(report).toMatchObject({ updated: 1 });
+      expect(await productOf(103)).toMatchObject({
+        id,
+        title: "Written by an Operator",
+        variants: { "NEW-SKU": { id: variants["SKU-1030"]?.id, price: 12, stock: "NEW-SKU" } },
+      });
+    });
+
+    it("follows renamed attributes and values, and keeps the Variants", async () => {
+      const variants = [
+        odooVariant(1040, { values: { 1: 11 } }),
+        odooVariant(1041, { values: { 1: 12 } }),
+      ] as const;
+      await importFrom(odooItem(104, { attributes: [SIZE] }, variants));
+      const before = await productOf(104);
+
+      const volume = odooAttribute(1, "Volume", { 11: "500 ml", 12: "1 l" });
+      await importFrom(odooItem(104, { attributes: [volume] }, variants));
+
+      const after = await productOf(104);
+      expect(after.options).toEqual({ Volume: ["500 ml", "1 l"] });
+      expect(after.variants).toMatchObject({
+        "SKU-1040": { id: before.variants["SKU-1040"]?.id, choice: ["500 ml"] },
+        "SKU-1041": { id: before.variants["SKU-1041"]?.id, choice: ["1 l"] },
+      });
+    });
+
+    it("shows a value while a Variant has it, and removes a Variant that Odoo stops selling", async () => {
+      const small = odooVariant(1050, { values: { 1: 11 } });
+      const large = odooVariant(1051, { values: { 1: 12 } });
+      await importFrom(odooItem(105, { attributes: [SIZE] }, [small]));
+      const before = await productOf(105);
+      expect(before.options).toEqual({ Size: ["250 ml"] });
+
+      await importFrom(odooItem(105, { attributes: [SIZE] }, [small, large]));
+      const both = await productOf(105);
+      expect(both.options).toEqual({ Size: ["250 ml", "500 ml"] });
+      expect(both.variants).toMatchObject({
+        "SKU-1050": { id: before.variants["SKU-1050"]?.id, price: 10 },
+        "SKU-1051": { choice: ["500 ml"], price: 10 },
+      });
+
+      await importFrom(odooItem(105, { attributes: [SIZE] }, [{ ...small, active: false }, large]));
+      const one = await productOf(105);
+      expect(one.options).toEqual({ Size: ["500 ml"] });
+      expect(one.variants).toEqual({ "SKU-1051": both.variants["SKU-1051"] });
+
+      await importFrom(odooItem(105, { attributes: [SIZE] }, [small, large]));
+      expect((await productOf(105)).variants).toMatchObject({
+        "SKU-1050": { price: 10, stock: "SKU-1050" },
+        "SKU-1051": { id: both.variants["SKU-1051"]?.id },
+      });
+    });
+
+    it("moves a SKU from one Product to another in one import", async () => {
+      const [shampoo, soap] = [
+        odooVariant(1060, { default_code: "MOVES" }),
+        odooVariant(1160, { default_code: "STAYS" }),
+      ];
+      await importFrom(odooItem(106, {}, [shampoo]), odooItem(116, {}, [soap]));
+
+      const report = await importFrom(
+        odooItem(106, {}, [{ ...shampoo, default_code: "STAYS" }]),
+        odooItem(116, {}, [{ ...soap, default_code: "MOVES" }]),
+      );
+
+      expect(report).toMatchObject({ updated: 2, problems: [] });
+      expect(await productOf(106)).toMatchObject({ variants: { STAYS: { stock: "STAYS" } } });
+      expect(await productOf(116)).toMatchObject({ variants: { MOVES: { stock: "MOVES" } } });
+    });
+
+    it("follows an attribute that Odoo adds, and one that Odoo removes", async () => {
+      const scent = odooAttribute(2, "Scent", { 21: "Citrus", 22: "None" });
+      await importFrom(odooItem(107));
+      const before = await productOf(107);
+      const id = before.variants["SKU-1070"]?.id;
+
+      await importFrom(
+        odooItem(107, { attributes: [SIZE, scent] }, [
+          odooVariant(1070, { values: { 1: 11, 2: 21 } }),
+          odooVariant(1071, { values: { 1: 11, 2: 22 } }),
+        ]),
+      );
+      const two = await productOf(107);
+      expect(Object.keys(two.options).sort()).toEqual(["Scent", "Size"]);
+      expect(two.variants).toMatchObject({
+        "SKU-1070": { id, choice: ["250 ml", "Citrus"] },
+        "SKU-1071": { choice: ["250 ml", "None"] },
+      });
+
+      await importFrom(
+        odooItem(107, { attributes: [scent] }, [
+          odooVariant(1070, { values: { 2: 21 } }),
+          odooVariant(1071, { values: { 2: 22 } }),
+        ]),
+      );
+      const one = await productOf(107);
+      expect(Object.keys(one.options)).toEqual(["Scent"]);
+      expect(one.variants).toMatchObject({
+        "SKU-1070": { id, choice: ["Citrus"] },
+        "SKU-1071": { id: two.variants["SKU-1071"]?.id, choice: ["None"] },
+      });
+    });
+
+    it("takes an archived Product out of the store, and brings it back as it was", async () => {
+      await importFrom(odooItem(108));
+      const { id } = await productOf(108);
+      await setStatus(id, "published");
+
+      await importFrom(odooItem(108, { active: false }));
+      expect(await inStore(id)).toBeUndefined();
+      expect(await productOf(108)).toMatchObject({ status: "published", sales_channels: [] });
+
+      await importFrom(odooItem(108));
+      expect(await inStore(id)).toMatchObject({ id });
+    });
+
+    it("lets a new Variant of a Published Product wait for an Operator", async () => {
+      const small = odooVariant(1090, { values: { 1: 11 } });
+      const large = odooVariant(1091, { values: { 1: 12 } });
+      await importFrom(odooItem(109, { attributes: [SIZE] }, [small]));
+      const { id } = await productOf(109);
+      await setStatus(id, "published");
+      const smallId = (await productOf(109)).variants["SKU-1090"]?.id;
+      await api.post(
+        `/admin/products/${id}/variants/${smallId}`,
+        { metadata: { shelf: "A3" } },
+        operator,
+      );
+
+      const both = odooItem(109, { attributes: [SIZE] }, [small, large]);
+      await importFrom(both);
+      expect((await productOf(109)).variants).toMatchObject({
+        "SKU-1090": { price: 10, metadata: { shelf: "A3" } },
+        "SKU-1091": { price: null, metadata: { awaits_approval: true } },
+      });
+      expect(await importFrom(both)).toMatchObject({ unchanged: 1 });
+    });
+
+    it("imports the rest when one Product has a problem, and keeps its last good version", async () => {
+      await importFrom(odooItem(110), odooItem(111));
+      const before = await productOf(110);
+
+      const broken = odooItem(110, {}, [
+        odooVariant(1100, { price: "99.00", default_code: "BROKEN" }),
+        odooVariant(1101),
+      ]);
+      const changed = odooItem(111, {}, [odooVariant(1110, { price: "11.00" })]);
+      const report = await importFrom(broken, changed);
+
+      expect(report).toMatchObject({
+        state: "done",
+        updated: 1,
+        problems: [
+          { odooId: 110, reason: expect.stringContaining("Archive the extra ones in Odoo") },
+        ],
+      });
+      expect(await productOf(110)).toEqual(before);
+      expect((await productOf(111)).variants).toMatchObject({ "SKU-1110": { price: 11 } });
+
+      expect(await importFrom(odooItem(110))).toMatchObject({ problems: [] });
+      expect(await productOf(110)).toEqual(before);
+    });
+
+    it("creates a Product again after an Operator deleted it", async () => {
+      await importFrom(odooItem(112));
+      const { id } = await productOf(112);
+      await api.delete(`/admin/products/${id}`, operator);
+
+      expect(await importFrom(odooItem(112))).toMatchObject({ created: 1, problems: [] });
+      expect((await productOf(112)).id).not.toBe(id);
+    });
+
+    it("gives two Products with one name two addresses", async () => {
+      const report = await importFrom(
+        odooItem(113, { name: "Aloe" }),
+        odooItem(114, { name: "Aloe" }),
+      );
+
+      expect(report).toMatchObject({ created: 2, problems: [] });
+    });
+
+    it("reads every page, and answers a second request with the import that runs", async () => {
+      odoo.items = Array.from({ length: 120 }, (_, index) => odooItem(1000 + index));
+
+      const [first, ...others] = await Promise.all([startImport(), startImport(), startImport()]);
+
+      expect(others).toMatchObject([{ id: first.id }, { id: first.id }]);
+      expect(await finishedImport()).toMatchObject({ id: first.id, state: "done", created: 120 });
+    });
+
+    it("says why an import stopped when Odoo is down", async () => {
+      odoo.isDown = true;
+
+      expect(await importFrom(odooItem(115))).toMatchObject({
+        state: "failed",
+        error: expect.any(String),
+      });
+    });
+
+    it("lets only an Operator import", async () => {
+      await expect(api.post("/admin/catalog/imports", {})).rejects.toMatchObject({
+        response: { status: 401 },
+      });
+    });
+  },
+});

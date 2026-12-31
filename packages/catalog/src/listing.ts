@@ -1,0 +1,65 @@
+import { Schema } from "effect";
+import * as Relation from "./relation";
+
+export const ProductId = Schema.NonEmptyString.pipe(Schema.brand("ProductId"));
+export type ProductId = typeof ProductId.Type;
+
+export const VariantId = Schema.NonEmptyString.pipe(Schema.brand("VariantId"));
+export type VariantId = typeof VariantId.Type;
+
+export const SalesChannelId = Schema.NonEmptyString.pipe(Schema.brand("SalesChannelId"));
+export type SalesChannelId = typeof SalesChannelId.Type;
+
+export const Sku = Schema.NonEmptyString.pipe(Schema.brand("Sku"));
+export type Sku = typeof Sku.Type;
+
+export const Barcode = Schema.NonEmptyString.pipe(Schema.brand("Barcode"));
+export type Barcode = typeof Barcode.Type;
+
+/** Without tax, in the currency of the shop. */
+export const Price = Schema.Finite.check(Schema.isGreaterThan(0)).pipe(Schema.brand("Price"));
+export type Price = typeof Price.Type;
+
+/** What a Variant is for each option: option title to value. */
+export const Choice = Schema.Record(Schema.String, Schema.String);
+export type Choice = typeof Choice.Type;
+
+export const Product = Schema.Struct({
+  id: Relation.Key(ProductId),
+  /** Taken from Odoo once. From then on it is the Operator's. */
+  title: Schema.String,
+  /** The Operator's. */
+  status: Schema.Literals(["draft", "proposed", "published", "rejected"]),
+  /** Absent when Odoo does not sell the Product. */
+  channel: Schema.optionalKey(SalesChannelId),
+  /** Option title to its values, in the order that a Shopper sees. */
+  options: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+});
+export interface Product extends Schema.Schema.Type<typeof Product> {}
+
+export const Variant = Schema.Struct({
+  id: Relation.Key(VariantId),
+  product: ProductId,
+  choice: Choice,
+  /**
+   * Nobody can buy a Variant without a price. It is absent when Odoo gives
+   * none, and “waiting” until an Operator lets the shop use the one from Odoo.
+   */
+  price: Schema.optionalKey(Schema.Union([Price, Schema.Literal("waiting")])),
+  sku: Relation.Unique(Sku),
+  barcode: Relation.Unique(Barcode),
+  /** The SKU of the Inventory Item. Medusa keeps it apart from the Variant's, and it is unique too. */
+  stock: Relation.Unique(Sku),
+});
+export interface Variant extends Schema.Schema.Type<typeof Variant> {}
+
+/** What the shop sells. */
+export const Listing = Relation.make({ Product, Variant });
+
+type Models = typeof Listing.models;
+export type Listings<Moment extends string> = Relation.State<Models, Moment>;
+export type ListingChange<
+  From extends string = Relation.AnyMoment,
+  To extends string = Relation.AnyMoment,
+> = Relation.Change<Models, From, To>;
+export type ListingStep = Relation.Step<Models>;

@@ -272,7 +272,7 @@ medusaIntegrationTestRunner({
             {
               title: "Operator probe",
               status: "published",
-              shipping_profile_id: probe.shippingProfileId,
+              shipping_profile_id: seeded.shippingProfileId,
               sales_channels: [{ id: seeded.salesChannelId }],
               options: [{ title: PROBE_OPTION.title, values: [PROBE_OPTION.value] }],
               variants: [

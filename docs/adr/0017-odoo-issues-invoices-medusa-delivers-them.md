@@ -8,7 +8,7 @@ The distinction between **issuing** and **delivering** is the whole decision, an
 
 Spain's Veri\*Factu regime requires invoicing software to hash-chain its records, keep an immutable log, print a QR on every invoice, submit to AEAT, handle certificates, and carry a formal compliance declaration. Penalties reach €50,000 per year.
 
-**Veri\*Factu is a project requirement, not a deadline to track.** The statutory dates (1 Jan 2027 for corporations, 1 Jul 2027 otherwise) set the outside limit, not the design target. Every Invoice this system delivers carries the QR and legends from the first one — see ADR-0018, where that is a renderer input rather than a later addition.
+**Veri\*Factu is a project requirement, not a deadline to track.** The statutory date (before 6 October 2028, [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-27040)) sets the outside limit, not the design target. Every Invoice this system delivers carries the QR and legends from the first one — see ADR-0018, where that is a renderer input rather than a later addition.
 
 Odoo already carries the compliance. We run **Odoo Community 19**, and the official modules ship in the Community codebase (`odoo/odoo`, branch 19.0), maintained by Odoo S.A. and Odoo Spain:
 

@@ -4,6 +4,7 @@ import {
   createRegionsWorkflow,
   createSalesChannelsWorkflow,
   createServiceZonesWorkflow,
+  createShippingProfilesWorkflow,
   createStockLocationsWorkflow,
   createStoresWorkflow,
   linkSalesChannelsToStockLocationWorkflow,
@@ -18,9 +19,11 @@ import {
   findDeclaredStockLocation,
   findRegionForDeclaration,
   findSalesChannelByName,
+  findShippingProfile,
   findStockLocationById,
   findStore,
   findTaxRegionsForDeclaration,
+  SHIPPING_PROFILE_TYPE,
 } from "./queries";
 
 type AnyTerritoryDeclaration = TerritoryDeclaration<string, `${string}-${string}`>;
@@ -29,6 +32,7 @@ type AnyTerritoryDeclaration = TerritoryDeclaration<string, `${string}-${string}
 export type SeededTerritory = {
   regionId: string;
   salesChannelId: string;
+  shippingProfileId: string;
   currency: string;
 };
 
@@ -40,6 +44,7 @@ export type SeededTerritory = {
 const SYSTEM_TAX_PROVIDER = "tp_system";
 
 const SALES_CHANNEL_NAME = "Default Sales Channel";
+const SHIPPING_PROFILE_NAME = "Default";
 const FULFILLMENT_SET_NAME = "Shipping";
 const SEEDED_BY = "seed";
 const SEED_ACTOR: TaxRateAuditActor = { kind: "system", id: SEEDED_BY };
@@ -70,6 +75,7 @@ export async function seedTerritory<
   declaration: TerritoryDeclaration<Country, ProvinceCode>,
 ): Promise<SeededTerritory> {
   const salesChannelId = await ensureSalesChannel(container);
+  const shippingProfileId = await ensureShippingProfile(container);
   const regionId = await ensureRegion(container, declaration);
   await ensureTaxRegions(container, declaration);
 
@@ -78,7 +84,7 @@ export async function seedTerritory<
 
   await ensureStoreDefaults(container, { salesChannelId, regionId }, declaration);
 
-  return { regionId, salesChannelId, currency: declaration.currency };
+  return { regionId, salesChannelId, shippingProfileId, currency: declaration.currency };
 }
 
 async function ensureSalesChannel(container: MedusaContainer): Promise<string> {
@@ -101,6 +107,21 @@ async function ensureSalesChannel(container: MedusaContainer): Promise<string> {
   });
 
   return onlyCreated(result, "Sales Channel").id;
+}
+
+/** Medusa ships no Product without a profile, and the catalog import uses this one. */
+async function ensureShippingProfile(container: MedusaContainer): Promise<string> {
+  const profile = await findShippingProfile(container);
+
+  if (profile) {
+    return profile.id;
+  }
+
+  const { result } = await createShippingProfilesWorkflow(container).run({
+    input: { data: [{ name: SHIPPING_PROFILE_NAME, type: SHIPPING_PROFILE_TYPE }] },
+  });
+
+  return onlyCreated(result, "Shipping Profile").id;
 }
 
 async function ensureRegion(
