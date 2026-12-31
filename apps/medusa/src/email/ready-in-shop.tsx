@@ -5,6 +5,7 @@ import {
   Items,
   Notes,
   OrderNumber,
+  Picture,
   plainItems,
   plainNote,
   Progress,
@@ -12,11 +13,20 @@ import {
 } from "./letter";
 import type { Note, Steps } from "./letter";
 import type { Parcel } from "./parcel";
+import { pickupCode } from "./pickup-code";
 
 /** Tells a Shopper that a parcel waits for them in the shop. */
-export function writeReadyInShop({ order, preparedAt, shop = [], lines, isWholeOrder }: Parcel) {
+export function writeReadyInShop({
+  id,
+  order,
+  preparedAt,
+  shop = [],
+  lines,
+  isWholeOrder,
+}: Parcel) {
   const title = "Ya puedes recogerlo.";
-  const lead = `${isWholeOrder ? "Tu pedido te espera" : "Una parte de tu pedido te espera"} en la tienda. Dinos este número.`;
+  const lead = `${isWholeOrder ? "" : "Es una parte de tu pedido. "}Enseña este código en la tienda.`;
+  const code = pickupCode(id);
   const steps: Steps = [
     { name: "Preparando", day: order.placedAt },
     { name: "Listo", day: preparedAt },
@@ -33,7 +43,8 @@ export function writeReadyInShop({ order, preparedAt, shop = [], lines, isWholeO
       lead,
       children: (
         <>
-          <div style={{ height: 18 }} />
+          <div style={{ height: 6 }} />
+          <Picture of={code} alt={`Código del pedido ${order.number}`} />
           <OrderNumber number={order.number} />
           <Progress steps={steps} />
           {/* The Shopper reads this on the way, so the place comes before the items. */}
@@ -44,11 +55,13 @@ export function writeReadyInShop({ order, preparedAt, shop = [], lines, isWholeO
       ),
     },
     [
-      `${title}\n${lead}`,
+      // Nobody can scan text, so the number takes the place of the code.
+      `${title}\nDinos este número en la tienda.`,
       `Pedido ${order.number}`,
       plainNote(where),
       plainItems(items),
       plainNote(HELP),
     ],
+    [code],
   );
 }

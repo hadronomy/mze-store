@@ -49,6 +49,7 @@ case "$image_name" in
     refuse_without STRIPE_WEBHOOK_SECRET
     refuse_without RESEND_API_KEY
     refuse_without EMAIL_FROM
+    refuse_without MEDUSA_URL
 
     medusa_environment=(
       --env "DB_HOST=127.0.0.1"
@@ -67,6 +68,7 @@ case "$image_name" in
       --env "STRIPE_WEBHOOK_SECRET=whsec_ci"
       --env "RESEND_API_KEY=re_ci"
       --env "EMAIL_FROM=ci@example.com"
+      --env "MEDUSA_URL=https://medusa.example.com"
     )
 
     docker run --rm --network host "${medusa_environment[@]}" \

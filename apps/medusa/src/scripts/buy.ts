@@ -10,17 +10,12 @@ import {
   listShippingOptionsForCartWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { setTimeout } from "node:timers/promises";
-import { ENV as RESOLVED } from "varlock/init-server";
+import { ENV } from "~/environment";
 import { STRIPE_PAYMENT_PROVIDER_ID } from "~/payment/stripe";
 import { onlyCreated } from "~/territory/created";
 import { seedTerritoryProbe } from "~/territory/probe";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN, SPAIN_DECLARATION } from "~/territory/spain";
-// oxlint-disable-next-line import/no-relative-parent-imports -- Varlock writes this file beside the schema.
-import type { CoercedEnvSchema } from "../../env";
-
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Varlock validated the values against the schema that generates this type.
-const ENV = RESOLVED as Readonly<CoercedEnvSchema>;
 
 /** Medusa types the Shipping Options of a Cart as `any`. */
 const Choice = z.object({ id: z.string() });

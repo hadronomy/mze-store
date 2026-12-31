@@ -6,9 +6,11 @@ import type { Order } from "./order";
 
 /** What an Operator prepared for a Shopper: a whole Order, or a part of it. */
 export interface Parcel {
+  readonly id: string;
   readonly order: Order;
   readonly preparedAt: Date;
   readonly shippedAt: Date | undefined;
+  readonly handedOverAt: Date | undefined;
   readonly isCancelled: boolean;
   /** Where the shop is, when the Shopper collects the parcel there. */
   readonly shop: ReadonlyArray<string> | undefined;
@@ -24,6 +26,7 @@ const Moment = z.coerce.date().nullish();
 const Prepared = z.object({
   created_at: z.coerce.date(),
   shipped_at: Moment,
+  delivered_at: Moment,
   canceled_at: Moment,
   shipping_option_id: z.string(),
   order: z.object({ id: z.string() }),
@@ -44,6 +47,7 @@ export async function readParcel(
       fields: [
         "created_at",
         "shipped_at",
+        "delivered_at",
         "canceled_at",
         "shipping_option_id",
         "order.id",
@@ -63,9 +67,11 @@ export async function readParcel(
   ]);
 
   return {
+    id: fulfillmentId,
     order,
     preparedAt: parcel.created_at,
     shippedAt: parcel.shipped_at ?? undefined,
+    handedOverAt: parcel.delivered_at ?? undefined,
     isCancelled: Boolean(parcel.canceled_at),
     shop,
     lines: order.lines.flatMap((line) => {

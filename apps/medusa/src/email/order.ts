@@ -6,6 +6,7 @@ import { CANARIAS_PROVINCES } from "~/territory/spain";
 
 /** An Order as its Shopper sees it. Every price has its tax inside. */
 export interface Order {
+  readonly id: string;
   readonly email: string;
   readonly number: number;
   readonly firstName: string;
@@ -157,6 +158,7 @@ export async function readOrder(container: MedusaContainer, orderId: string): Pr
   );
 
   return {
+    id: orderId,
     email: order.email,
     number: order.display_id,
     firstName: home.first_name,

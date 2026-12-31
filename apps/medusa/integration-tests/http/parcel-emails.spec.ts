@@ -1,5 +1,6 @@
 import type { HttpTypes } from "@medusajs/framework/types";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { handoverLink } from "~/email/pickup-code";
 import { onlyCreated } from "~/territory/created";
 import { openShop } from "../utils/open-shop";
 import { signInAsOperator } from "../utils/operator";
@@ -96,6 +97,37 @@ medusaIntegrationTestRunner({
       expect(text).toContain(
         "Recógelo en\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
       );
+      expect(shop.resend.picturesFor("pickup@example.com")).toContain("code.png");
+    });
+
+    it("leads the code of a pickup to its handover, which an Operator does once", async () => {
+      const order = await shop.buy("counter@example.com", IN_TENERIFE, "Recogida en la tienda", 2);
+      const parcel = await prepare(order, { quantity: 2 });
+
+      const { pathname } = new URL(handoverLink(parcel.id));
+      const scanned = await api.get(pathname, { maxRedirects: 0, validateStatus: null });
+      expect(scanned).toMatchObject({
+        status: 302,
+        headers: { location: `/app/handover/${parcel.id}` },
+      });
+      await expect(api.get("/R/416429")).rejects.toMatchObject({ response: { status: 404 } });
+
+      const path = `/admin/handovers/${parcel.id}`;
+      await expect(api.get(path)).rejects.toMatchObject({ response: { status: 401 } });
+      expect((await api.get(path, operator)).data.handover).toMatchObject({
+        order_id: order.id,
+        order_number: order.display_id,
+        shopper: "Carmen Pérez",
+        items: [{ name: "Jabón de aloe vera", variant: "100 g", quantity: 2, picture: null }],
+        is_whole_order: true,
+        is_cancelled: false,
+        handed_over_at: null,
+      });
+
+      const { data: first } = await api.post(path, {}, operator);
+      const { data: second } = await api.post(path, {}, operator);
+      expect(first.handover.handed_over_at).toEqual(expect.any(String));
+      expect(second).toEqual(first);
     });
 
     it("says nothing when the Operator asks for silence", async () => {
