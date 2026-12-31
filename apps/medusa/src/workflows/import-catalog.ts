@@ -6,6 +6,7 @@ import {
   createStep,
   createWorkflow,
   StepResponse,
+  transform,
   when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
@@ -19,6 +20,7 @@ import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
+import { alertOperators } from "~/odoo/alerts";
 import * as MedusaOdoo from "~/odoo/connection";
 import type { Check } from "~/modules/odoo/types";
 import { checkOf, noteCheck, switchOff } from "~/odoo/contact";
@@ -33,7 +35,10 @@ interface ImportCatalogInput {
 }
 
 /** What the background part needs. */
-type Task = Pick<ImportCatalogInput, "approve" | "undoes"> & { readonly importId: string };
+type Task = Pick<ImportCatalogInput, "approve" | "undoes"> & {
+  readonly importId: string;
+  readonly isAutomatic: boolean;
+};
 
 const NOT_THE_LATEST =
   "Only the latest import that changed something can be undone, and only once.";
@@ -75,6 +80,9 @@ const importProductsStep = createStep(
   { name: "import-catalog-products", async: true },
   async (task: Task, { container }) => {
     await Effect.runPromise(importProducts(container, task));
+    if (task.isAutomatic) {
+      await alertOperators(container, task.importId);
+    }
 
     return new StepResponse(undefined);
   },
@@ -90,6 +98,7 @@ export const importCatalogWorkflow = createWorkflow(
         importId: started.record.id,
         approve: input.approve,
         undoes: input.undoes,
+        isAutomatic: transform(input, ({ operatorId }) => operatorId === null),
       });
     });
 

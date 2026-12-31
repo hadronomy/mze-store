@@ -9,12 +9,15 @@ import type { CatalogModuleService } from "~/modules/catalog";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { OdooModuleService } from "~/modules/odoo";
 import { ODOO_MODULE } from "~/modules/odoo";
+import type { Contact } from "~/modules/odoo/service";
+import { alertsAbout } from "~/odoo/alerts";
 import { checkOf } from "~/odoo/contact";
 import { followOdoo } from "~/odoo/follow";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { odooItem, odooVariant, startOdoo } from "../utils/odoo";
 import { signInAsOperator } from "../utils/operator";
+import { startResend } from "../utils/resend";
 
 jest.setTimeout(120 * 1000);
 
@@ -25,10 +28,16 @@ const at = (minute: number) => new Date(Date.UTC(2026, 11, 31, 12, minute));
 medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
     let odoo: ReturnType<typeof startOdoo>;
+    let resend: Awaited<ReturnType<typeof startResend>>;
     let operator: { headers: Record<string, string> };
 
     beforeAll(async () => {
       await seedTerritory(getContainer(), SPAIN_DECLARATION);
+      resend = await startResend();
+    });
+
+    afterAll(async () => {
+      await resend.stop();
     });
 
     beforeEach(async () => {
@@ -157,6 +166,83 @@ medusaIntegrationTestRunner({
       const { record: other } = await catalog.beginImport("user_other");
       await expect(approve()).rejects.toMatchObject({ response: { status: 409 } });
       await catalog.failImport(other.id, "The test ends it.");
+    });
+
+    describe("the alerts", () => {
+      const bells = async (): Promise<ReadonlyArray<string>> => {
+        const { data } = await api.get("/admin/notifications?channel=feed", operator);
+
+        return data.notifications.map((bell: { data: { title: string } }) => bell.data.title);
+      };
+      const lastFor = async (ms: number) => {
+        const contacts = getContainer().resolve<OdooModuleService>(ODOO_MODULE);
+        const current = await contacts.currentContact();
+        await contacts.updateOdooContacts({
+          id: current?.id,
+          since: new Date(Date.now() - ms),
+        });
+      };
+      const settledAlerts = async () => {
+        await check();
+        // The alerts go out after the import has ended.
+        await sleep(300);
+      };
+
+      it("rings once for a problem, and writes one email when it lasts", async () => {
+        odoo.refusesKey = true;
+        await settledAlerts();
+        expect(await bells()).toEqual(["The shop cannot follow Odoo"]);
+        expect(await resend.inboxOf("marta@mze.store")).toHaveLength(0);
+
+        await lastFor(5 * 60 * 1000);
+        await settledAlerts();
+        await settledAlerts();
+        expect(await bells()).toHaveLength(1);
+        expect(await resend.inboxOf("marta@mze.store")).toMatchObject([
+          {
+            subject: "The shop cannot follow Odoo",
+            text: expect.stringContaining("Odoo rejected the Service User API key."),
+          },
+        ]);
+      });
+
+      it("tells what an automatic import left for an Operator", async () => {
+        const costs = (price: string) => [odooItem(305, {}, [odooVariant(3050, { price })])];
+        odoo.items = costs("10.00");
+        await settledAlerts();
+        const { data } = await api.get("/admin/products?fields=id", operator);
+        await api.post(
+          `/admin/products/${data.products[0].id}`,
+          {
+            description: "A gel for dry skin.",
+            images: [{ url: "https://images.example/gel.jpg" }],
+            status: "published",
+          },
+          operator,
+        );
+
+        odoo.items = costs("1.00");
+        await settledAlerts();
+        await settledAlerts();
+        expect(await bells()).toEqual(["1 change waits for you"]);
+      });
+    });
+
+    it("writes no email about a short silence", () => {
+      const stretch = {
+        id: "ocon_1",
+        state: "silent",
+        since: at(0),
+        ended_at: null,
+        reason: "The Odoo request exceeded its timeout.",
+      } as Contact;
+      const channels = (seen: number) =>
+        alertsAbout({ ...stretch, seen_at: at(seen) }, [
+          { id: "user_1", email: "a@mze.store" },
+        ]).map(({ channel }) => channel);
+
+      expect(channels(55)).toEqual(["feed"]);
+      expect(channels(60)).toEqual(["feed", "email"]);
     });
 
     it("keeps one row for each stretch, and none for a time when Medusa was away", async () => {
