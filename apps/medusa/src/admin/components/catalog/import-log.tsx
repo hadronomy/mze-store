@@ -127,7 +127,7 @@ function Entry({
                 {formatMoment(entry.started_at)}
               </Text>
               <Text as="span" size="small" leading="compact" className="text-ui-fg-subtle truncate">
-                {entry.operator}
+                {entry.is_automatic ? "Automatic" : entry.operator}
               </Text>
             </span>
             <Text

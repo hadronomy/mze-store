@@ -9,6 +9,7 @@ import type { CatalogModuleService } from "~/modules/catalog";
 import type { StoredImport } from "~/modules/catalog/service";
 import { wantsSomeChanges } from "./filter";
 import type { Filter } from "./filter";
+import { readOperators } from "./operators";
 import { findSettings, readRecords } from "./shop";
 
 const decodeChange = Schema.decodeUnknownSync(Listing.Change);
@@ -68,7 +69,7 @@ export async function describeImports(
     ),
     readOperators(
       container,
-      imports.map(({ started_by }) => started_by),
+      imports.flatMap(({ started_by }) => started_by ?? []),
     ),
     catalog.undoableImport(),
   ]);
@@ -91,7 +92,8 @@ export async function describeImports(
       problems: record.problems,
       error: record.error,
       started_at: record.created_at.toISOString(),
-      operator: operators.get(record.started_by) ?? null,
+      is_automatic: record.started_by === null,
+      operator: record.started_by === null ? null : (operators.get(record.started_by) ?? null),
       can_undo: record.id === undoable?.id,
       products: named(groups.slice(0, products), names),
       product_count: groups.length,
@@ -211,14 +213,4 @@ async function readNames(
       variants: new Map(Variant.map((variant) => [variant.id, variant])),
     },
   };
-}
-
-async function readOperators(container: MedusaContainer, ids: ReadonlyArray<string>) {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "user",
-    fields: ["id", "email", "first_name"],
-    filters: { id: [...new Set(ids)] },
-  });
-
-  return new Map(data.map(({ id, email, first_name }) => [id, first_name || email]));
 }

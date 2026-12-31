@@ -1,0 +1,92 @@
+import type { Context, InferTypeOf, MedusaContainer } from "@medusajs/framework/types";
+import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
+import OdooContact from "~/modules/odoo/models/odoo-contact";
+import type { Check, OdooOptions, SwitchedOff } from "~/modules/odoo/types";
+import type { OdooConnection } from "~/odoo/connection";
+import { CHECK_EVERY_MS } from "~/odoo/schedule";
+
+export type Contact = InferTypeOf<typeof OdooContact>;
+
+/** After a longer time without a check, Medusa itself was away, and nobody knows what Odoo did. */
+const GAP_MS = 3 * CHECK_EVERY_MS;
+
+/**
+ * What Medusa knows about its connection to Odoo. Two callers must not write at
+ * the same time: `~/odoo/contact` holds the lock.
+ */
+export default class OdooModuleService extends MedusaService({ OdooContact }) {
+  readonly connection: OdooConnection;
+
+  constructor(container: MedusaContainer, { connection }: OdooOptions) {
+    super(container);
+    this.connection = connection;
+  }
+
+  /** The stretch that lasts. There is none before the first check. */
+  async currentContact(): Promise<Contact | null> {
+    const [current] = await this.listOdooContacts(
+      { ended_at: null },
+      { take: 1, order: { since: "DESC" } },
+    );
+
+    return current ?? null;
+  }
+
+  /** The stretches that ended after `from`, and the one that lasts. The oldest is first. */
+  async contactsSince(from: Date): Promise<Array<Contact>> {
+    return this.listOdooContacts(
+      { $or: [{ ended_at: null }, { ended_at: { $gte: from } }] },
+      { order: { since: "ASC" } },
+    );
+  }
+
+  /** An import that an Operator starts by hand says nothing while Automatic is off. */
+  async noteCheck(check: Check, now = new Date()): Promise<void> {
+    const current = await this.currentContact();
+    const reason = check.state === "answered" ? null : check.reason;
+    if (current?.state === "off") {
+      return;
+    }
+    const isGap = current !== null && now.getTime() - current.seen_at.getTime() > GAP_MS;
+    if (current?.state === check.state && !isGap) {
+      await this.updateOdooContacts({ id: current.id, seen_at: now, reason });
+      return;
+    }
+
+    await this.turnTo(
+      { state: check.state, reason, since: now, seen_at: now },
+      isGap ? current.seen_at : now,
+    );
+  }
+
+  async switchOff({ operatorId, undid }: SwitchedOff, now = new Date()): Promise<void> {
+    if ((await this.currentContact())?.state !== "off") {
+      await this.turnTo(
+        { state: "off", operator_id: operatorId, undid, since: now, seen_at: now },
+        now,
+      );
+    }
+  }
+
+  /** The next check says how Odoo is. Until then nobody knows. */
+  async switchOn(now = new Date()): Promise<void> {
+    const current = await this.currentContact();
+    if (current?.state === "off") {
+      await this.updateOdooContacts({ id: current.id, ended_at: now });
+    }
+  }
+
+  @InjectTransactionManager()
+  protected async turnTo(
+    next: Pick<Contact, "state" | "since" | "seen_at"> & Partial<Contact>,
+    endedAt: Date,
+    @MedusaContext() context: Context = {},
+  ): Promise<void> {
+    const current = await this.listOdooContacts({ ended_at: null }, { select: ["id"] }, context);
+    await this.updateOdooContacts(
+      current.map(({ id }) => ({ id, ended_at: endedAt })),
+      context,
+    );
+    await this.createOdooContacts(next, context);
+  }
+}

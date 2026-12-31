@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError } from "@medusajs/framework/utils";
 import type { WorkflowData } from "@medusajs/framework/workflows-sdk";
@@ -13,14 +14,19 @@ import { OdooBridge } from "@mze-store/odoo-bridge";
 import { Cause, Data, Effect, Layer, Schedule, Schema } from "effect";
 import type { StartCatalogImport } from "~/api/admin/catalog/imports/schema";
 import * as MedusaHistory from "~/catalog/history";
-import * as MedusaOdoo from "~/catalog/odoo";
 import * as MedusaShop from "~/catalog/shop";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
+import { ODOO_MODULE } from "~/modules/odoo";
+import type { OdooModuleService } from "~/modules/odoo";
+import * as MedusaOdoo from "~/odoo/connection";
+import type { Check } from "~/modules/odoo/types";
+import { checkOf, noteCheck, switchOff } from "~/odoo/contact";
 import { messageOf } from "./error-message";
 
 interface ImportCatalogInput {
-  readonly operatorId: string;
+  /** Absent when the shop follows Odoo with nobody's help. */
+  readonly operatorId: string | null;
   readonly approve: StartCatalogImport["approve"];
   /** The import to take back. Then this one does not read Odoo. */
   readonly undoes: string | null;
@@ -32,22 +38,35 @@ type Task = Pick<ImportCatalogInput, "approve" | "undoes"> & { readonly importId
 const NOT_THE_LATEST =
   "Only the latest import that changed something can be undone, and only once.";
 
+/** An automatic import takes some seconds. The Operator did not start it, so their request waits for its end. */
+const MOST_PATIENCE_MS = 20 * 1000;
+const LOOK_AGAIN_MS = 200;
+
 const beginImportStep = createStep(
   "begin-catalog-import",
   async ({ operatorId, approve, undoes }: ImportCatalogInput, { container }) => {
     const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
-    if (undoes !== null && (await catalog.undoableImport())?.id !== undoes) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_THE_LATEST);
-    }
-    const started = await catalog.beginImport(operatorId, undoes);
-    if (!started.isNew && (approve.length > 0 || undoes !== null)) {
-      throw new MedusaError(
-        MedusaError.Types.CONFLICT,
-        "An import runs now and does not know about this request. Try again when it ends.",
-      );
-    }
+    const wantsMore = approve.length > 0 || undoes !== null;
 
-    return new StepResponse(started);
+    for (const deadline = Date.now() + MOST_PATIENCE_MS; ; await sleep(LOOK_AGAIN_MS)) {
+      if (undoes !== null && (await catalog.undoableImport())?.id !== undoes) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_THE_LATEST);
+      }
+      const started = await catalog.beginImport(operatorId, undoes);
+      if (started.isNew || !wantsMore) {
+        if (started.isNew && undoes !== null && operatorId !== null) {
+          // The next check would bring the same change again.
+          await switchOff(container, { operatorId, undid: undoes });
+        }
+        return new StepResponse(started);
+      }
+      if (started.record.started_by !== null || Date.now() > deadline) {
+        throw new MedusaError(
+          MedusaError.Types.CONFLICT,
+          "An import runs now and does not know about this request. Try again when it ends.",
+        );
+      }
+    }
   },
 );
 
@@ -84,7 +103,11 @@ const importProducts = (container: MedusaContainer, { importId, approve, undoes 
   const showLife = Effect.promise(() => catalog.showLife(importId)).pipe(
     Effect.repeat(Schedule.spaced("10 seconds")),
   );
-  const work = undoes === null ? read(catalog, approve) : takeBack(catalog, undoes);
+  const { connection } = container.resolve<OdooModuleService>(ODOO_MODULE);
+  const work = undoes === null ? read(connection, approve) : takeBack(catalog, undoes);
+  /** Only a read says something about Odoo. */
+  const note = (check: Check) =>
+    undoes === null ? Effect.promise(() => noteCheck(container, check)) : Effect.void;
 
   return Effect.gen(function* () {
     yield* Effect.forkChild(showLife);
@@ -94,14 +117,21 @@ const importProducts = (container: MedusaContainer, { importId, approve, undoes 
       Layer.mergeAll(MedusaShop.layer(container), MedusaHistory.layer(container, importId)),
     ),
     Effect.matchCauseEffect({
-      onSuccess: (report) => Effect.promise(() => catalog.finishImport(importId, report)),
-      onFailure: (cause) =>
-        Effect.promise(() => catalog.failImport(importId, messageOf(Cause.squash(cause)))),
+      onSuccess: (report) =>
+        note({ state: "answered" }).pipe(
+          Effect.ensuring(Effect.promise(() => catalog.finishImport(importId, report))),
+        ),
+      onFailure: (cause) => {
+        const reason = messageOf(Cause.squash(cause));
+        return note(checkOf(cause, reason)).pipe(
+          Effect.ensuring(Effect.promise(() => catalog.failImport(importId, reason))),
+        );
+      },
     }),
   );
 };
 
-const read = (catalog: CatalogModuleService, approve: Task["approve"]) =>
+const read = (connection: MedusaOdoo.OdooConnection, approve: Task["approve"]) =>
   Import.run({
     approved: approve.flatMap((approval) =>
       "variant_id" in approval
@@ -116,7 +146,7 @@ const read = (catalog: CatalogModuleService, approve: Task["approve"]) =>
     takenOut: approve.flatMap((approval) =>
       "product_id" in approval ? ProductId.make(approval.product_id) : [],
     ),
-  }).pipe(Effect.provide(OdooBridge.patient.pipe(Layer.provide(MedusaOdoo.layer(catalog.odoo)))));
+  }).pipe(Effect.provide(OdooBridge.patient.pipe(Layer.provide(MedusaOdoo.layer(connection)))));
 
 const takeBack = Effect.fnUntraced(function* (catalog: CatalogModuleService, undoes: string) {
   // Another import can end between the request and this moment. None can start now.

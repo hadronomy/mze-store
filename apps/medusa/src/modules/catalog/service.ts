@@ -1,14 +1,12 @@
-import type { Context, InferTypeOf, MedusaContainer } from "@medusajs/framework/types";
+import type { Context, InferTypeOf } from "@medusajs/framework/types";
 import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import { ProductId, VariantId } from "@mze-store/catalog";
 import type { History, Import } from "@mze-store/catalog";
 import type { Schema } from "effect";
 import type { Filter } from "~/catalog/filter";
 import { wantsSomeChanges } from "~/catalog/filter";
-import type { OdooConnection } from "~/catalog/odoo";
 import CatalogImport from "~/modules/catalog/models/catalog-import";
 import CatalogMapping from "~/modules/catalog/models/catalog-mapping";
-import type { CatalogOptions } from "~/modules/catalog/types";
 
 export type StoredImport = InferTypeOf<typeof CatalogImport>;
 export type CatalogImportRecord = Omit<StoredImport, "change" | "product_ids">;
@@ -39,13 +37,6 @@ const startedAs = ({ importedAt, operators }: Filter) => ({
 });
 
 export default class CatalogModuleService extends MedusaService({ CatalogImport, CatalogMapping }) {
-  readonly odoo: OdooConnection;
-
-  constructor(container: MedusaContainer, { odoo }: CatalogOptions) {
-    super(container);
-    this.odoo = odoo;
-  }
-
   async listMappings(): Promise<Array<History.Mapping>> {
     const stored = await this.listCatalogMappings();
 
@@ -92,9 +83,12 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
     );
   }
 
-  /** Starts an import, or returns the one that runs already. With `undoes`, it takes an earlier one back. */
+  /**
+   * Starts an import, or returns the one that runs already. With `undoes`, it
+   * takes an earlier one back. Without an Operator, it is automatic.
+   */
   async beginImport(
-    operatorId: string,
+    operatorId: string | null,
     undoes: string | null = null,
   ): Promise<{ record: CatalogImportRecord; isNew: boolean }> {
     const running = await this.runningImport();
@@ -171,7 +165,8 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
   }
 
   /**
-   * The log, newest first. An import that changed nothing says nothing.
+   * The log, newest first. An import that changed nothing says nothing, and
+   * neither does an automatic one that still runs.
    *
    * The database knows the Products of an import, but not the kinds of its
    * changes, so an import in the result can still have nothing for the filter.
@@ -184,7 +179,13 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
         ...(products ? { product_ids: { $overlap: [...products] } } : null),
         ...(wantsSomeChanges(filter)
           ? { change: { $ne: null } }
-          : { $or: [{ change: { $ne: null } }, { state: ["running", "failed"] }] }),
+          : {
+              $or: [
+                { change: { $ne: null } },
+                { state: "failed" },
+                { state: "running", started_by: { $ne: null } },
+              ],
+            }),
         ...startedAs(filter),
       },
       { take: limit, skip: offset, order: { created_at: "DESC" } },
@@ -203,16 +204,53 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
   }
 
   async finishImport(id: string, { problems, ...counts }: Import.Report): Promise<void> {
-    await this.updateCatalogImports({
+    const { undoes } = await this.updateCatalogImports({
       id,
       ...counts,
       problems: [...problems],
       state: "done",
       finished_at: new Date(),
     });
+    if (undoes === null) {
+      await this.forgetQuiet(id, ["done", "failed"]);
+    }
   }
 
   async failImport(id: string, error: string): Promise<void> {
     await this.updateCatalogImports({ id, state: "failed", error, finished_at: new Date() });
+    await this.forgetQuiet(id, ["failed"]);
+  }
+
+  /** The automatic imports before this one that changed nothing. There are hundreds each day, and only the latest says something. */
+  private async forgetQuiet(id: string, states: ReadonlyArray<"done" | "failed">): Promise<void> {
+    const quiet = await this.listCatalogImports(
+      { id: { $ne: id }, started_by: null, change: null, state: [...states] },
+      { select: ["id"] },
+    );
+    await this.deleteCatalogImports(quiet.map((record) => record.id));
+  }
+
+  /** The changes of the shop after `from`, the oldest first, and the latest one of all time. */
+  async changesSince(from: Date) {
+    const select: Array<"created_at" | "product_ids"> = ["created_at", "product_ids"];
+    const [since, [latest]] = await Promise.all([
+      this.listCatalogImports(
+        { change: { $ne: null }, created_at: { $gte: from } },
+        { select, order: { created_at: "ASC" } },
+      ),
+      this.listCatalogImports(
+        { change: { $ne: null } },
+        { select, take: 1, order: { created_at: "DESC" } },
+      ),
+    ]);
+    const describe = ({
+      created_at,
+      product_ids,
+    }: Pick<StoredImport, (typeof select)[number]>) => ({
+      at: created_at.toISOString(),
+      product_count: product_ids.length,
+    });
+
+    return { since: since.map(describe), latest: latest ? describe(latest) : null };
   }
 }

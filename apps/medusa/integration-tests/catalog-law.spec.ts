@@ -5,10 +5,12 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Import } from "@mze-store/catalog";
 import { Effect, Exit, Layer, Random } from "effect";
 import * as MedusaHistory from "~/catalog/history";
-import * as MedusaOdoo from "~/catalog/odoo";
 import * as MedusaShop from "~/catalog/shop";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { CATALOG_MODULE } from "~/modules/catalog";
+import type { OdooModuleService } from "~/modules/odoo";
+import { ODOO_MODULE } from "~/modules/odoo";
+import * as MedusaOdoo from "~/odoo/connection";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { odooAttribute, odooItem, odooVariant, startOdoo } from "./utils/odoo";
@@ -88,7 +90,7 @@ medusaIntegrationTestRunner({
             Layer.mergeAll(
               MedusaShop.layer(container),
               MedusaHistory.layer(container, record.id),
-              MedusaOdoo.layer(catalog.odoo),
+              MedusaOdoo.layer(getContainer().resolve<OdooModuleService>(ODOO_MODULE).connection),
             ),
           ),
           Effect.exit,

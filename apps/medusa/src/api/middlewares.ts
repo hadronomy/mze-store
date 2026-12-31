@@ -9,6 +9,7 @@ import {
 } from "~/api/admin/catalog/imports/schema";
 import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
 import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
+import { SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
 import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
@@ -48,6 +49,11 @@ export default defineMiddlewares({
       matcher: "/admin/catalog/imports",
       methods: ["GET"],
       middlewares: [validateAndTransformQuery(CatalogLogQuerySchema, {})],
+    },
+    {
+      matcher: "/admin/odoo",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SwitchAutomaticSchema)],
     },
     {
       matcher: "/admin/orders/:id/emails",
