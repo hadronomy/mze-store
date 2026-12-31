@@ -38,7 +38,8 @@ Medusa, then `/hooks/payment/stripe_stripe`, for the event
 into `STRIPE_WEBHOOK_SECRET`. The webhook makes the Order when a Shopper pays and
 closes the browser. A deployment sends its emails with `RESEND_API_KEY`, from
 `EMAIL_FROM`. The Order Confirmation asks the Shopper to answer, so somebody must
-read that mailbox. See [ADR-0037](../../docs/adr/0037-the-shop-takes-the-money-at-checkout.md).
+read that mailbox. The Order page in the admin shows whether the email went out, and
+can send it again to a corrected address. See [ADR-0037](../../docs/adr/0037-the-shop-takes-the-money-at-checkout.md).
 
 Go through `bun run`, not the `medusa` binary directly: bun links it into this
 package's own `node_modules/.bin`, never the workspace root (ADR-0001), so a

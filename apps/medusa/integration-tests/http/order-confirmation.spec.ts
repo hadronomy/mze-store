@@ -5,6 +5,7 @@ import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { onlyCreated } from "~/territory/created";
 import { sendOrderConfirmationWorkflow } from "~/workflows/send-order-confirmation";
+import { signInAsOperator } from "../utils/operator";
 import { startResend } from "../utils/resend";
 import { createSoap, IN_MADRID, IN_TENERIFE, shopperOf } from "../utils/shopper";
 import { startStripe } from "../utils/stripe";
@@ -118,12 +119,56 @@ medusaIntegrationTestRunner({
       const { id } = await buy("again@example.com", IN_TENERIFE, "Envío a domicilio");
       await firstEmailOf("again@example.com");
 
-      await sendOrderConfirmationWorkflow(getContainer()).run({ input: { orderId: id } });
+      await sendOrderConfirmationWorkflow(getContainer()).run({
+        input: { orderId: id, again: false },
+      });
 
       expect(await resend.inboxOf("again@example.com")).toHaveLength(1);
       expect(
         await getContainer().resolve(Modules.NOTIFICATION).listNotifications({ resource_id: id }),
       ).toMatchObject([{ status: "success", to: "again@example.com" }]);
+    });
+
+    it("sends one more email to the corrected address when an Operator asks", async () => {
+      const operator = await signInAsOperator(getContainer(), api, {
+        email: "operator@mze.store",
+        password: "supersecret",
+      });
+      const { id } = await buy("tpyo@example.com", IN_TENERIFE, "Envío a domicilio");
+      await firstEmailOf("tpyo@example.com");
+      const path = `/admin/orders/${id}/confirmation`;
+      await until(
+        async () => (await api.get(path, operator)).data.order_confirmation.state === "sent",
+      );
+
+      await getContainer()
+        .resolve(Modules.ORDER)
+        .updateOrders([{ id, email: "typo@example.com" }]);
+      const { data } = await api.post(path, {}, operator);
+
+      expect(data.order_confirmation).toMatchObject({ state: "sent", to: "typo@example.com" });
+      expect(await resend.inboxOf("typo@example.com")).toHaveLength(1);
+      expect(await resend.inboxOf("tpyo@example.com")).toHaveLength(1);
+    });
+
+    it("tells an Operator that an email failed, and sends one for two clicks", async () => {
+      const operator = await signInAsOperator(getContainer(), api, {
+        email: "operator@mze.store",
+        password: "supersecret",
+      });
+      const { id } = await buy("clicks@example.com", IN_TENERIFE, "Envío a domicilio");
+      await firstEmailOf("clicks@example.com");
+      const path = `/admin/orders/${id}/confirmation`;
+
+      resend.failNext(1);
+      const { data } = await api.post(path, {}, operator);
+      expect(data.order_confirmation).toMatchObject({ state: "failed" });
+      await until(
+        async () => (await api.get(path, operator)).data.order_confirmation.state === "sent",
+      );
+
+      await Promise.allSettled([api.post(path, {}, operator), api.post(path, {}, operator)]);
+      expect(await resend.inboxOf("clicks@example.com")).toHaveLength(3);
     });
   },
 });
