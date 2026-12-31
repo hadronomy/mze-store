@@ -147,9 +147,19 @@ medusaIntegrationTestRunner({
         },
         storeRequest,
       );
+      const cartId = cartResponse.data.cart.id;
+      const optionsResponse = await api.get(
+        `/store/shipping-options?cart_id=${cartId}`,
+        storeRequest,
+      );
+      await api.post(
+        `/store/carts/${cartId}/shipping-methods`,
+        { option_id: optionsResponse.data.shipping_options[0].id },
+        storeRequest,
+      );
       const collectionResponse = await api.post(
         "/store/payment-collections",
-        { cart_id: cartResponse.data.cart.id },
+        { cart_id: cartId },
         storeRequest,
       );
       const paymentResponse = await api.post(

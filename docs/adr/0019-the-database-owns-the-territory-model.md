@@ -18,6 +18,8 @@ The tempting alternative is a converging seed: one source of truth in version co
 
 - **A Service Zone is not reconciled either.** An earlier version added Provinces that a zone was missing, which broke this decision the moment the model started arriving on deploy: an Operator who stops shipping to a Province leaves a hole indistinguishable from one the seed never filled, and the next release would undo them. Telling the two apart needs a marker of intent that would exist only to serve the seed. So the seed creates a zone that is absent and never edits one that is there. A new regime's Provinces are added in the admin.
 
+- **A shipping price follows the same rule.** The Declaration gives a zone its first Shipping Option. The seed adds one only to a zone that has none, because an Operator can rename an option and then its name identifies nothing. The declared prices contain the tax, as a Shopper reads them, and Medusa stores them without it.
+
 - **The model arrives as a run-once migration script.** `medusa db:migrate` runs `src/migration-scripts/`, records each file by name in `script_migrations`, and never runs it again. This makes "creates, never corrects" structural rather than a property maintained by hand, and it costs a deployment no second application boot. A later change to the model is a new file beside the first, not an edit to it — the history is append-only, and nothing reaches back over an Operator.
 
 - **The Declaration in `spain.ts` is the starting state, not the policy.** A gestor approves the rate that the admin shows. The Spanish country module has no rates or Service Zones.

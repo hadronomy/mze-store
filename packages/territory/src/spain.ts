@@ -72,3 +72,73 @@ export const provinceCodeSchema = createProvinceCodeSchema(country, provinces);
 
 export type Province = (typeof provinces)[number];
 export type ProvinceCode = z.infer<typeof provinceCodeSchema>;
+
+/**
+ * The first two digits of a Spanish postal code, for every Province.
+ *
+ * They are the INE number of the Province. A few villages near a border get
+ * their mail from the next Province and have its number. Such a Shopper must
+ * give the Province of the postal code.
+ */
+const postalPrefixes = {
+  "es-a": "03",
+  "es-ab": "02",
+  "es-al": "04",
+  "es-av": "05",
+  "es-b": "08",
+  "es-ba": "06",
+  "es-bi": "48",
+  "es-bu": "09",
+  "es-c": "15",
+  "es-ca": "11",
+  "es-cc": "10",
+  "es-ce": "51",
+  "es-co": "14",
+  "es-cr": "13",
+  "es-cs": "12",
+  "es-cu": "16",
+  "es-gc": "35",
+  "es-gi": "17",
+  "es-gr": "18",
+  "es-gu": "19",
+  "es-h": "21",
+  "es-hu": "22",
+  "es-j": "23",
+  "es-l": "25",
+  "es-le": "24",
+  "es-lo": "26",
+  "es-lu": "27",
+  "es-m": "28",
+  "es-ma": "29",
+  "es-ml": "52",
+  "es-mu": "30",
+  "es-na": "31",
+  "es-o": "33",
+  "es-or": "32",
+  "es-p": "34",
+  "es-pm": "07",
+  "es-po": "36",
+  "es-s": "39",
+  "es-sa": "37",
+  "es-se": "41",
+  "es-sg": "40",
+  "es-so": "42",
+  "es-ss": "20",
+  "es-t": "43",
+  "es-te": "44",
+  "es-tf": "38",
+  "es-to": "45",
+  "es-v": "46",
+  "es-va": "47",
+  "es-vi": "01",
+  "es-z": "50",
+  "es-za": "49",
+} as const satisfies Record<ProvinceCode, string>;
+
+const byPostalPrefix = new Map(
+  provinces.map((province) => [postalPrefixes[province.code] as string, province]),
+);
+
+/** The Province that a Spanish postal code is in, or `undefined` when it is not a postal code. */
+export const provinceOfPostalCode = (postalCode: string): Province | undefined =>
+  /^\d{5}$/u.test(postalCode) ? byPostalPrefix.get(postalCode.slice(0, 2)) : undefined;

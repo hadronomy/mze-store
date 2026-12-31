@@ -132,7 +132,15 @@ export const PENINSULAR_PROVINCES = [
   "es-za",
 ] as const satisfies ReadonlyArray<ProvinceCode>;
 
-/** The starting state for the Spanish Region, Tax Regions, and Service Zones. */
+/**
+ * The starting state for the Spanish Region, Tax Regions, Service Zones, and
+ * shipping prices.
+ *
+ * CAUTION: Before a Shopper can pay, an Operator must put the real shipping
+ * prices in the admin. The prices here are examples that make a new database
+ * work. An Operator types a shipping price without tax, the same as the price
+ * of a Variant.
+ */
 export const SPAIN_DECLARATION = {
   country: SPAIN,
   currency: CURRENCY,
@@ -141,7 +149,20 @@ export const SPAIN_DECLARATION = {
   defaultRegime: PENINSULAR_VAT,
   provinceRegimes: PROVINCE_TAX_REGIMES,
   serviceZones: [
-    { name: "Peninsula and Baleares", provinces: PENINSULAR_PROVINCES },
-    { name: "Canarias", provinces: CANARIAS_PROVINCES },
+    {
+      name: "Peninsula and Baleares",
+      provinces: PENINSULAR_PROVINCES,
+      shipping: { name: "Envío a domicilio", price: 9.95, freeFrom: 100 },
+    },
+    {
+      name: "Canarias",
+      provinces: CANARIAS_PROVINCES,
+      shipping: { name: "Envío a domicilio", price: 4.95, freeFrom: 50 },
+    },
   ],
+  pickupZone: {
+    name: "Shop",
+    provinces: CANARIAS_PROVINCES,
+    shipping: { name: "Recogida en la tienda", price: 0 },
+  },
 } as const satisfies TerritoryDeclaration<typeof SPAIN, ProvinceCode>;

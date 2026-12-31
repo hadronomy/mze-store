@@ -11,6 +11,22 @@ export type ProvinceTaxRegime<ProvinceCode extends string> = TaxRegime & {
   readonly provinces: ReadonlyArray<ProvinceCode>;
 };
 
+export type ServiceZone<ProvinceCode extends string> = {
+  readonly name: string;
+  readonly provinces: ReadonlyArray<ProvinceCode>;
+  readonly shipping: ShippingOption;
+};
+
+/** One way to receive an Order. */
+export type ShippingOption = {
+  /** What a Shopper reads. */
+  readonly name: string;
+  /** What a Shopper pays, with the tax of the zone inside. */
+  readonly price: number;
+  /** Free from this amount of Products, with tax. */
+  readonly freeFrom?: number;
+};
+
 export type TerritoryDeclaration<
   Country extends string,
   ProvinceCode extends `${NoInfer<Country>}-${string}`,
@@ -23,8 +39,7 @@ export type TerritoryDeclaration<
   readonly defaultRegime: TaxRegime;
   /** One Tax Region per selected Province. */
   readonly provinceRegimes: ReadonlyArray<ProvinceTaxRegime<ProvinceCode>>;
-  readonly serviceZones: ReadonlyArray<{
-    readonly name: string;
-    readonly provinces: ReadonlyArray<ProvinceCode>;
-  }>;
+  readonly serviceZones: ReadonlyArray<ServiceZone<ProvinceCode>>;
+  /** Who can collect an Order in the shop. */
+  readonly pickupZone?: ServiceZone<ProvinceCode>;
 };

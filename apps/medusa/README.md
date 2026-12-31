@@ -88,6 +88,12 @@ rate changes by law on a date that a release cannot predict, so an Operator
 changes it in a form and not through a deploy. The seed never writes over that
 edit.
 
+**CAUTION: Before a Shopper can pay, put the real shipping prices in the admin**,
+under Settings → Locations & Shipping. The first ones are examples: 4.95 € in
+Canarias and 9.95 € on the peninsula and Baleares, with tax. The admin shows them
+without tax. Add the address of the shop to the location too, because pickup
+needs it.
+
 **CAUTION: Before a Shopper sees a price, a gestor must approve the rate that
 the admin shows.** EU law puts tax in the displayed price. A wrong rate is
 therefore a wrong price for the Shopper. You cannot correct it in the accounts

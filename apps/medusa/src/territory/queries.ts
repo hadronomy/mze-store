@@ -60,9 +60,12 @@ export async function findTaxRegionsForDeclaration(
 const STOCK_LOCATION_FIELDS = [
   "id",
   "sales_channels.id",
+  "fulfillment_providers.id",
   "fulfillment_sets.id",
   "fulfillment_sets.name",
+  "fulfillment_sets.service_zones.id",
   "fulfillment_sets.service_zones.name",
+  "fulfillment_sets.service_zones.shipping_options.id",
 ];
 
 async function findStockLocation(container: MedusaContainer, filters: Record<string, string>) {

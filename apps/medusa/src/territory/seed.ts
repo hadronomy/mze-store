@@ -1,9 +1,12 @@
 import type { MedusaContainer, UpdateStoreDTO } from "@medusajs/framework/types";
+import { Modules } from "@medusajs/framework/utils";
 import {
+  batchLinksWorkflow,
   createLocationFulfillmentSetWorkflow,
   createRegionsWorkflow,
   createSalesChannelsWorkflow,
   createServiceZonesWorkflow,
+  createShippingOptionsWorkflow,
   createShippingProfilesWorkflow,
   createStockLocationsWorkflow,
   createStoresWorkflow,
@@ -14,7 +17,7 @@ import { STRIPE_PAYMENT_PROVIDER_ID } from "~/payment/stripe";
 import { createTaxRegionWithAudit } from "~/workflows/tax-rate-audit-operations";
 import type { TaxRateAuditActor } from "~/modules/tax-rate-audit";
 import { onlyCreated } from "./created";
-import type { TerritoryDeclaration } from "./declaration";
+import type { ServiceZone, TerritoryDeclaration } from "./declaration";
 import {
   findDeclaredStockLocation,
   findRegionForDeclaration,
@@ -27,6 +30,37 @@ import {
 } from "./queries";
 
 type AnyTerritoryDeclaration = TerritoryDeclaration<string, `${string}-${string}`>;
+type AnyServiceZone = ServiceZone<`${string}-${string}`>;
+
+/** The Service Zones of one fulfillment set, and what their options have in common. */
+type DeclaredZones = {
+  readonly set: { readonly name: string; readonly type: "shipping" | "pickup" };
+  readonly zones: ReadonlyArray<AnyServiceZone>;
+  readonly shipping_profile_id: string;
+  readonly type: { readonly label: string; readonly description: string; readonly code: string };
+};
+
+const zonesOf = (
+  { serviceZones, pickupZone }: AnyTerritoryDeclaration,
+  shippingProfileId: string,
+): ReadonlyArray<DeclaredZones> => [
+  {
+    set: { name: "Shipping", type: "shipping" },
+    zones: serviceZones,
+    shipping_profile_id: shippingProfileId,
+    type: { label: "Delivery", description: "A carrier brings it.", code: "delivery" },
+  },
+  ...(pickupZone
+    ? [
+        {
+          set: { name: "Pickup", type: "pickup" },
+          zones: [pickupZone],
+          shipping_profile_id: shippingProfileId,
+          type: { label: "Pickup", description: "The Shopper collects it.", code: "pickup" },
+        } as const,
+      ]
+    : []),
+];
 
 /** The identifiers that a caller needs to use what the seed created. */
 export type SeededTerritory = {
@@ -45,7 +79,8 @@ const SYSTEM_TAX_PROVIDER = "tp_system";
 
 const SALES_CHANNEL_NAME = "Default Sales Channel";
 const SHIPPING_PROFILE_NAME = "Default";
-const FULFILLMENT_SET_NAME = "Shipping";
+/** An Operator gives the parcel to the carrier, or to the Shopper in the shop. */
+const MANUAL_FULFILLMENT_PROVIDER = "manual_manual";
 const SEEDED_BY = "seed";
 const SEED_ACTOR: TaxRateAuditActor = { kind: "system", id: SEEDED_BY };
 
@@ -65,7 +100,8 @@ const SEED_ACTOR: TaxRateAuditActor = { kind: "system", id: SEEDED_BY };
  * converges reverts a lawful rate change at the next deploy.
  *
  * This holds for a Service Zone too. The seed creates a zone that is absent,
- * and it never edits one that is there. `ensureServiceZones` says why.
+ * and it never edits one that is there. `ensureServiceZones` says why. A zone
+ * without a shipping option gets the declared one.
  */
 export async function seedTerritory<
   const Country extends string,
@@ -80,7 +116,9 @@ export async function seedTerritory<
   await ensureTaxRegions(container, declaration);
 
   const stockLocationId = await ensureStockLocation(container, salesChannelId, declaration);
-  await ensureServiceZones(container, stockLocationId, declaration);
+  for (const zones of zonesOf(declaration, shippingProfileId)) {
+    await ensureServiceZones(container, stockLocationId, zones, declaration);
+  }
 
   await ensureStoreDefaults(container, { salesChannelId, regionId }, declaration);
 
@@ -267,59 +305,62 @@ async function ensureStockLocation(
     });
   }
 
+  if (
+    !location.fulfillment_providers?.some(
+      (provider) => provider?.id === MANUAL_FULFILLMENT_PROVIDER,
+    )
+  ) {
+    await batchLinksWorkflow(container).run({
+      input: {
+        create: [
+          {
+            [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+            [Modules.FULFILLMENT]: { fulfillment_provider_id: MANUAL_FULFILLMENT_PROVIDER },
+          },
+        ],
+      },
+    });
+  }
+
   return location.id;
 }
 
-function isDeclaredSet(candidate: { name?: string | null } | null): boolean {
-  return candidate?.name === FULFILLMENT_SET_NAME;
-}
-
+/**
+ * Makes sure that a fulfillment set has the declared Service Zones, and that
+ * each zone has a way to receive an Order.
+ *
+ * A Service Zone belongs to a fulfillment set, and a fulfillment set belongs to
+ * a stock location. The type of the set says if an Order goes to the Shopper or
+ * waits in the shop.
+ */
 async function ensureServiceZones(
   container: MedusaContainer,
   stockLocationId: string,
+  { set, zones, ...options }: DeclaredZones,
   declaration: AnyTerritoryDeclaration,
 ): Promise<void> {
-  let location = requireStockLocation(
-    await findStockLocationById(container, stockLocationId),
-    declaration,
-  );
-
-  let fulfillmentSet = location.fulfillment_sets?.find(isDeclaredSet);
-
-  // A Service Zone belongs to a fulfillment set, and a fulfillment set belongs
-  // to a stock location. Neither one is interesting on its own. Both exist so
-  // that an Operator can find and edit the two zones.
-  if (!fulfillmentSet) {
-    await createLocationFulfillmentSetWorkflow(container).run({
-      input: {
-        location_id: stockLocationId,
-        fulfillment_set_data: { name: FULFILLMENT_SET_NAME, type: "shipping" },
-      },
-    });
-
-    location = requireStockLocation(
+  const readSet = async () =>
+    requireStockLocation(
       await findStockLocationById(container, stockLocationId),
       declaration,
-    );
-    fulfillmentSet = location.fulfillment_sets?.find(isDeclaredSet);
+    ).fulfillment_sets?.find((candidate) => candidate?.name === set.name);
+
+  if (!(await readSet())) {
+    await createLocationFulfillmentSetWorkflow(container).run({
+      input: { location_id: stockLocationId, fulfillment_set_data: set },
+    });
   }
 
-  if (!fulfillmentSet) {
+  const before = await readSet();
+  if (!before) {
     throw new Error(
-      `The seed created the fulfillment set ${FULFILLMENT_SET_NAME}, but it cannot find it again.`,
+      `The seed created the fulfillment set ${set.name}, but it cannot find it again.`,
     );
   }
 
-  const fulfillmentSetId = fulfillmentSet.id;
-  const existingZones = (fulfillmentSet.service_zones ?? []).filter((zone) => !!zone);
-
-  const newZones = declaration.serviceZones.filter(
-    (zone) => !existingZones.some((existing) => existing.name === zone.name),
+  const newZones = zones.filter(
+    ({ name }) => !before.service_zones?.some((existing) => existing?.name === name),
   );
-
-  if (!newZones.length) {
-    return;
-  }
 
   // A zone the seed creates gets its Provinces. A zone that exists gets
   // nothing, not even a Province this list has and the zone does not.
@@ -329,15 +370,76 @@ async function ensureServiceZones(
   // filled. It runs on every deploy, so a seed that filled holes would undo
   // that Operator on the next one, every time, with no way to make the change
   // stick. Provinces a zone needs and does not have are added in the admin.
-  await createServiceZonesWorkflow(container).run({
-    input: {
-      data: newZones.map((zone) => ({
-        name: zone.name,
-        fulfillment_set_id: fulfillmentSetId,
-        geo_zones: zone.provinces.map((province) => provinceGeoZone(declaration.country, province)),
-      })),
-    },
+  if (newZones.length > 0) {
+    await createServiceZonesWorkflow(container).run({
+      input: {
+        data: newZones.map((zone) => ({
+          name: zone.name,
+          fulfillment_set_id: before.id,
+          geo_zones: zone.provinces.map((province) =>
+            provinceGeoZone(declaration.country, province),
+          ),
+        })),
+      },
+    });
+  }
+
+  // An Operator can rename an option, so its name identifies nothing. A zone
+  // with any option belongs to the Operator, prices included.
+  const empty = ((await readSet())?.service_zones ?? []).flatMap((existing) => {
+    const zone = zones.find(({ name }) => name === existing?.name);
+
+    return existing && zone && !existing.shipping_options?.length ? { id: existing.id, zone } : [];
   });
+  if (empty.length > 0) {
+    await createShippingOptionsWorkflow(container).run({
+      input: empty.map(({ id, zone }) => ({
+        ...options,
+        name: zone.shipping.name,
+        service_zone_id: id,
+        provider_id: MANUAL_FULFILLMENT_PROVIDER,
+        price_type: "flat",
+        prices: pricesOf(zone, declaration),
+        rules: [
+          { attribute: "enabled_in_store", operator: "eq", value: "true" },
+          { attribute: "is_return", operator: "eq", value: "false" },
+        ],
+      })),
+    });
+  }
+}
+
+/** Medusa stores a price without tax. Six decimals bring the declared price back exactly. */
+function pricesOf(zone: AnyServiceZone, declaration: AnyTerritoryDeclaration) {
+  const rates = new Set(
+    zone.provinces.map(
+      (province) =>
+        (
+          declaration.provinceRegimes.find(({ provinces }) => provinces.includes(province)) ??
+          declaration.defaultRegime
+        ).rate,
+    ),
+  );
+  const [rate, ...others] = rates;
+  if (rate === undefined || others.length > 0) {
+    throw new Error(`The Service Zone ${zone.name} needs one tax rate to have one shipping price.`);
+  }
+
+  const { price, freeFrom } = zone.shipping;
+  const currency_code = declaration.currency;
+
+  return [
+    { currency_code, amount: Number((price / (1 + rate / 100)).toFixed(6)) },
+    ...(freeFrom === undefined
+      ? []
+      : [
+          {
+            currency_code,
+            amount: 0,
+            rules: [{ attribute: "item_total", operator: "gte" as const, value: freeFrom }],
+          },
+        ]),
+  ];
 }
 
 async function ensureStoreDefaults(

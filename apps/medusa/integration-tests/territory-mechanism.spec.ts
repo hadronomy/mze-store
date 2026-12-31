@@ -46,7 +46,13 @@ const TOY_DECLARATION = {
       provinces: ["pt-30"],
     },
   ],
-  serviceZones: [{ name: "Toy Madeira service", provinces: ["pt-30"] }],
+  serviceZones: [
+    {
+      name: "Toy Madeira service",
+      provinces: ["pt-30"],
+      shipping: { name: "Toy delivery", price: 12.2 },
+    },
+  ],
 } as const satisfies TerritoryDeclaration<"pt", ToyProvinceCode>;
 
 medusaIntegrationTestRunner({
