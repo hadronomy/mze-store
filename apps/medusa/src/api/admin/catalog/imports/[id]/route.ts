@@ -13,13 +13,16 @@ export async function GET(
   res: MedusaResponse<{ catalog_import: LogEntry }>,
 ): Promise<void> {
   const catalog = req.scope.resolve<CatalogModuleService>(CATALOG_MODULE);
-  const stored = await catalog.listCatalogImports({ id: req.params["id"] ?? "" });
-  const [entry] = await describeImports(req.scope, stored, {
-    filter: await readFilter(req.scope, req.validatedQuery),
-    products: Infinity,
-  });
+  const filter = await readFilter(req.scope, req.validatedQuery);
+  const stored = await catalog.findImport(req.params["id"] ?? "", filter);
+  const [entry] = stored
+    ? await describeImports(req.scope, [stored], { filter, products: Infinity })
+    : [];
   if (!entry) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "This import does not exist.");
+    throw new MedusaError(
+      MedusaError.Types.NOT_FOUND,
+      "No import has this ID and matches the filters.",
+    );
   }
 
   res.status(200).json({ catalog_import: entry });
