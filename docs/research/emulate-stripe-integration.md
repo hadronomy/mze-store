@@ -5,11 +5,13 @@ Date: 2026-08-05
 This note records why the tests use Emulate behind Nock. The tests now cover more
 than it says: capture, the webhook and a refund. See
 [`integration-tests/utils/stripe.ts`](../../apps/medusa/integration-tests/utils/stripe.ts)
-and [ADR-0037](../adr/0037-the-shop-takes-the-money-at-checkout.md).
+and [ADR-0037](../adr/0037-the-shop-takes-the-money-at-checkout.md). `mze dev` uses
+Emulate too: see
+[ADR-0038](../adr/0038-development-keeps-payments-and-emails-on-the-computer.md).
 
 ## Decision
 
-Add Emulate only to the Medusa integration-test suite and CI. A local developer does not need Emulate to run the store.
+Add Emulate to the Medusa integration-test suite and CI.
 
 The first test covers one result. Medusa creates a Stripe Payment Intent, and the test reads the same intent from Emulate.
 

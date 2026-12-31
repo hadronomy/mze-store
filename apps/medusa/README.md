@@ -25,9 +25,12 @@ URL. See the [Portless integration note](../../docs/research/portless-integratio
 Or run `docker compose up medusa` from the repository root to run the backend in
 a container. Compose starts its PostgreSQL, Redis, and migration dependencies.
 
-Medusa starts without a Stripe account, with payments off. To turn them on, save a
-Stripe test key with `bun run mze env set STRIPE_API_KEY`. For Compose, set the key
-in the shell or in the repository `.env` file.
+`bun run dev` needs no Stripe or Resend account: both run on the computer, and
+`bun run mze buy` places a paid sample Order. To use a real Stripe test account, save
+its key with `bun run mze env set STRIPE_API_KEY`. Compose has no local Stripe, so
+payments are off there until you set the key in the shell or in the repository `.env`
+file. See
+[ADR-0038](../../docs/adr/0038-development-keeps-payments-and-emails-on-the-computer.md).
 
 A deployment also needs an endpoint in the Stripe Dashboard: the public address of
 Medusa, then `/hooks/payment/stripe_stripe`, for the event

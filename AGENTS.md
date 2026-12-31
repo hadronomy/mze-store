@@ -22,6 +22,7 @@ bun install --frozen-lockfile
 bun run mze setup
 bun run mze doctor
 bun run dev
+bun run mze buy
 bun run check
 bun run test
 bun run mze services start

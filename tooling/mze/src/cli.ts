@@ -1,6 +1,7 @@
 import { Effect, Layer, Match, Option, Runtime, Schema } from "effect";
 import { Argument, CliOutput, Command, Flag } from "effect/cli";
 
+import { Buy } from "./buy.ts";
 import { Database } from "./database.ts";
 import { Dev } from "./dev.ts";
 import { Docker } from "./docker.ts";
@@ -13,6 +14,7 @@ import { Repository } from "./repository.ts";
 import { Run } from "./run.ts";
 import { Services } from "./services.ts";
 import { Setup } from "./setup.ts";
+import { StandIns } from "./stand-ins.ts";
 import { Tasks } from "./tasks.ts";
 import { Terminal } from "./terminal.ts";
 
@@ -65,6 +67,10 @@ const dev = Command.make(
   { target: Argument.Literals("target", ["storefront"] as const).pipe(Argument.optional) },
   ({ target }) => Run.work("dev", Dev.run(Option.getOrElse(target, () => "all" as const))),
 ).pipe(Command.withDescription("Start healthy services and development applications."));
+
+const buy = Command.make("buy", {}, () => Run.work("buy", Buy.run)).pipe(
+  Command.withDescription("Place a sample Order while `mze dev` runs, and send its email."),
+);
 
 const test = Command.make(
   "test",
@@ -159,6 +165,7 @@ const command = root.pipe(
     environment,
     doctor,
     dev,
+    buy,
     planned("build", "Build the packages and the applications.", Tasks.build),
     planned("check", "Check the types, the format and the lint rules.", Tasks.check),
     test,
@@ -218,7 +225,7 @@ const presenter = (options: { readonly json: boolean }) =>
 export const run = (arguments_: ReadonlyArray<string>) => {
   // A usage error needs its format before the parser can give the flag.
   const json = arguments_.includes("--json");
-  const layer = Layer.mergeAll(Program.layer, presenter({ json })).pipe(
+  const layer = Layer.mergeAll(Program.layer, StandIns.layer, presenter({ json })).pipe(
     Layer.provideMerge(Layer.mergeAll(json ? Output.json : Output.human, Repository.layer)),
     Layer.provide(Terminal.layer),
   );

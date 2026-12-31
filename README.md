@@ -98,8 +98,18 @@ bun run dev
 The development command starts or reuses PostgreSQL and Redis, waits for both
 services to become healthy, and injects their worktree ports without changing
 environment files. It then starts the Storefront and Medusa through Portless.
-Payments are off until you save a Stripe test key. `mze env` lists every item and
-its source, never its value:
+
+Without keys, a local Stripe and a local Resend run too. No money moves and no
+email leaves the computer. Place a paid sample Order from another terminal, then
+read its email at <http://localhost:4243/inbox>:
+
+```sh
+bun run mze buy
+```
+
+A key of your own replaces its local service. See
+[ADR-0038](docs/adr/0038-development-keeps-payments-and-emails-on-the-computer.md).
+`mze env` lists every item and its source, never its value:
 
 ```sh
 bun run mze env

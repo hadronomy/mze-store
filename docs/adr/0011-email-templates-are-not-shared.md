@@ -16,4 +16,5 @@ A template is a React component, and `renderToStaticMarkup` turns it into HTML. 
 
 The mark travels inside the email. Many mail clients hide a linked picture until the reader agrees, and Gmail shows no SVG.
 
-Development uses Medusa's local provider, which logs to the terminal, so nothing sends by accident.
+Development sends to a local inbox, so nothing leaves by accident. See
+[ADR-0038](./0038-development-keeps-payments-and-emails-on-the-computer.md).
