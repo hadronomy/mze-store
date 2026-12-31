@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
-import { pgSchema, text, timestamp, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgSchema, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
 
-const authSchema = pgSchema("auth");
+export const authSchema = pgSchema("auth");
 
 export const user = authSchema.table("user", {
   id: text("id").primaryKey(),
@@ -39,7 +39,6 @@ export const account = authSchema.table(
   "account",
   {
     id: text("id").primaryKey(),
-    issuer: text("issuer").notNull(),
     accountId: text("account_id").notNull(),
     providerId: text("provider_id").notNull(),
     userId: text("user_id")
@@ -57,10 +56,7 @@ export const account = authSchema.table(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("account_issuer_accountId_uidx").on(table.issuer, table.accountId),
-    index("account_userId_idx").on(table.userId),
-  ],
+  (table) => [index("account_userId_idx").on(table.userId)],
 );
 
 export const verification = authSchema.table(

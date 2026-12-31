@@ -3,19 +3,16 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "scripts": {
-    "prepare": "effect-tsgo patch"
-  },
   "devDependencies": {
-    "@effect/platform-node": "4.0.0-rc.109",
-    "@effect/tsgo": "0.36.5",
-    "@effect/vitest": "4.0.0-rc.109",
+    "@effect/platform-node": "catalog:",
+    "@effect/tsgo": "0.81.1",
+    "@effect/vitest": "catalog:",
     "@mze-store/config": "workspace:*",
-    "@typeonce/effect-machine": "0.15.0",
     "ansi-escapes": "7.3.0",
-    "chalk": "6.0.0",
-    "effect": "4.0.0-rc.109",
-    "typescript": "7.0.2",
-    "vite-plus": "catalog:"
+    "chalk": "6.0.1",
+    "effect": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   }
 }

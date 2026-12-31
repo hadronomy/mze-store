@@ -1,22 +1,13 @@
 import { Context, Effect, Layer, Option, PlatformError, Ref, Schema, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { constants } from "node:os";
 
 import { Output } from "./output.ts";
+import { Phase } from "./phase.ts";
 
+// Effect lists signals from every platform. Node exposes only those the host supports.
+const signalNumbers: Partial<Record<ChildProcess.Signal, number>> = constants.signals;
 const MAX_CAPTURED_OUTPUT = 16_384;
-
-/**
- * Which phase, if any, is running commands through this service right now.
- *
- * `phase.ts` provides this locally around each node's own effect, so
- * `child-output` events can name the row they belong to without threading a
- * `phase` argument through every `Spec` and every `run` call site — a caller
- * outside any phase reads the default and leaves the event untagged.
- */
-export const CurrentPhase = Context.Reference<Option.Option<string>>(
-  "@mze-store/tooling/ChildCommand/CurrentPhase",
-  { defaultValue: () => Option.none() },
-);
 
 export interface Spec {
   readonly executable: string;
@@ -31,29 +22,32 @@ export interface Result {
   readonly stdout: string;
 }
 
-export class CommandFailed extends Schema.TaggedError<CommandFailed>()("CommandFailed", {
+export class CommandFailed extends Schema.TaggedError<
+  CommandFailed,
+  { readonly brand: unique symbol }
+>()("CommandFailed", {
   command: Schema.String,
   exitCode: Schema.Int,
   stderr: Schema.String,
   stdout: Schema.String,
 }) {}
 
-export class ExecutableMissing extends Schema.TaggedError<ExecutableMissing>()(
-  "ExecutableMissing",
-  {
-    command: Schema.String,
-    exitCode: Schema.Int,
-  },
-) {}
+export class ExecutableMissing extends Schema.TaggedError<
+  ExecutableMissing,
+  { readonly brand: unique symbol }
+>()("ExecutableMissing", {
+  command: Schema.String,
+  exitCode: Schema.Int,
+}) {}
 
-export class CommandExecutionFailed extends Schema.TaggedError<CommandExecutionFailed>()(
-  "CommandExecutionFailed",
-  {
-    command: Schema.String,
-    description: Schema.String,
-    exitCode: Schema.Int,
-  },
-) {}
+export class CommandExecutionFailed extends Schema.TaggedError<
+  CommandExecutionFailed,
+  { readonly brand: unique symbol }
+>()("CommandExecutionFailed", {
+  command: Schema.String,
+  description: Schema.String,
+  exitCode: Schema.Int,
+}) {}
 
 export type Error = CommandFailed | ExecutableMissing | CommandExecutionFailed;
 
@@ -124,28 +118,23 @@ export const layer = Layer.effect(
               stream.pipe(
                 Stream.decodeText(),
                 Stream.runForEach((text) =>
-                  Effect.all(
-                    [
-                      Ref.update(tail, (current) =>
-                        `${current}${text}`.slice(-MAX_CAPTURED_OUTPUT),
-                      ),
-                      onOutput(outputStream, text),
-                    ],
-                    { discard: true },
-                  ),
+                  Ref.update(tail, (current) =>
+                    `${current}${text}`.slice(-MAX_CAPTURED_OUTPUT),
+                  ).pipe(Effect.andThen(onOutput(outputStream, text))),
                 ),
               );
 
-            const [exitCode] = yield* Effect.all(
+            const [status] = yield* Effect.all(
               [
-                handle.exitCode,
+                handle.exitStatus,
                 drain(handle.stderr, "stderr", stderrTail),
                 drain(handle.stdout, "stdout", stdoutTail),
               ],
               { concurrency: "unbounded" },
             ).pipe(Effect.mapError((error) => platformError(spec, error)));
             const result: Result = {
-              exitCode: Number(exitCode),
+              exitCode:
+                status._tag === "Exited" ? status.code : 128 + (signalNumbers[status.signal] ?? 0),
               stderr: yield* Ref.get(stderrTail),
               stdout: yield* Ref.get(stdoutTail),
             };
@@ -164,7 +153,7 @@ export const layer = Layer.effect(
 
     const run = Effect.fn("ChildCommand.run")((spec: Spec) =>
       Effect.gen(function* () {
-        const phase = yield* CurrentPhase;
+        const phase = yield* Phase.Current;
         yield* execute(spec, (stream, text) =>
           output.write({
             command: spec.executable,

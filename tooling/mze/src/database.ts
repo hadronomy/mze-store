@@ -3,14 +3,14 @@ import { Effect, Schema } from "effect";
 import { ChildCommand } from "./child-command.ts";
 import { Services } from "./services.ts";
 
-export class DataLossConfirmationRequired extends Schema.TaggedError<DataLossConfirmationRequired>()(
-  "DataLossConfirmationRequired",
-  {
-    exitCode: Schema.Int,
-    flag: Schema.String,
-    operation: Schema.String,
-  },
-) {}
+export class DataLossConfirmationRequired extends Schema.TaggedError<
+  DataLossConfirmationRequired,
+  { readonly brand: unique symbol }
+>()("DataLossConfirmationRequired", {
+  exitCode: Schema.Int,
+  flag: Schema.String,
+  operation: Schema.String,
+}) {}
 
 export const run = (
   cwd: string,

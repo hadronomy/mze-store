@@ -26,10 +26,11 @@
     "test": "vp run build && vp test --dir src && vp test --dir test"
   },
   "dependencies": {
+    "@better-auth/core": "catalog:",
     "@better-auth/drizzle-adapter": "catalog:",
     "@mze-store/db": "workspace:*",
     "better-auth": "catalog:",
-    "varlock": "1.16.1"
+    "varlock": "catalog:"
   },
   "devDependencies": {
     "@mze-store/config": "workspace:*",

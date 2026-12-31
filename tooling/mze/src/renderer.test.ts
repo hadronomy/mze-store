@@ -4,6 +4,7 @@ import { Chalk } from "chalk";
 import { Effect, Layer, Sink, Stdio, Stream } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
+import { Phase } from "./phase.ts";
 import { Renderer } from "./renderer.ts";
 import { TerminalCapabilities } from "./terminal-capabilities.ts";
 
@@ -21,7 +22,7 @@ const makeRow = (overrides: Partial<Renderer.Row> & { readonly name: string }): 
 const render = (rows: ReadonlyArray<Renderer.Row>, columns = 60) =>
   Renderer.frame({ rows, spinner: 0 }, { colors, columns });
 
-function captureStdio() {
+function captureStdio(stderrIsTerminal = false) {
   const stderr: Array<string> = [];
   const stdout: Array<string> = [];
   const writeTo = (target: Array<string>) =>
@@ -35,6 +36,7 @@ function captureStdio() {
     Stdio.make({
       args: Effect.succeed([]),
       stderr: () => writeTo(stderr),
+      stderrIsTerminal: Effect.succeed(stderrIsTerminal),
       stdin: Stream.empty,
       stdout: () => writeTo(stdout),
     }),
@@ -42,6 +44,13 @@ function captureStdio() {
 
   return { layer, stderr, stdout };
 }
+
+it.effect("uses stderr for progress when stdout is redirected", () =>
+  Effect.gen(function* () {
+    const terminal = yield* TerminalCapabilities.Service;
+    expect(yield* terminal.isTerminal).toBe(true);
+  }).pipe(Effect.provide(Layer.provide(TerminalCapabilities.layer, captureStdio(true).layer))),
+);
 
 it("renders one line per row, marked by status", () => {
   expect(
@@ -169,9 +178,9 @@ it.effect("writes one line per transition, then settles stragglers when the scop
     // test — the assertions below need to observe what happens *after* that.
     yield* Effect.gen(function* () {
       const renderer = yield* Renderer.Service;
-      yield* renderer.begin(["packages", "apps"]);
-      yield* renderer.transition("packages", "running");
-      yield* renderer.transition("packages", "succeeded");
+      yield* renderer.report(Phase.Progress.Planned({ phases: ["packages", "apps"] }));
+      yield* renderer.report(Phase.Progress.Started({ phase: "packages" }));
+      yield* renderer.report(Phase.Progress.Succeeded({ phase: "packages", elapsedMillis: 1234 }));
     }).pipe(
       Effect.provide(
         Layer.provide(
@@ -181,7 +190,7 @@ it.effect("writes one line per transition, then settles stragglers when the scop
       ),
     );
 
-    expect(capture.stderr.join("")).toBe("  → packages\n  ✔ packages  0.0s\n  ○ apps  skipped\n");
+    expect(capture.stderr.join("")).toBe("  → packages\n  ✔ packages  1.2s\n  ○ apps  skipped\n");
     expect(capture.stdout).toEqual([]);
   });
 });
@@ -192,11 +201,11 @@ it.effect("keeps the whole failed phase output for the failure block", () => {
   return Effect.gen(function* () {
     yield* Effect.gen(function* () {
       const renderer = yield* Renderer.Service;
-      yield* renderer.begin(["packages"]);
-      yield* renderer.transition("packages", "running");
+      yield* renderer.report(Phase.Progress.Planned({ phases: ["packages"] }));
+      yield* renderer.report(Phase.Progress.Started({ phase: "packages" }));
       yield* renderer.childOutput("packages", "first error\n", "stdout");
       yield* renderer.childOutput("packages", "later noise\n", "stdout");
-      yield* renderer.transition("packages", "failed");
+      yield* renderer.report(Phase.Progress.Failed({ phase: "packages", elapsedMillis: 0 }));
     }).pipe(
       Effect.provide(
         Layer.provide(
@@ -217,8 +226,8 @@ it.effect("passes child output through and rules off each phase when verbose", (
 
   return Effect.gen(function* () {
     const renderer = yield* Renderer.Service;
-    yield* renderer.begin(["packages"]);
-    yield* renderer.transition("packages", "running");
+    yield* renderer.report(Phase.Progress.Planned({ phases: ["packages"] }));
+    yield* renderer.report(Phase.Progress.Started({ phase: "packages" }));
     yield* renderer.childOutput("packages", "compiling\n", "stdout");
 
     expect(capture.stderr.join("")).toContain("── packages ──");
@@ -242,8 +251,8 @@ it.effect("animates on a terminal, then restores the cursor when the scope close
   return Effect.gen(function* () {
     yield* Effect.gen(function* () {
       const renderer = yield* Renderer.Service;
-      yield* renderer.begin(["packages"]);
-      yield* renderer.transition("packages", "running");
+      yield* renderer.report(Phase.Progress.Planned({ phases: ["packages"] }));
+      yield* renderer.report(Phase.Progress.Started({ phase: "packages" }));
       yield* TestClock.adjust("240 millis");
 
       const written = capture.stderr.join("");
@@ -275,10 +284,10 @@ it.effect("does not print the failed phase twice when verbose", () => {
   return Effect.gen(function* () {
     yield* Effect.gen(function* () {
       const renderer = yield* Renderer.Service;
-      yield* renderer.begin(["packages"]);
-      yield* renderer.transition("packages", "running");
+      yield* renderer.report(Phase.Progress.Planned({ phases: ["packages"] }));
+      yield* renderer.report(Phase.Progress.Started({ phase: "packages" }));
       yield* renderer.childOutput("packages", "compiler error\n", "stdout");
-      yield* renderer.transition("packages", "failed");
+      yield* renderer.report(Phase.Progress.Failed({ phase: "packages", elapsedMillis: 0 }));
     }).pipe(
       Effect.provide(
         Layer.provide(
@@ -304,10 +313,10 @@ it.effect(
     return Effect.gen(function* () {
       yield* Effect.gen(function* () {
         const renderer = yield* Renderer.Service;
-        yield* renderer.begin(["packages"]);
-        yield* renderer.transition("packages", "running");
+        yield* renderer.report(Phase.Progress.Planned({ phases: ["packages"] }));
+        yield* renderer.report(Phase.Progress.Started({ phase: "packages" }));
         yield* renderer.childOutput("packages", "boom\n", "stdout");
-        yield* renderer.transition("packages", "failed");
+        yield* renderer.report(Phase.Progress.Failed({ phase: "packages", elapsedMillis: 0 }));
       }).pipe(
         Effect.provide(
           Layer.provide(

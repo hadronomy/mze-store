@@ -3,7 +3,6 @@ import { Effect, Option } from "effect";
 import { ChildCommand } from "./child-command.ts";
 import { Output } from "./output.ts";
 import { Phase } from "./phase.ts";
-import { PhaseState } from "./phase-state.ts";
 import { Renderer } from "./renderer.ts";
 import { Services } from "./services.ts";
 
@@ -43,7 +42,7 @@ const vpRun = (cwd: string, arguments_: ReadonlyArray<string>) =>
  * simply another workspace package this command builds — so it runs alongside
  * `packages` instead of ahead of it.
  */
-export const build = (cwd: string): Phase.Graph => {
+export const build = (cwd: string) => {
   const oxlintPlugin = Phase.make(
     "oxlint plugin",
     vpRun(cwd, ["--filter", "@mze-store/oxlint", "build"]),
@@ -53,22 +52,11 @@ export const build = (cwd: string): Phase.Graph => {
     Phase.after(packages),
   );
 
-  return Phase.all(oxlintPlugin, packages, apps);
+  return Phase.all(oxlintPlugin, apps);
 };
 
-/**
- * `oxlint plugin`'s own `check-types` task depends on its own `build` task
- * (declared in `tooling/oxlint/vite.config.ts`), so Vite+'s graph builds it
- * before `format and lint` needs the built plugin — this command never has to
- * ask for that build directly.
- *
- * `format and lint` reads source through the built plugin, not through any
- * package's `dist/`, so it depends only on `oxlint plugin`. `package types`
- * and `app types` read declarations, so they depend only on `packages`.
- * `tooling types` and `packages` share no dependency with anything else here
- * and run alongside whatever else is ready.
- */
-export const check = (cwd: string): Phase.Graph => {
+export const check = (cwd: string) => {
+  // Vite+ builds the plugin as a prerequisite of its type check.
   const oxlintPlugin = Phase.make(
     "oxlint plugin",
     vpRun(cwd, ["--filter", "@mze-store/oxlint", "check-types"]),
@@ -77,9 +65,6 @@ export const check = (cwd: string): Phase.Graph => {
   const toolingTypes = Phase.make(
     "tooling types",
     vpRun(cwd, ["--filter", "@mze-store/mze", "check-types"]),
-  );
-  const formatAndLint = Phase.make("format and lint", vp(cwd, ["check"])).pipe(
-    Phase.after(oxlintPlugin),
   );
   const packageTypes = Phase.make(
     "package types",
@@ -90,17 +75,23 @@ export const check = (cwd: string): Phase.Graph => {
     vpRun(cwd, ["--filter", "./apps/*", "check-types"]),
   ).pipe(Phase.after(packages));
 
-  return Phase.all(oxlintPlugin, packages, toolingTypes, formatAndLint, packageTypes, appTypes);
+  // One run reports every format and lint failure.
+  // Type-aware lint reads .medusa/types through tsconfig while Medusa's build replaces it.
+  const formatAndLint = Phase.make(
+    "format and lint",
+    vp(cwd, ["check", "--continue-on-error"]),
+  ).pipe(Phase.after(oxlintPlugin), Phase.after(appTypes));
+
+  return Phase.all(oxlintPlugin, packages, toolingTypes, packageTypes, appTypes, formatAndLint);
 };
 
 /**
  * `lint` depends on both `oxlint plugin` and `packages` because its type-aware
- * rules need built declarations. `check` has the same dependency for its
- * `format and lint` phase.
+ * rules need built declarations.
  * `oxlint plugin` and `packages` share no dependency, so they still run
  * concurrently; only `lint` itself waits for both.
  */
-export const lint = (cwd: string): Phase.Graph => {
+export const lint = (cwd: string) => {
   const oxlintPlugin = Phase.make(
     "oxlint plugin",
     vpRun(cwd, ["--filter", "@mze-store/oxlint", "build"]),
@@ -111,44 +102,29 @@ export const lint = (cwd: string): Phase.Graph => {
     Phase.after(packages),
   );
 
-  return Phase.all(oxlintPlugin, packages, lint);
+  return Phase.all(lint);
 };
 
-/**
- * Runs a graph, reporting each node to the event stream and the renderer.
- *
- * The graph itself stops starting new work at the first failure; whatever
- * never got to run stays `"skipped"` rather than erased. Settling the rows and printing the failed
- * phase's own output is `Renderer`'s job, done automatically as its scope
- * closes — this only has to announce the plan before the graph runs.
- */
-export const runPhases = (command: string, graph: Phase.Graph) =>
-  Effect.gen(function* () {
-    const output = yield* Output.Service;
-    const renderer = yield* Effect.serviceOption(Renderer.Service);
-    const names = Phase.names(graph);
+export const runPhases = Effect.fn("Tasks.runPhases")(function* <E, R>(
+  command: string,
+  graph: Phase.Graph<E, R>,
+) {
+  const output = yield* Output.Service;
+  const renderer = yield* Effect.serviceOption(Renderer.Service);
 
-    // A closed pipe on the render stream must not take the build down with it.
-    if (Option.isSome(renderer)) {
-      yield* renderer.value.begin(names).pipe(Effect.ignore);
-    }
-
-    yield* output.write({
-      command,
-      data: { phases: names },
-      event: "phase-plan",
-      stream: "stdout",
-    });
-
-    const reporter = yield* PhaseState.reporter(command);
-    yield* Phase.run(graph, reporter);
+  const report = Effect.fnUntraced(function* (progress: Phase.Progress) {
+    // A closed terminal must not interrupt delivery of the command's output.
+    if (Option.isSome(renderer)) yield* renderer.value.report(progress).pipe(Effect.ignore);
+    yield* output.write(Output.phaseEvent(command, progress));
   });
+
+  yield* Phase.run(graph, report);
+});
 
 export const test = (cwd: string, target: "e2e" | "workspace") =>
   target === "e2e"
     ? run(cwd, "playwright", ["test", "--config=e2e/playwright.config.ts"])
     : Effect.gen(function* () {
-        yield* vpRun(cwd, ["--filter", "@mze-store/oxlint", "build"]);
         const environment = yield* Services.start(cwd);
         yield* run(cwd, "vp", ["test"], environment);
         yield* run(cwd, "vp", ["run", "--filter", "medusa", "test"], environment);

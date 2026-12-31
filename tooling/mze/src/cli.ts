@@ -1,5 +1,5 @@
 import { Console, Effect, Layer, Option, Path } from "effect";
-import { Argument, Command, Flag } from "effect/unstable/cli";
+import { Argument, Command, Flag } from "effect/cli";
 
 import { ChildCommand } from "./child-command.ts";
 import { Auth } from "./auth.ts";
@@ -18,8 +18,12 @@ import { Tasks } from "./tasks.ts";
 export const root = Command.make("mze").pipe(
   Command.withDescription("Run MZE Store development and repository workflows."),
   Command.withSharedFlags({
-    json: Flag.boolean("json").pipe(Flag.withDescription("Write versioned NDJSON events.")),
-    verbose: Flag.boolean("verbose").pipe(
+    json: Flag.Boolean("json").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Write versioned NDJSON events."),
+    ),
+    verbose: Flag.Boolean("verbose").pipe(
+      Flag.withDefault(false),
       Flag.withAlias("v"),
       Flag.withDescription(
         "Show every task's output, framed per phase. Ignored with --json, which already carries it.",
@@ -124,7 +128,7 @@ const doctor = Command.make("doctor", {}, () =>
 const dev = Command.make(
   "dev",
   {
-    target: Argument.choice("target", ["storefront"] as const).pipe(Argument.optional),
+    target: Argument.Literals("target", ["storefront"] as const).pipe(Argument.optional),
   },
   ({ target }) =>
     execute("dev", ({ cwd, platform }) =>
@@ -144,7 +148,7 @@ const check = Command.make("check", {}, () =>
 );
 const test = Command.make(
   "test",
-  { target: Argument.choice("target", ["e2e"] as const).pipe(Argument.optional) },
+  { target: Argument.Literals("target", ["e2e"] as const).pipe(Argument.optional) },
   ({ target }) =>
     execute("test", ({ cwd }) =>
       Tasks.test(cwd, Option.isSome(target) ? target.value : "workspace"),
@@ -189,7 +193,8 @@ const databaseCommand = (operation: "generate" | "migrate" | "studio") =>
 const databasePush = Command.make(
   "push",
   {
-    acceptDataLoss: Flag.boolean("accept-data-loss").pipe(
+    acceptDataLoss: Flag.Boolean("accept-data-loss").pipe(
+      Flag.withDefault(false),
       Flag.withDescription("Accept schema changes that can delete data."),
     ),
   },
@@ -217,7 +222,8 @@ const dockerSimple = (operation: "build" | "logs" | "up") =>
 const dockerDown = Command.make(
   "down",
   {
-    deleteVolumes: Flag.boolean("delete-volumes").pipe(
+    deleteVolumes: Flag.Boolean("delete-volumes").pipe(
+      Flag.withDefault(false),
       Flag.withDescription("Delete persistent PostgreSQL and Redis volumes."),
     ),
   },

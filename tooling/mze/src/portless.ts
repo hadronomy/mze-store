@@ -8,32 +8,32 @@ export const INSTALL_COMMAND = `bun add --global portless@${REQUIRED_VERSION}`;
 const ROUTE_CONFLICT = '"medusa.mze-store.localhost" is already registered by a running process';
 const VERSION_PATTERN = /\b\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/;
 
-export class PortlessUnavailable extends Schema.TaggedError<PortlessUnavailable>()(
-  "PortlessUnavailable",
-  {
-    detail: Schema.String,
-    exitCode: Schema.Int,
-    installCommand: Schema.String,
-  },
-) {}
+export class PortlessUnavailable extends Schema.TaggedError<
+  PortlessUnavailable,
+  { readonly brand: unique symbol }
+>()("PortlessUnavailable", {
+  detail: Schema.String,
+  exitCode: Schema.Int,
+  installCommand: Schema.String,
+}) {}
 
-export class PortlessVersionMismatch extends Schema.TaggedError<PortlessVersionMismatch>()(
-  "PortlessVersionMismatch",
-  {
-    exitCode: Schema.Int,
-    found: Schema.String,
-    installCommand: Schema.String,
-    required: Schema.String,
-  },
-) {}
+export class PortlessVersionMismatch extends Schema.TaggedError<
+  PortlessVersionMismatch,
+  { readonly brand: unique symbol }
+>()("PortlessVersionMismatch", {
+  exitCode: Schema.Int,
+  found: Schema.String,
+  installCommand: Schema.String,
+  required: Schema.String,
+}) {}
 
-export class PortlessRouteConflict extends Schema.TaggedError<PortlessRouteConflict>()(
-  "PortlessRouteConflict",
-  {
-    exitCode: Schema.Int,
-    message: Schema.String,
-  },
-) {}
+export class PortlessRouteConflict extends Schema.TaggedError<
+  PortlessRouteConflict,
+  { readonly brand: unique symbol }
+>()("PortlessRouteConflict", {
+  exitCode: Schema.Int,
+  message: Schema.String,
+}) {}
 
 export type Error =
   | ChildCommand.Error

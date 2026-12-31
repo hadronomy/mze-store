@@ -1,5 +1,7 @@
 # mze pins TypeScript 7 for Effect diagnostics
 
+Superseded by [ADR-0031](0031-one-compiler-for-the-workspace.md).
+
 `@effect/tsgo` reports more about Effect code than `@effect/language-service`
 does, and it reports it as suggestions that leave the exit code alone rather
 than warnings that fail a build. It needs TypeScript 7.

@@ -6,21 +6,21 @@ import { Services } from "./services.ts";
 
 export type Target = "all" | "storefront";
 
-export class UnsupportedPlatform extends Schema.TaggedError<UnsupportedPlatform>()(
-  "UnsupportedPlatform",
-  {
-    exitCode: Schema.Int,
-    platform: Schema.String,
-  },
-) {}
+export class UnsupportedPlatform extends Schema.TaggedError<
+  UnsupportedPlatform,
+  { readonly brand: unique symbol }
+>()("UnsupportedPlatform", {
+  exitCode: Schema.Int,
+  platform: Schema.String,
+}) {}
 
-export class DevelopmentProcessExited extends Schema.TaggedError<DevelopmentProcessExited>()(
-  "DevelopmentProcessExited",
-  {
-    exitCode: Schema.Int,
-    process: Schema.String,
-  },
-) {}
+export class DevelopmentProcessExited extends Schema.TaggedError<
+  DevelopmentProcessExited,
+  { readonly brand: unique symbol }
+>()("DevelopmentProcessExited", {
+  exitCode: Schema.Int,
+  process: Schema.String,
+}) {}
 
 const supervise = <R>(process: string, effect: Effect.Effect<void, Portless.Error, R>) =>
   effect.pipe(

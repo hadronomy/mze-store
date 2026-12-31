@@ -1,10 +1,10 @@
-import { type ESTree, type Scope } from "@oxlint/plugins";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { FileContext, Rule, Visitor } from "effect-oxlint";
-import { realpathSync, statSync } from "node:fs";
+import type { Context, CreateOnceRule, ESTree, Scope } from "@oxlint/plugins";
+import { Predicate } from "effect";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
-import ts from "typescript";
+import { API, type ModuleResolver } from "typescript/sync";
+
+const api = new API();
 
 const ALIAS_PREFIX = "~/";
 const FILE_EXTENSIONS = [
@@ -29,8 +29,7 @@ interface AliasTarget {
 
 interface Project {
   aliasTargets: AliasTarget[];
-  cache: ts.ModuleResolutionCache;
-  options: ts.CompilerOptions;
+  resolver: ModuleResolver;
 }
 
 interface ResolvedTarget {
@@ -38,15 +37,14 @@ interface ResolvedTarget {
   resolver: "typescript" | "filesystem";
 }
 
-interface CompilerOptionsWithPathsBasePath extends ts.CompilerOptions {
-  pathsBasePath?: string;
-}
-
 const projectCache = new Map<string, Project | null>();
-const parseConfigHost: ts.ParseConfigFileHost = {
-  ...ts.sys,
-  onUnRecoverableConfigFileDiagnostic() {},
-};
+
+function findConfig(directory: string): string | null {
+  const file = resolve(directory, "tsconfig.json");
+  if (existsSync(file)) return file;
+  const parent = dirname(directory);
+  return parent === directory ? null : findConfig(parent);
+}
 
 function canonicalPath(path: string): string {
   let canonical = resolve(path);
@@ -62,7 +60,7 @@ function canonicalPath(path: string): string {
 
 function pathKey(path: string): string {
   const canonical = canonicalPath(path);
-  return ts.sys.useCaseSensitiveFileNames ? canonical : canonical.toLowerCase();
+  return api.getCanonicalFileName(canonical);
 }
 
 function isFile(path: string): boolean {
@@ -85,7 +83,7 @@ function splitSuffix(specifier: string): { path: string; suffix: string } {
 }
 
 function getProject(filename: string): Project | null {
-  const configPath = ts.findConfigFile(dirname(filename), (path) => ts.sys.fileExists(path));
+  const configPath = findConfig(dirname(filename));
 
   if (!configPath) {
     return null;
@@ -97,17 +95,19 @@ function getProject(filename: string): Project | null {
     return cached;
   }
 
-  const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, parseConfigHost);
-  const tildeTargets = parsed?.options.paths?.["~/*"];
+  const parsed = api.parseConfigFile(configPath);
+  const tildeTargets = parsed.options.paths?.["~/*"];
 
-  if (!parsed || !tildeTargets || tildeTargets.length === 0) {
+  if (!tildeTargets || tildeTargets.length === 0) {
     projectCache.set(configPath, null);
     return null;
   }
 
-  const options = parsed.options as CompilerOptionsWithPathsBasePath;
+  const options = parsed.options;
   const pathsBasePath = canonicalPath(
-    options.pathsBasePath ?? options.baseUrl ?? dirname(configPath),
+    "pathsBasePath" in options && Predicate.isString(options.pathsBasePath)
+      ? options.pathsBasePath
+      : dirname(configPath),
   );
   const marker = "__HADRONOMY_ALIAS_WILDCARD__";
   const aliasTargets = tildeTargets.flatMap((target): AliasTarget[] => {
@@ -135,12 +135,7 @@ function getProject(filename: string): Project | null {
 
   const project: Project = {
     aliasTargets,
-    cache: ts.createModuleResolutionCache(
-      dirname(configPath),
-      (path) => (ts.sys.useCaseSensitiveFileNames ? path : path.toLowerCase()),
-      parsed.options,
-    ),
-    options: parsed.options,
+    resolver: api.createModuleResolver(options),
   };
 
   projectCache.set(configPath, project);
@@ -195,12 +190,9 @@ function resolveSpecifier(
   filename: string,
   project: Project,
 ): ResolvedTarget | null {
-  const resolvedModule = ts.resolveModuleName(
+  const resolvedModule = project.resolver.resolveModuleName(
     specifier,
-    filename,
-    project.options,
-    ts.sys,
-    project.cache,
+    dirname(filename),
   ).resolvedModule;
 
   if (resolvedModule) {
@@ -301,6 +293,8 @@ function resolvesToTarget(
  * the replacement selects the same file. A null result means "leave it alone."
  */
 export function getPreferredSpecifier(filename: string, specifier: string): string | null {
+  if (!specifier.startsWith(".") && !specifier.startsWith(ALIAS_PREFIX)) return null;
+
   const project = getProject(filename);
 
   if (!project) {
@@ -359,7 +353,7 @@ function getStaticSpecifier(node: StaticSpecifier | ESTree.Expression | null): s
     return null;
   }
 
-  if (node.type === "Literal" && Schema.is(Schema.String)(node.value)) {
+  if (node.type === "Literal" && Predicate.isString(node.value)) {
     return node.value;
   }
 
@@ -374,10 +368,7 @@ function getStaticSpecifier(node: StaticSpecifier | ESTree.Expression | null): s
   return null;
 }
 
-function reportSpecifier(
-  context: FileContext.FileContextService,
-  node: StaticSpecifier | ESTree.Expression | null,
-): void {
+function reportSpecifier(context: Context, node: StaticSpecifier | ESTree.Expression | null): void {
   const specifier = getStaticSpecifier(node);
 
   if (specifier === null || !node) {
@@ -390,6 +381,17 @@ function reportSpecifier(
     return;
   }
 
+  // The AST gives us the decoded value. A literal with escapes needs its own encoder.
+  const raw = context.sourceCode.getText(node);
+  const quote = raw.charAt(0);
+  if (
+    raw.slice(1, -1) !== specifier ||
+    replacement.includes(quote) ||
+    (quote === "`" && replacement.includes("${")) ||
+    /[\\\r\n]/.test(replacement)
+  )
+    return;
+
   context.report({
     node,
     messageId: "preferTildeImports",
@@ -400,10 +402,7 @@ function reportSpecifier(
   });
 }
 
-function isGlobalRequire(
-  context: FileContext.FileContextService,
-  node: ESTree.Expression,
-): boolean {
+function isGlobalRequire(context: Context, node: ESTree.Expression): boolean {
   if (node.type !== "Identifier" || node.name !== "require") {
     return false;
   }
@@ -423,17 +422,13 @@ function isGlobalRequire(
   return true;
 }
 
-function reportCallArgument(
-  context: FileContext.FileContextService,
-  argument: ESTree.Argument | undefined,
-): void {
+function reportCallArgument(context: Context, argument: ESTree.Argument | undefined): void {
   if (argument?.type !== "SpreadElement") {
     reportSpecifier(context, argument ?? null);
   }
 }
 
-const preferTildeImportsPlan = Rule.plan({
-  name: "prefer-tilde-imports",
+export const preferTildeImportsRule: CreateOnceRule = {
   meta: {
     type: "suggestion",
     docs: {
@@ -445,46 +440,41 @@ const preferTildeImportsPlan = Rule.plan({
       preferTildeImports: "Use '{{replacement}}' for this import.",
     },
   },
-  create: () =>
-    Effect.succeed({
-      syncVisitors: Visitor.merge(
-        Visitor.onSync("ImportDeclaration", (node, context) => {
-          reportSpecifier(context, node.source);
-        }),
-        Visitor.onSync("ExportAllDeclaration", (node, context) => {
-          reportSpecifier(context, node.source);
-        }),
-        Visitor.onSync("ExportNamedDeclaration", (node, context) => {
-          reportSpecifier(context, node.source);
-        }),
-        Visitor.onSync("ImportExpression", (node, context) => {
-          reportSpecifier(context, node.source);
-        }),
-        Visitor.onSync("TSImportType", (node, context) => {
-          reportSpecifier(context, node.source);
-        }),
-        Visitor.onSync("TSExternalModuleReference", (node, context) => {
-          reportSpecifier(context, node.expression);
-        }),
-        Visitor.onSync("CallExpression", (node, context) => {
-          if (isGlobalRequire(context, node.callee)) {
-            reportCallArgument(context, node.arguments[0]);
-            return;
-          }
+  createOnce(context) {
+    return {
+      ImportDeclaration(node) {
+        reportSpecifier(context, node.source);
+      },
+      ExportAllDeclaration(node) {
+        reportSpecifier(context, node.source);
+      },
+      ExportNamedDeclaration(node) {
+        reportSpecifier(context, node.source);
+      },
+      ImportExpression(node) {
+        reportSpecifier(context, node.source);
+      },
+      TSImportType(node) {
+        reportSpecifier(context, node.source);
+      },
+      TSExternalModuleReference(node) {
+        reportSpecifier(context, node.expression);
+      },
+      CallExpression(node) {
+        if (isGlobalRequire(context, node.callee)) {
+          reportCallArgument(context, node.arguments[0]);
+          return;
+        }
 
-          if (
-            node.callee.type === "MemberExpression" &&
-            !node.callee.computed &&
-            node.callee.property.name === "resolve" &&
-            isGlobalRequire(context, node.callee.object)
-          ) {
-            reportCallArgument(context, node.arguments[0]);
-          }
-        }),
-      ),
-    }),
-});
-
-const preferTildeImportsRule = Rule.compile(preferTildeImportsPlan);
-
-export { preferTildeImportsRule };
+        if (
+          node.callee.type === "MemberExpression" &&
+          !node.callee.computed &&
+          node.callee.property.name === "resolve" &&
+          isGlobalRequire(context, node.callee.object)
+        ) {
+          reportCallArgument(context, node.arguments[0]);
+        }
+      },
+    };
+  },
+};

@@ -1,3 +1,4 @@
+import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
@@ -74,8 +75,6 @@ type CountQueryRow = { readonly id?: string };
 type AnyQueryRow = TerritoryQueryRow | CountQueryRow;
 
 medusaIntegrationTestRunner({
-  inApp: true,
-  env: {},
   testSuite: ({ api, getContainer }) => {
     let seeded: SeededTerritory;
     let probe: SeededProbe;
@@ -351,7 +350,7 @@ medusaIntegrationTestRunner({
           await updateServiceZonesWorkflow(getContainer()).run({
             input: {
               selector: { id: canarian.id },
-              update: { geo_zones: kept.map((geoZone) => ({ id: geoZone.id })) },
+              update: { geo_zones: kept.map((geoZone) => ({ id: z.string().parse(geoZone.id) })) },
             },
           });
 

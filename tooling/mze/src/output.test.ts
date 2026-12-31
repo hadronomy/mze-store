@@ -1,4 +1,4 @@
-import { expect, it } from "@effect/vitest";
+import { expect, expectTypeOf, it } from "@effect/vitest";
 import { Effect, Layer, Sink, Stdio, Stream } from "effect";
 
 import { Output } from "./output.ts";
@@ -24,6 +24,15 @@ function captureStdio() {
 
   return { layer, stderr, stdout };
 }
+
+it("gives a duration only to phases that ran", () => {
+  type Phase = Extract<Output.Event, { data: { phase: string } }>;
+  type Skipped = Extract<Phase, { event: "phase-skipped" }>;
+  type Settled = Extract<Phase, { event: "phase-succeeded" | "phase-failed" }>;
+
+  expectTypeOf<Skipped["data"]["elapsedMillis"]>().toEqualTypeOf<undefined>();
+  expectTypeOf<Settled["data"]["elapsedMillis"]>().toEqualTypeOf<number>();
+});
 
 it.effect("passes child output through in human mode", () => {
   const capture = captureStdio();
@@ -186,7 +195,7 @@ it.effect("leaves phase rows to the renderer in human mode", () => {
     const output = yield* Output.Service;
     yield* output.write({
       command: "build",
-      data: { phase: "packages" },
+      data: { phase: "packages", elapsedMillis: 0 },
       event: "phase-started",
       stream: "stdout",
     });

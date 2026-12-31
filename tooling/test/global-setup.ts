@@ -21,6 +21,14 @@ function runVitePlus(arguments_: string[]) {
 
 export function setup() {
   process.env.PATH = executablePath;
-  runVitePlus(["run", "@mze-store/territory#build"]);
-  runVitePlus(["run", "--filter", "@mze-store/db", "build"]);
+  runVitePlus([
+    "run",
+    "--filter",
+    "@mze-store/territory",
+    "--filter",
+    "@mze-store/auth",
+    "--filter",
+    "@mze-store/oxlint",
+    "build",
+  ]);
 }

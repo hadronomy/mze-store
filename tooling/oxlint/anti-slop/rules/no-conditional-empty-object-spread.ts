@@ -1,9 +1,11 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
+type Property = Extract<ESTree.ObjectExpression["properties"][number], { type: "Property" }>;
+
 type ConditionalEmptyObjectSpread = {
   readonly conditional: ESTree.ConditionalExpression;
-  readonly property: ESTree.ObjectProperty | null;
+  readonly property: Property | null;
 };
 
 type UndefinedCheckedExpression = {
@@ -23,7 +25,7 @@ function isEmptyObjectExpression(node: ESTree.Expression): boolean {
   return node.type === "ObjectExpression" && node.properties.length === 0;
 }
 
-function singleObjectProperty(node: ESTree.Expression): ESTree.ObjectProperty | null {
+function singleObjectProperty(node: ESTree.Expression): Property | null {
   if (node.type !== "ObjectExpression" || node.properties.length !== 1) return null;
 
   const [property] = node.properties;
@@ -76,7 +78,7 @@ function undefinedCheckedExpression(test: ESTree.Expression): UndefinedCheckedEx
 function canAutofixConditionalEmptyObjectSpread(
   sourceCode: SourceCode,
   conditional: ESTree.ConditionalExpression,
-  property: ESTree.ObjectProperty,
+  property: Property,
 ): boolean {
   const checked = undefinedCheckedExpression(conditional.test);
   if (checked === null) return false;

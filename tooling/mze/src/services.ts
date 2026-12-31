@@ -25,22 +25,22 @@ export interface Ports {
   readonly redis: number;
 }
 
-export class ServicesStartFailed extends Schema.TaggedError<ServicesStartFailed>()(
-  "ServicesStartFailed",
-  {
-    exitCode: Schema.Int,
-    message: Schema.String,
-  },
-) {}
+export class ServicesStartFailed extends Schema.TaggedError<
+  ServicesStartFailed,
+  { readonly brand: unique symbol }
+>()("ServicesStartFailed", {
+  exitCode: Schema.Int,
+  message: Schema.String,
+}) {}
 
-export class ServicePortInvalid extends Schema.TaggedError<ServicePortInvalid>()(
-  "ServicePortInvalid",
-  {
-    exitCode: Schema.Int,
-    output: Schema.String,
-    service: Schema.String,
-  },
-) {}
+export class ServicePortInvalid extends Schema.TaggedError<
+  ServicePortInvalid,
+  { readonly brand: unique symbol }
+>()("ServicePortInvalid", {
+  exitCode: Schema.Int,
+  output: Schema.String,
+  service: Schema.String,
+}) {}
 
 const compose = (cwd: string, arguments_: ReadonlyArray<string>): ChildCommand.Spec => ({
   executable: "docker",
@@ -81,7 +81,7 @@ export const start = (cwd: string) =>
     // unreachable here, and a broken config provider is a defect rather than
     // something an operator can act on, so it does not belong in the channel
     // every caller of `start` has to carry.
-    const configuredPassword = yield* Config.redacted("POSTGRES_PASSWORD").pipe(
+    const configuredPassword = yield* Config.Redacted("POSTGRES_PASSWORD").pipe(
       Config.withDefault(Redacted.make("password")),
       Effect.orDie,
     );
@@ -93,16 +93,14 @@ export const start = (cwd: string) =>
         environment: { POSTGRES_PASSWORD: password },
       })
       .pipe(
-        Effect.catchTag(
-          "CommandFailed",
-          (error): Effect.Effect<never, ServicesStartFailed> =>
-            Effect.fail(
-              new ServicesStartFailed({
-                exitCode: error.exitCode,
-                message:
-                  "PostgreSQL or Redis did not become healthy within 60 seconds. The services remain running. Inspect them with `docker compose ps postgres redis` and `docker compose logs postgres redis`.",
-              }),
-            ),
+        Effect.catchTag("CommandFailed", (error): Effect.Effect<never, ServicesStartFailed> =>
+          Effect.fail(
+            new ServicesStartFailed({
+              exitCode: error.exitCode,
+              message:
+                "PostgreSQL or Redis did not become healthy within 60 seconds. The services remain running. Inspect them with `docker compose ps postgres redis` and `docker compose logs postgres redis`.",
+            }),
+          ),
         ),
       );
 

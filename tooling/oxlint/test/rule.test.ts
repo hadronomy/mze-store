@@ -4,7 +4,7 @@ import { preferTildeImportsRule as packedPreferTildeImportsRule } from "@mze-sto
 
 import { preferTildeImportsRule } from "~/rules";
 
-it("exports the compiled createOnce rule to Oxlint", () => {
+it("exports the createOnce rule to Oxlint", () => {
   expect(preferTildeImportsRule.createOnce).toBeTypeOf("function");
 });
 

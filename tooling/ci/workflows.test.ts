@@ -113,7 +113,7 @@ it("preserves informational Oxlint benchmark results as JSON", async () => {
   const source = JSON.stringify(benchmark);
 
   expect(benchmark?.["continue-on-error"]).toBe(true);
-  expect(source).toContain("--outputJson");
+  expect(source).toContain("--reporter=json --outputFile");
   expect(source).toContain("oxlint-benchmark-${{ github.run_id }}-${{ github.run_attempt }}");
   expect(source).toContain("oxlint-benchmark.json");
   expect(source).toContain('"retention-days":90');
@@ -138,7 +138,7 @@ it("keys application caches by trusted inputs and reports their results", async 
     expect(bunCache?.with?.key).not.toContain("github.run_attempt");
     expect(viteCache?.with?.key).toContain("runner.os");
     expect(viteCache?.with?.key).toContain("runner.arch");
-    expect(viteCache?.with?.key).toContain("node24.18.1-bun1.3.14");
+    expect(viteCache?.with?.key).toContain("node26.15.1-bun1.5.0");
     expect(viteCache?.with?.key).toContain(
       "hashFiles('bun.lock', 'vite.config.ts', 'package.json', 'mise.toml')",
     );
@@ -191,7 +191,7 @@ it("pins CI inputs and validates workflow and container definitions", async () =
   expect(compose).toMatch(/postgres:18@sha256:[a-f0-9]{64}/u);
   expect(compose).toMatch(/redis:8-alpine@sha256:[a-f0-9]{64}/u);
   expect(compose).toContain('command: ["/app/node_modules/.bin/medusa", "db:migrate"]');
-  expect(workflows).toMatch(/node:24\.18\.1-bookworm@sha256:[a-f0-9]{64}/u);
+  expect(workflows).toMatch(/node:26\.15\.1-bookworm@sha256:[a-f0-9]{64}/u);
   expect(dependabot).toContain("package-ecosystem: docker-compose");
 
   for (const dockerfile of [medusa, storefront]) {

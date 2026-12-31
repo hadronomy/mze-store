@@ -3,25 +3,25 @@ import { Config, Effect, Schema, Stdio } from "effect";
 import { ChildCommand } from "./child-command.ts";
 import { Output } from "./output.ts";
 
-const NODE_VERSION = "24.18.1";
-const BUN_VERSION = "1.3.14";
+const NODE_VERSION = "26.15.1";
+const BUN_VERSION = "1.5.0";
 
-export class SetupRequiresInteractiveTerminal extends Schema.TaggedError<SetupRequiresInteractiveTerminal>()(
-  "SetupRequiresInteractiveTerminal",
-  {
-    exitCode: Schema.Int,
-  },
-) {}
+export class SetupRequiresInteractiveTerminal extends Schema.TaggedError<
+  SetupRequiresInteractiveTerminal,
+  { readonly brand: unique symbol }
+>()("SetupRequiresInteractiveTerminal", {
+  exitCode: Schema.Int,
+}) {}
 
-export class ToolVersionMismatch extends Schema.TaggedError<ToolVersionMismatch>()(
-  "ToolVersionMismatch",
-  {
-    exitCode: Schema.Int,
-    found: Schema.String,
-    required: Schema.String,
-    tool: Schema.String,
-  },
-) {}
+export class ToolVersionMismatch extends Schema.TaggedError<
+  ToolVersionMismatch,
+  { readonly brand: unique symbol }
+>()("ToolVersionMismatch", {
+  exitCode: Schema.Int,
+  found: Schema.String,
+  required: Schema.String,
+  tool: Schema.String,
+}) {}
 
 const assertVersion = (tool: string, found: string, required: string) =>
   found === required
@@ -53,7 +53,7 @@ export const run = (options: {
 
     // See services.ts: the default covers an absent variable, and a CI value
     // that is not a boolean is a broken environment, not an operator error.
-    if (yield* Config.boolean("CI").pipe(Config.withDefault(false), Effect.orDie)) {
+    if (yield* Config.Boolean("CI").pipe(Config.withDefault(false), Effect.orDie)) {
       return yield* new SetupRequiresInteractiveTerminal({ exitCode: 1 });
     }
 
@@ -70,7 +70,7 @@ export const run = (options: {
     // own development defaults, so a clean checkout runs without one. The only
     // value with no workable default is STRIPE_API_KEY, and varlock names it,
     // and the file to put it in, the first time something needs it.
-    yield* commands.run({ executable: "vp", arguments: ["config"], cwd: options.cwd });
+    yield* commands.run({ executable: "vp", arguments: ["hooks", "enable"], cwd: options.cwd });
   });
 
 export * as Setup from "./setup.ts";

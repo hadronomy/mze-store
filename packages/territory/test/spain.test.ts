@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { createProvinceCodeSchema, type ProvinceCodeOf, type ProvinceList } from "~/index";
 import * as Spain from "~/spain";
 
@@ -74,6 +74,9 @@ const fixtureProvinces = [
 type FixtureProvinceCode = ProvinceCodeOf<typeof fixtureProvinces>;
 
 it("infers exact country-specific types", () => {
+  const fixtureSchema = createProvinceCodeSchema("pt", fixtureProvinces);
+  expectTypeOf(fixtureSchema.parse("pt-20")).toEqualTypeOf<"pt-20" | "pt-30">();
+
   const fixtureProvince: FixtureProvinceCode = "pt-30";
   const spanishProvince: Spain.Province = Spain.provinces[0];
 

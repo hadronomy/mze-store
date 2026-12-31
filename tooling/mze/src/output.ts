@@ -2,6 +2,7 @@ import { Chalk, chalkStderr, type ChalkInstance } from "chalk";
 import { Clock, Context, Effect, Layer, Option, Stdio, Stream } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
+import type { Phase } from "./phase.ts";
 import { elapsed, Renderer } from "./renderer.ts";
 
 export type Mode = "human" | "json";
@@ -58,13 +59,15 @@ export type Event =
       readonly event: "phase-plan";
     })
   | (BaseEvent & {
-      readonly data: { readonly phase: string; readonly elapsedMillis?: number };
-      readonly event: "phase-started" | "phase-succeeded" | "phase-failed";
+      readonly data: { readonly phase: string; readonly elapsedMillis: 0 };
+      readonly event: "phase-started";
     })
   | (BaseEvent & {
-      // A skipped phase never ran, so it carries no elapsed time — unlike the
-      // three events above, whose shared shape allows one.
-      readonly data: { readonly phase: string };
+      readonly data: { readonly phase: string; readonly elapsedMillis: number };
+      readonly event: "phase-succeeded" | "phase-failed";
+    })
+  | (BaseEvent & {
+      readonly data: { readonly phase: string; readonly elapsedMillis?: never };
       readonly event: "phase-skipped";
     })
   | (BaseEvent & {
@@ -74,6 +77,29 @@ export type Event =
       readonly data?: { readonly elapsedMillis: number };
       readonly event: "succeeded";
     });
+
+export const phaseEvent = (command: string, progress: Phase.Progress): Event => {
+  const stdout = { command, stream: "stdout" } as const;
+  switch (progress._tag) {
+    case "Planned":
+      return { ...stdout, event: "phase-plan", data: { phases: progress.phases } };
+    case "Started":
+      return {
+        ...stdout,
+        event: "phase-started",
+        data: { phase: progress.phase, elapsedMillis: 0 },
+      };
+    case "Skipped":
+      return { ...stdout, event: "phase-skipped", data: { phase: progress.phase } };
+    case "Succeeded":
+    case "Failed": {
+      const data = { phase: progress.phase, elapsedMillis: progress.elapsedMillis };
+      return progress._tag === "Failed"
+        ? { command, stream: "stderr", event: "phase-failed", data }
+        : { ...stdout, event: "phase-succeeded", data };
+    }
+  }
+};
 
 export interface Interface {
   readonly write: (event: Event) => Effect.Effect<void, PlatformError>;

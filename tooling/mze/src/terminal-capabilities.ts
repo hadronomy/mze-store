@@ -1,16 +1,6 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Stdio } from "effect";
 
-/**
- * What the live renderer needs to know about the stream it draws on.
- *
- * This exists because Effect's seams answer for the wrong stream. `Stdio`
- * exposes `stdinIsTerminal` and `stdoutIsTerminal` but no standard-error
- * check, and `Terminal.columns` reports the standard-output terminal. The
- * renderer draws on standard error so that `mze build | tee` receives results
- * rather than animation frames, and `mze build > log` still animates. Both
- * facts point at the same escape, so it lives here once, behind a seam tests
- * can replace, instead of scattered `process.stderr` reads.
- */
+/** The renderer writes to stderr, so piping stdout must leave the display intact. */
 export interface Interface {
   /** Whether the render stream is a terminal that can accept cursor control. */
   readonly isTerminal: Effect.Effect<boolean>;
@@ -35,11 +25,15 @@ const FALLBACK_COLUMNS = 80;
 export const resolveColumns = (reported: number | undefined): number =>
   reported !== undefined && reported > 0 ? reported : FALLBACK_COLUMNS;
 
-export const layer = Layer.sync(Service, () =>
-  Service.of({
-    columns: Effect.sync(() => resolveColumns(process.stderr.columns)),
-    isTerminal: Effect.sync(() => process.stderr.isTTY === true),
-  }),
+export const layer = Layer.effect(
+  Service,
+  Effect.map(Stdio.Stdio, (stdio) =>
+    Service.of({
+      // Terminal.columns measures stdout. Read stderr again on each frame to follow resizes.
+      columns: Effect.sync(() => resolveColumns(process.stderr.columns)),
+      isTerminal: stdio.stderrIsTerminal,
+    }),
+  ),
 );
 
 export interface FixedOptions {

@@ -1,12 +1,10 @@
-import { definePlugin, eslintCompatPlugin } from "@oxlint/plugins";
+import { definePlugin } from "@oxlint/plugins";
 
 import { preferTildeImportsRule } from "~/rules";
 
-const plugin = definePlugin({
+export default definePlugin({
   meta: { name: "hadronomy" },
   rules: {
     "prefer-tilde-imports": preferTildeImportsRule,
   },
 });
-
-export default eslintCompatPlugin(plugin);
