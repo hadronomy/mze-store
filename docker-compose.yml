@@ -32,9 +32,10 @@ x-medusa-env: &medusa-env
   # tokens.
   JWT_SECRET: ${JWT_SECRET:-local-development-only}
   COOKIE_SECRET: ${COOKIE_SECRET:-local-development-only}
-  # Stripe rejects this default, so payments stay off until you supply a test key
-  # through the shell or the root .env file.
+  # Stripe rejects these defaults, so payments stay off until you supply a test
+  # key and its webhook secret through the shell or the root .env file.
   STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_no_account}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_no_account}
   # OpenBao or the deployment secret supplies this Service User credential.
   # Keep the empty fallback so a missing credential stops Medusa at startup.
   ODOO_API_KEY: ${ODOO_API_KEY:-}

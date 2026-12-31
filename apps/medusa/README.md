@@ -29,6 +29,12 @@ Medusa starts without a Stripe account, with payments off. To turn them on, save
 Stripe test key with `bun run mze env set STRIPE_API_KEY`. For Compose, set the key
 in the shell or in the repository `.env` file.
 
+A deployment also needs an endpoint in the Stripe Dashboard: the public address of
+Medusa, then `/hooks/payment/stripe_stripe`, for the event
+`payment_intent.succeeded`. Stripe shows the secret of that endpoint, which goes
+into `STRIPE_WEBHOOK_SECRET`. The webhook makes the Order when a Shopper pays and
+closes the browser. See [ADR-0037](../../docs/adr/0037-the-shop-takes-the-money-at-checkout.md).
+
 Go through `bun run`, not the `medusa` binary directly: bun links it into this
 package's own `node_modules/.bin`, never the workspace root (ADR-0001), so a
 path guessed from the root will not resolve. `bun run` still executes it under
@@ -181,12 +187,11 @@ The suite uses jest, because Medusa's test utilities are jest-based and this app
 is a CJS island (ADR-0012). It is the only suite in the workspace today. The
 storefront brings vitest later, and the two do not merge.
 
-The Stripe integration test starts and stops a local Emulate service from
-Jest. It needs no Stripe account, real Stripe key, Emulate CLI process, or CI
-service. Nock blocks real Stripe traffic and forwards only Payment Intent
-creation to Emulate. See the
+The payment tests go from a Cart to a paid Order. They need no Stripe account:
+`integration-tests/utils/stripe.ts` starts Emulate, brings every Stripe request
+to it, and signs the webhooks. No request reaches Stripe. See the
 [Emulate research note](../../docs/research/emulate-stripe-integration.md) for
-the supported operations and fidelity limits.
+what Emulate can do.
 
 `integration-tests/http/` is the seam that every later phase extends.
 `medusaIntegrationTestRunner` boots the real app against a real database. A

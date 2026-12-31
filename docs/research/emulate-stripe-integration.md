@@ -2,6 +2,11 @@
 
 Date: 2026-08-05
 
+This note records why the tests use Emulate behind Nock. The tests now cover more
+than it says: capture, the webhook and a refund. See
+[`integration-tests/utils/stripe.ts`](../../apps/medusa/integration-tests/utils/stripe.ts)
+and [ADR-0037](../adr/0037-the-shop-takes-the-money-at-checkout.md).
+
 ## Decision
 
 Add Emulate only to the Medusa integration-test suite and CI. A local developer does not need Emulate to run the store.
@@ -44,7 +49,7 @@ The relevant files are:
 - [`apps/medusa/medusa-config.ts`](../../apps/medusa/medusa-config.ts)
 - [`apps/medusa/src/payment/stripe.ts`](../../apps/medusa/src/payment/stripe.ts)
 - [`apps/medusa/integration-tests/http/territory.spec.ts`](../../apps/medusa/integration-tests/http/territory.spec.ts)
-- [`apps/medusa/integration-tests/http/stripe.spec.ts`](../../apps/medusa/integration-tests/http/stripe.spec.ts)
+- [`apps/medusa/integration-tests/http/payment.spec.ts`](../../apps/medusa/integration-tests/http/payment.spec.ts)
 - [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 - [`apps/medusa/.env.test`](../../apps/medusa/.env.test)
 
