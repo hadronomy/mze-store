@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { CatalogProductResponse, LogLine } from "../../api/admin/catalog/types";
-import { ApproveButton, KIND, shownIn, textOf } from "../components/catalog/change-lines";
+import { Approval } from "../components/catalog/approval";
+import { KIND, shownIn, textOf } from "../components/catalog/change-lines";
 import { catalogProduct, latestChangesOf, useCatalogImports } from "../lib/catalog";
 import { formatMoment, moneyIn } from "../lib/format";
 import type { Money } from "../lib/format";
@@ -50,7 +51,7 @@ function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>
                 {waiting.before !== null && `${money(waiting.before)} → `}
                 {waiting.after === null ? "No price" : money(waiting.after)}
               </Text>
-              <ApproveButton
+              <Approval
                 variantId={waiting.variant_id}
                 price={waiting.after}
                 name={waiting.variant_title ?? product.title}

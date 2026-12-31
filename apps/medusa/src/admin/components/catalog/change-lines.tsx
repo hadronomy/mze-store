@@ -1,10 +1,11 @@
-import { Text, clx } from "@medusajs/ui";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { LogLine, LogProduct } from "../../../api/admin/catalog/types";
 import type { CatalogImports } from "../../lib/catalog";
 import { plural } from "../../lib/format";
 import type { Money } from "../../lib/format";
-import { PriceChange } from "./price-change";
+import { Approval, Done } from "./approval";
+import { Row } from "./row";
 
 type Value = LogLine["after"];
 
@@ -15,61 +16,54 @@ export interface ChangeLinesProps {
   readonly imports?: CatalogImports;
 }
 
+/** What an Operator meets most often comes first, because the filter lists them in this order. */
 export const KIND = {
-  draft: "New draft",
-  "left the shop": "Left the shop",
-  "came back": "Came back",
+  price: "Price",
   "new Variant": "New Variant",
-  "removed Variant": "Removed",
-  options: "Options",
+  draft: "New draft",
   SKU: "SKU",
   barcode: "Barcode",
-  price: "Price",
+  options: "Options",
+  "removed Variant": "Removed",
+  "left the shop": "Left the shop",
+  "came back": "Came back",
   "proposal withdrawn": "Price stays",
 } satisfies Record<LogLine["kind"], string>;
 
-/** What changed in one Product. Each part of a line has its own column, so prices stand under prices. */
-export const ChangeLines = ({ product, ...rest }: ChangeLinesProps): ReactNode => (
-  <ul>
-    {product.lines.map((line) => (
-      <ChangeLine
-        key={`${line.kind} ${line.variant?.id} ${line.waits}`}
-        line={line}
-        product={product}
-        {...rest}
-      />
-    ))}
+/** What changed in one Product. Its name and its picture stand on the first line. */
+export const ChangeLines = ({ product, money, imports }: ChangeLinesProps): ReactNode => (
+  <ul aria-label={product.title} className="border-t">
+    {product.lines.map((line, index) => {
+      const { before, after } = shownIn(line);
+
+      return (
+        <li key={`${line.kind} ${line.variant?.id} ${line.waits}`}>
+          <Row
+            {...(index === 0 && {
+              product: {
+                title: (
+                  <Link to={`/products/${product.id}`} className="hover:text-ui-fg-interactive">
+                    {product.title}
+                  </Link>
+                ),
+                thumbnail: product.thumbnail,
+              },
+            })}
+            variant={
+              line.kind === "draft" ? plural(Number(line.after), "Variant") : line.variant?.title
+            }
+            kind={KIND[line.kind]}
+            before={before === undefined ? undefined : textOf(before, money)}
+            after={after === undefined ? undefined : textOf(after, money)}
+            isWaiting={line.waits === true}
+            change={{ before: amountOf(before), after: amountOf(after) }}
+            action={<Fate line={line} product={product} imports={imports} />}
+          />
+        </li>
+      );
+    })}
   </ul>
 );
-
-function ChangeLine({
-  line,
-  product,
-  money,
-  imports,
-}: ChangeLinesProps & { line: LogLine }): ReactNode {
-  const { before, after } = shownIn(line);
-
-  return (
-    <li className="hover:bg-ui-bg-base-hover grid min-h-8 grid-cols-[minmax(0,1fr)_auto_auto_3.5rem] items-center gap-x-3 rounded-md px-2 md:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem_5.5rem_3.5rem_5.5rem]">
-      <Text size="small" leading="compact" className="truncate">
-        {line.kind === "draft" ? plural(Number(line.after), "Variant") : line.variant?.title}{" "}
-        <span className="text-ui-fg-subtle md:hidden">{KIND[line.kind]}</span>
-      </Text>
-      <Text size="small" leading="compact" className="text-ui-fg-subtle max-md:hidden">
-        {KIND[line.kind]}
-      </Text>
-      <Figure value={before} money={money} className="text-ui-fg-subtle" />
-      <Figure value={after} money={money} className={clx(line.waits && "text-ui-fg-subtle")} />
-      <span className="flex justify-end max-md:hidden">
-        <PriceChange before={amountOf(before)} after={amountOf(after)} />
-      </span>
-      <span className="flex justify-end">
-        <Fate line={line} product={product} imports={imports} />
-      </span>
-    </li>
-  );
-}
 
 /** A draft counts its Variants, and a price that stays has only one number to show. */
 export const shownIn = ({ kind, before, after }: LogLine): Pick<LogLine, "before" | "after"> => {
@@ -100,29 +94,6 @@ export const textOf = (value: Value, money: Money): string => {
   return value === "none" ? "No price" : String(value ?? "");
 };
 
-function Figure({
-  value,
-  money,
-  className,
-}: {
-  value: Value;
-  money: Money;
-  className?: string;
-}): ReactNode {
-  const text = textOf(value, money);
-
-  return (
-    <Text
-      size="small"
-      leading="compact"
-      title={text}
-      className={clx("truncate text-right tabular-nums", className)}
-    >
-      {text}
-    </Text>
-  );
-}
-
 function Fate({
   line,
   product,
@@ -133,56 +104,19 @@ function Fate({
   imports: CatalogImports | undefined;
 }): ReactNode {
   if (line.waits && !imports) {
-    return (
-      <Text as="span" size="small" leading="compact" className="text-ui-fg-subtle">
-        Will wait
-      </Text>
-    );
+    return <Done isShown>Will wait</Done>;
   }
-  if (line.proposal === "approved") {
-    return (
-      <Text as="span" size="small" leading="compact" className="text-ui-fg-subtle">
-        Approved
-      </Text>
-    );
-  }
-  if (line.proposal !== "waits" || !line.variant || !imports) {
+  if (!line.proposal || !line.variant || !imports) {
     return null;
   }
 
   return (
-    <ApproveButton
+    <Approval
       variantId={line.variant.id}
       price={amountOf(line.after)}
       name={`${product.title} ${line.variant.title ?? ""}`}
       imports={imports}
+      isApproved={line.proposal === "approved"}
     />
-  );
-}
-
-/** Quiet text in its column, with room around it for a finger. */
-export function ApproveButton({
-  variantId,
-  price,
-  name,
-  imports,
-}: {
-  variantId: string;
-  price: number | null;
-  name: string;
-  imports: CatalogImports;
-}): ReactNode {
-  const isApproving = imports.isApproving(variantId);
-
-  return (
-    <button
-      type="button"
-      aria-label={`Approve ${name}`}
-      disabled={imports.isBusy}
-      onClick={() => imports.approve([{ variant_id: variantId, price }])}
-      className="txt-compact-small-plus text-ui-fg-interactive hover:not-disabled:after:bg-ui-bg-interactive/10 focus-visible:shadow-borders-focus disabled:text-ui-fg-disabled relative rounded-sm whitespace-nowrap outline-hidden after:absolute after:-inset-x-2 after:-inset-y-1.5 after:rounded-md"
-    >
-      {isApproving ? "Approving…" : "Approve"}
-    </button>
   );
 }
