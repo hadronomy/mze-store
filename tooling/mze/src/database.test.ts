@@ -1,79 +1,39 @@
 import { expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Ref } from "effect";
+import { Effect } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
 import { Database } from "./database.ts";
+import { Fakes } from "./fakes.ts";
 
-const recordingCommands = (calls: Ref.Ref<Array<ChildCommand.Spec>>) =>
-  ChildCommand.Service.of({
-    capture: (spec) =>
-      Ref.update(calls, (current) => [...current, spec]).pipe(
-        Effect.as({
-          exitCode: 0,
-          stderr: "",
-          stdout: spec.arguments.includes("postgres") ? "127.0.0.1:49153\n" : "127.0.0.1:49154\n",
-        }),
-      ),
-    run: (spec) => Ref.update(calls, (current) => [...current, spec]),
-  });
+const withServices = () =>
+  Fakes.programs(({ command }) =>
+    command.startsWith("docker compose ps") ? Fakes.containers() : "",
+  );
 
-it.effect("does not start a database push without the consequence flag", () =>
-  Effect.gen(function* () {
-    const calls = yield* Ref.make<Array<ChildCommand.Spec>>([]);
-    const error = yield* Database.run("/repo", "push", false).pipe(
-      Effect.provideService(ChildCommand.Service, recordingCommands(calls)),
-      Effect.flip,
-    );
+it.effect("starts nothing for a push without consent", () => {
+  const programs = withServices();
+  return Effect.gen(function* () {
+    const error = yield* Effect.flip(Database.push({ acceptDataLoss: false }));
+    expect(error._tag).toBe("DataLossNotAccepted");
+    expect(yield* programs.calls).toEqual([]);
+  }).pipe(Effect.provide(programs.layer));
+});
 
-    expect(error).toMatchObject({
-      _tag: "DataLossConfirmationRequired",
-      exitCode: 2,
-      flag: "--accept-data-loss",
+it.effect("passes the consent on, because Drizzle cannot ask here", () => {
+  const programs = withServices();
+  return Effect.gen(function* () {
+    yield* Database.push({ acceptDataLoss: true });
+    expect((yield* programs.calls).at(-1)).toEqual({
+      command: "vp run --filter @mze-store/db db:push --force",
+      directory: ".",
+      env: Fakes.serviceEnvironment,
     });
-    expect(yield* Ref.get(calls)).toEqual([]);
-  }),
-);
+  }).pipe(Effect.provide(programs.layer), Fakes.withEnv({}));
+});
 
-it.effect("maps accepted data loss to a non-interactive database push", () =>
-  Effect.gen(function* () {
-    const calls = yield* Ref.make<Array<ChildCommand.Spec>>([]);
-    yield* Database.run("/repo", "push", true).pipe(
-      Effect.provideService(ChildCommand.Service, recordingCommands(calls)),
-      Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: {} })),
-    );
-
-    expect((yield* Ref.get(calls)).at(-1)).toEqual({
-      executable: "vp",
-      arguments: ["run", "--filter", "@mze-store/db", "db:push", "--force"],
-      cwd: "/repo",
-      environment: {
-        DB_HOST: "localhost",
-        DB_PASSWORD: "mze-local-postgres",
-        DB_PORT: "49153",
-        DB_USERNAME: "postgres",
-        POSTGRES_PASSWORD: "mze-local-postgres",
-        REDIS_PORT: "49154",
-      },
-    });
-  }),
-);
-
-it.effect("does not force database operations that do not approve data loss", () =>
-  Effect.gen(function* () {
-    const calls = yield* Ref.make<Array<ChildCommand.Spec>>([]);
-    const commands = recordingCommands(calls);
-
-    for (const operation of ["generate", "migrate", "studio"] as const) {
-      yield* Database.run("/repo", operation, false).pipe(
-        Effect.provideService(ChildCommand.Service, commands),
-        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: {} })),
-      );
-    }
-
-    const operations = (yield* Ref.get(calls)).filter(
-      (spec) => spec.executable === "vp" && spec.arguments.some((value) => value.startsWith("db:")),
-    );
-    expect(operations).toHaveLength(3);
-    expect(operations.every((spec) => !spec.arguments.includes("--force"))).toBe(true);
-  }),
-);
+it.effect.each(["generate", "migrate", "studio"] as const)("never forces %s", (operation) => {
+  const programs = withServices();
+  return Effect.gen(function* () {
+    yield* Database.run(operation);
+    expect((yield* programs.commands).at(-1)).toBe(`vp run --filter @mze-store/db db:${operation}`);
+  }).pipe(Effect.provide(programs.layer), Fakes.withEnv({}));
+});

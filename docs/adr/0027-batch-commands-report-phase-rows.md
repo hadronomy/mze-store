@@ -1,5 +1,8 @@
 # Batch commands report phase rows
 
+> **ADR-0032 replaces the modules named here.** The rows and the `--verbose` rule
+> still apply.
+
 ADR-0023 gave `mze` one output seam with a human adapter and an NDJSON adapter.
 It said human output is concise. That was true of the events `mze` writes itself
 and false of everything else: `build`, `check`, and `lint` each run several

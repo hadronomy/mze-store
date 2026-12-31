@@ -1,84 +1,62 @@
 import { expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Layer, Ref } from "effect";
+import { Effect, Runtime } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
+import { Fakes } from "./fakes.ts";
+import { help } from "./problem.ts";
 import { Services } from "./services.ts";
 
-it.effect("starts healthy services and returns their discovered environment", () =>
-  Effect.gen(function* () {
-    const calls = yield* Ref.make<Array<ChildCommand.Spec>>([]);
-    const commandLayer = Layer.succeed(
-      ChildCommand.Service,
-      ChildCommand.Service.of({
-        capture: (spec) =>
-          Ref.update(calls, (current) => [...current, spec]).pipe(
-            Effect.as({
-              exitCode: 0,
-              stderr: "",
-              stdout: spec.arguments.includes("postgres")
-                ? "127.0.0.1:49153\n"
-                : "127.0.0.1:49154\n",
-            }),
-          ),
-        run: (spec) => Ref.update(calls, (current) => [...current, spec]),
-      }),
-    );
-
-    const environment = yield* Services.start("/repo").pipe(
-      Effect.provide(commandLayer),
-      Effect.provideService(
-        ConfigProvider.ConfigProvider,
-        ConfigProvider.fromEnv({ env: { POSTGRES_PASSWORD: "worktree-password" } }),
-      ),
-    );
-    const recorded = yield* Ref.get(calls);
-
-    expect(recorded[0]).toEqual({
-      executable: "docker",
-      arguments: ["compose", "up", "-d", "--wait", "--wait-timeout", "60", "postgres", "redis"],
-      cwd: "/repo",
-      environment: { POSTGRES_PASSWORD: "worktree-password" },
-    });
+it.effect("starts healthy services and gives the values that connect to them", () => {
+  const programs = Fakes.programs(({ command }) =>
+    command.startsWith("docker compose ps") ? Fakes.containers() : "",
+  );
+  return Effect.gen(function* () {
     // Parts only. The root .env.schema composes the connection strings, so a
-    // URL appearing here would mean the shape is written in two places again.
-    expect(environment).toEqual({
-      DB_HOST: "localhost",
+    // URL here would mean that two places write the same shape.
+    expect(yield* Services.environment).toEqual({
+      ...Fakes.serviceEnvironment,
       DB_PASSWORD: "worktree-password",
-      DB_PORT: "49153",
-      DB_USERNAME: "postgres",
       POSTGRES_PASSWORD: "worktree-password",
-      REDIS_PORT: "49154",
     });
-  }),
+    expect((yield* programs.calls)[0]).toEqual({
+      command: "docker compose up -d --wait --wait-timeout 60 postgres redis",
+      directory: ".",
+      env: { POSTGRES_PASSWORD: "worktree-password" },
+    });
+  }).pipe(
+    Effect.provide(programs.layer),
+    Fakes.withEnv({ POSTGRES_PASSWORD: "worktree-password" }),
+  );
+});
+
+it.effect("says how to find the reason when a service does not become healthy", () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(Services.start);
+    expect(error._tag).toBe("ServiceUnhealthy");
+    expect(Runtime.getErrorExitCode(error)).toBe(17);
+    expect(error[help]).toContain("docker compose logs postgres redis");
+  }).pipe(
+    Effect.provide(Fakes.programs(() => Effect.fail(Fakes.commandFailed({ exitCode: 17 }))).layer),
+    Fakes.withEnv({}),
+  ),
 );
 
-it.effect("reports recovery commands when service health does not become ready", () =>
-  Services.start("/repo").pipe(
-    Effect.provide(
-      Layer.succeed(
-        ChildCommand.Service,
-        ChildCommand.Service.of({
-          capture: () => Effect.die("capture was not expected"),
-          run: () =>
-            Effect.fail(
-              new ChildCommand.CommandFailed({
-                command: "docker compose up",
-                exitCode: 17,
-                stderr: "services did not become healthy",
-                stdout: "",
-              }),
-            ),
-        }),
-      ),
-    ),
-    Effect.flip,
-    Effect.map((error) => {
-      expect(error._tag).toBe("ServicesStartFailed");
-      expect(error.exitCode).toBe(17);
-      if (error._tag === "ServicesStartFailed") {
-        expect(error.message).toContain("docker compose ps postgres redis");
-        expect(error.message).toContain("docker compose logs postgres redis");
-      }
-    }),
+it.effect("refuses to connect to a service that has no port", () =>
+  Effect.gen(function* () {
+    expect(yield* Effect.flip(Services.environment)).toMatchObject({
+      _tag: "ServiceUnhealthy",
+      services: ["redis"],
+    });
+  }).pipe(
+    Effect.provide(Fakes.programs(() => Fakes.containers({ redis: "starting" })).layer),
+    Fakes.withEnv({}),
   ),
+);
+
+it.effect("tells a stopped service from an unhealthy one", () =>
+  Effect.gen(function* () {
+    expect(yield* Services.status).toEqual([
+      { condition: { _tag: "Stopped" }, service: "postgres" },
+      { condition: { _tag: "Stopped" }, service: "redis" },
+    ]);
+  }).pipe(Effect.provide(Fakes.programs().layer)),
 );

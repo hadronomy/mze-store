@@ -1,324 +1,158 @@
-import { expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
+import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Schedule, Schema } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
+import { Doctor } from "./doctor.ts";
+import { Fakes } from "./fakes.ts";
 import { Output } from "./output.ts";
+import { Program } from "./program.ts";
+import { Repository } from "./repository.ts";
 
-const layer = Layer.succeed(Output.Service, Output.Service.of({ write: () => Effect.void }));
+const mze = Program.within`${process.execPath} tooling/mze/src/main.ts`;
 
-const provideLive = <A, E>(
-  effect: Effect.Effect<A, E, ChildCommand.Service | FileSystem.FileSystem | Path.Path>,
-) =>
-  effect.pipe(
-    Effect.provide(
-      Layer.provide(ChildCommand.layer, Layer.mergeAll(layer, NodeServices.layer)).pipe(
-        Layer.provideMerge(NodeServices.layer),
-      ),
-    ),
+const live = Program.layer.pipe(
+  Layer.provide(Layer.mergeAll(Fakes.output().layer, Repository.layer)),
+  Layer.provideMerge(NodeServices.layer),
+);
+
+const decodeEnvelope = Schema.decodeSync(Schema.fromJsonString(Output.Envelope));
+const events = (ndjson: string) =>
+  ndjson
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => decodeEnvelope(line).event);
+
+const failure = <R>(program: Effect.Effect<string, Program.Error, R>) =>
+  Effect.flip(program).pipe(
+    Effect.filterOrElse((error) => error._tag === "CommandFailed", Effect.die),
   );
 
-const NdjsonEvent = Schema.Struct({
-  command: Schema.String,
-  data: Schema.optional(Schema.Unknown),
-  event: Schema.Literals([
-    "child-output",
-    "failed",
-    "message",
-    "phase-plan",
-    "phase-started",
-    "phase-succeeded",
-    "phase-failed",
-    "phase-skipped",
-    "started",
-    "succeeded",
-  ]),
-  stream: Schema.Literals(["stderr", "stdout"]),
-  time: Schema.String,
-  version: Schema.Literal(3),
+/** Puts shell scripts in front of the real programs. */
+const withExecutables = Effect.fnUntraced(function* (scripts: Readonly<Record<string, string>>) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mze-cli-test-" });
+  for (const [name, script] of Object.entries(scripts)) {
+    yield* fs.writeFileString(path.join(directory, name), `#!/bin/sh\n${script}\n`);
+    yield* fs.chmod(path.join(directory, name), 0o755);
+  }
+  return { directory, env: { PATH: `${directory}:${process.env["PATH"] ?? ""}` } };
 });
 
-const events = (output: string): ReadonlyArray<typeof NdjsonEvent.Type> =>
-  output
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => Schema.decodeSync(Schema.fromJsonString(NdjsonEvent))(line));
-
-it.live("prints root help and exits successfully when no command is given", () =>
+it.live("prints help and succeeds when no command is given", () =>
   Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const result = yield* commands.capture({
-      executable: process.execPath,
-      arguments: ["tooling/mze/src/main.ts"],
-      cwd: process.cwd(),
-    });
-
-    expect(result.stdout).toContain("mze <subcommand> [flags]");
-    expect(result.stdout).toContain("services");
-  }).pipe(provideLive),
+    const help = yield* mze.read``;
+    expect(help).toContain("mze <subcommand> [flags]");
+    expect(help).toContain("services");
+  }).pipe(Effect.provide(live)),
 );
 
-it.live("uses exit code 2 when db push lacks its consequence flag", () =>
+it.live("gives help and the version as events in JSON mode", () =>
   Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const error = yield* commands
-      .capture({
-        executable: process.execPath,
-        arguments: ["tooling/mze/src/main.ts", "db", "push"],
-        cwd: process.cwd(),
-      })
-      .pipe(Effect.flip);
+    const usage = [{ _tag: "Note", message: expect.stringContaining("mze <subcommand> [flags]") }];
+    expect(events(yield* mze.read`--json`)).toEqual(usage);
+    expect(events(yield* mze.read`--json --help`)).toEqual(usage);
+    expect(events(yield* mze.read`--json --version`)).toEqual([
+      { _tag: "Note", message: "mze v1.0.0" },
+    ]);
+  }).pipe(Effect.provide(live)),
+);
 
-    expect(error._tag).toBe("CommandFailed");
+it.live("says what is wrong and what to do, and exits with code 2", () =>
+  Effect.gen(function* () {
+    const error = yield* failure(mze.read`db push`);
+    expect(error).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(error.stderr).toBe(
+      [
+        "→ db push",
+        "error  `db push` can delete data, so it needs your consent",
+        "help   Run `bun run mze db push --accept-data-loss`.",
+        "",
+      ].join("\n"),
+    );
+  }).pipe(Effect.provide(live)),
+);
+
+it.live("reports a wrong command line as one event", () =>
+  Effect.gen(function* () {
+    const error = yield* failure(mze.read`--json not-a-command`);
+    expect(error).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(events(error.stderr)).toMatchObject([
+      { _tag: "Failed", exitCode: 2, reasons: [expect.stringContaining("Unknown subcommand")] },
+    ]);
+  }).pipe(Effect.provide(live)),
+);
+
+it.live("adds nothing of Bun to the events", () =>
+  Effect.gen(function* () {
+    const error = yield* failure(Program.read`bun run mze db push --json`);
     expect(error.exitCode).toBe(2);
-    if (error._tag === "CommandFailed") {
-      expect(error.stderr).toContain("--accept-data-loss");
-    }
-  }).pipe(provideLive),
+    expect(events(error.stdout)).toEqual([{ _tag: "Started", command: "db push" }]);
+    expect(events(error.stderr)).toMatchObject([{ _tag: "Failed", exitCode: 2 }]);
+  }).pipe(Effect.provide(live)),
 );
 
-it.live("keeps workflow failures in NDJSON mode", () =>
+it.live("writes the whole doctor report on stdout, and fails for its faults", () =>
   Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const error = yield* commands
-      .capture({
-        executable: process.execPath,
-        arguments: ["tooling/mze/src/main.ts", "db", "push", "--json"],
-        cwd: process.cwd(),
-      })
-      .pipe(Effect.flip);
+    const { env } = yield* withExecutables({
+      bun: "echo 0.0.0",
+      docker: "echo Docker version 1.0.0",
+      portless: "echo portless 0.15.5",
+    });
+    const error = yield* failure(mze.at({ env }).read`doctor --json`);
+    expect(error).toMatchObject({ exitCode: 1, stderr: "" });
 
-    expect(error.exitCode).toBe(2);
-    if (error._tag === "CommandFailed") {
-      const started = events(error.stdout)[0];
-      const failed = events(error.stderr)[0];
-      expect(started).toMatchObject({
-        command: "db push",
-        event: "started",
-        stream: "stdout",
-        version: 3,
-      });
-      expect(failed).toMatchObject({
-        command: "db push",
-        data: { exitCode: 2 },
-        event: "failed",
-        stream: "stderr",
-        version: 3,
-      });
-    }
-  }).pipe(provideLive),
+    const checks = yield* Schema.decodeEffect(Schema.fromJsonString(Doctor.view.result))(
+      error.stdout,
+    );
+    expect(checks.find(({ name }) => name === "bun")?.finding).toMatchObject({
+      _tag: "Failed",
+      reason: "bun 1.5.0 is required, and 0.0.0 is installed",
+    });
+    // Docker printed no JSON here, and that must not hide the other checks.
+    expect(checks.find(({ name }) => name === "containers")?.finding).toMatchObject({
+      _tag: "Failed",
+      reason: expect.stringContaining("`docker compose ps` printed something"),
+    });
+  }).pipe(Effect.scoped, Effect.provide(live)),
 );
 
-it.live("keeps parser failures in NDJSON mode", () =>
-  Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const error = yield* commands
-      .capture({
-        executable: process.execPath,
-        arguments: ["tooling/mze/src/main.ts", "--json", "not-a-command"],
-        cwd: process.cwd(),
-      })
-      .pipe(Effect.flip);
-
-    expect(error.exitCode).toBe(2);
-    if (error._tag === "CommandFailed") {
-      expect(events(error.stdout)).toContainEqual(
-        expect.objectContaining({
-          command: "mze",
-          data: { message: expect.stringContaining("mze <subcommand> [flags]") },
-          event: "message",
-          stream: "stdout",
-          version: 3,
-        }),
-      );
-      expect(events(error.stderr)).toEqual([
-        expect.objectContaining({
-          command: "mze",
-          data: { exitCode: 2, message: expect.stringContaining("Unknown subcommand") },
-          event: "failed",
-          stream: "stderr",
-          version: 3,
-        }),
-      ]);
-    }
-  }).pipe(provideLive),
-);
-
-it.live("renders JSON help and version output as NDJSON", () =>
-  Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const implicitHelp = yield* commands.capture({
-      executable: process.execPath,
-      arguments: ["tooling/mze/src/main.ts", "--json"],
-      cwd: process.cwd(),
-    });
-    const help = yield* commands.capture({
-      executable: process.execPath,
-      arguments: ["tooling/mze/src/main.ts", "--json", "--help"],
-      cwd: process.cwd(),
-    });
-    const version = yield* commands.capture({
-      executable: process.execPath,
-      arguments: ["tooling/mze/src/main.ts", "--json", "--version"],
-      cwd: process.cwd(),
-    });
-
-    for (const result of [implicitHelp, help]) {
-      expect(result.stderr).toBe("");
-      expect(events(result.stdout)[0]).toMatchObject({
-        command: "mze",
-        data: { message: expect.stringContaining("mze <subcommand> [flags]") },
-        event: "message",
-        stream: "stdout",
-        version: 3,
-      });
-    }
-    expect(events(version.stdout)[0]).toMatchObject({
-      command: "mze",
-      data: { message: "mze v1.0.0" },
-      event: "message",
-      stream: "stdout",
-      version: 3,
-    });
-  }).pipe(provideLive),
-);
-
-it.live("keeps the canonical Bun command silent around NDJSON", () =>
-  Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const error = yield* commands
-      .capture({
-        executable: "bun",
-        arguments: ["run", "mze", "db", "push", "--json"],
-        cwd: process.cwd(),
-      })
-      .pipe(Effect.flip);
-
-    expect(error.exitCode).toBe(2);
-    if (error._tag === "CommandFailed") {
-      expect(events(error.stdout).map(({ event }) => event)).toEqual(["started"]);
-      expect(events(error.stderr).map(({ event }) => event)).toEqual(["failed"]);
-      expect(error.stderr).not.toContain("error: script");
-      expect(error.stderr).not.toContain("$ node");
-    }
-  }).pipe(provideLive),
-);
-
-it.live("writes the complete doctor report to stdout", () =>
-  Effect.scoped(
+it.live.each([
+  { exitCode: 130, signal: "INT" },
+  { exitCode: 143, signal: "TERM" },
+])(
+  "exits with code $exitCode on SIG$signal, after its descendants stop",
+  ({ exitCode, signal }) =>
     Effect.gen(function* () {
-      const commands = yield* ChildCommand.Service;
       const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mze-doctor-stream-test-" });
-      const executables = {
-        bun: ["#!/bin/sh", "printf '0.0.0\\n'"].join("\n"),
+      const grandchild = [
+        'const { writeFileSync } = require("node:fs")',
+        'process.once("SIGTERM", () => { writeFileSync(process.env.MZE_GRANDCHILD_FILE, "SIGTERM"); process.exit(0) })',
+        // The signal goes to mze only after this process can record its own.
+        `process.kill(Number(process.env.MZE_PID), "SIG${signal}")`,
+        "setInterval(() => {}, 1000)",
+      ].join(";");
+      const { directory, env } = yield* withExecutables({
         docker: [
-          "#!/bin/sh",
-          'if [ "$1" = "--version" ]; then',
-          "  printf 'Docker version test\\n'",
-          "else",
-          '  printf \'%s\\n\' \'[{"Health":"healthy","Service":"postgres"},{"Health":"healthy","Service":"redis"}]\'',
-          "fi",
+          "trap 'printf SIGTERM > \"$MZE_CHILD_FILE\"; exit 0' TERM INT",
+          `MZE_PID="$PPID" "${process.execPath}" -e '${grandchild}' &`,
+          "while :; do sleep 0.1; done",
         ].join("\n"),
-        portless: [
-          "#!/bin/sh",
-          'if [ "$1" = "--version" ]; then',
-          "  printf 'portless 0.15.5\\n'",
-          'elif [ "$1" = "list" ]; then',
-          "  printf 'No active routes.\\n'",
-          "else",
-          "  printf 'ok\\n'",
-          "fi",
-        ].join("\n"),
+      });
+      const files = {
+        MZE_CHILD_FILE: `${directory}/child.txt`,
+        MZE_GRANDCHILD_FILE: `${directory}/grandchild.txt`,
       };
+      const error = yield* failure(mze.at({ env: { ...env, ...files } }).read`services status`);
+      expect(error.exitCode).toBe(exitCode);
 
-      for (const [name, source] of Object.entries(executables)) {
-        const executable = path.join(directory, name);
-        yield* fs.writeFileString(executable, source);
-        yield* fs.chmod(executable, 0o755);
-      }
-
-      const error = yield* commands
-        .capture({
-          executable: process.execPath,
-          arguments: ["tooling/mze/src/main.ts", "doctor", "--json"],
-          cwd: process.cwd(),
-          environment: { PATH: `${directory}:${process.env.PATH ?? ""}` },
-        })
-        .pipe(Effect.flip);
-
-      expect(error.exitCode).toBe(1);
-      if (error._tag === "CommandFailed") {
-        const report = events(error.stdout);
-        expect(error.stderr).toBe("");
-        expect(report.every(({ stream }) => stream === "stdout")).toBe(true);
-        expect(report).toContainEqual(
-          expect.objectContaining({
-            command: "doctor",
-            event: "failed",
-            stream: "stdout",
-          }),
+      for (const file of Object.values(files)) {
+        const text = yield* fs.readFileString(file).pipe(
+          Effect.filterOrFail((content) => content !== ""),
+          Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 250 }),
         );
+        expect(text).toBe("SIGTERM");
       }
-    }),
-  ).pipe(provideLive),
-);
-
-it.live(
-  "maps CLI signals to shell exit codes and cleans up descendants",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const commands = yield* ChildCommand.Service;
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mze-cli-signal-test-" });
-        const docker = path.join(directory, "docker");
-        yield* fs.writeFileString(
-          docker,
-          [
-            "#!/bin/sh",
-            `"${process.execPath}" -e 'const { writeFileSync } = require("node:fs"); process.once("SIGTERM", () => { writeFileSync(process.env.MZE_GRANDCHILD_SIGNAL_FILE, "SIGTERM"); process.exit(0) }); setInterval(() => {}, 1000)' &`,
-            "trap 'printf SIGTERM > \"$MZE_SIGNAL_FILE\"; exit 0' TERM INT",
-            '(sleep 0.2; kill "-$MZE_TEST_SIGNAL" "$PPID") &',
-            "while :; do sleep 1; done",
-          ].join("\n"),
-        );
-        yield* fs.chmod(docker, 0o755);
-        const waitUntil = (effect: Effect.Effect<boolean, unknown>) =>
-          effect.pipe(
-            Effect.flatMap((ready) => (ready ? Effect.void : Effect.fail("not ready"))),
-            Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 750 }),
-          );
-
-        for (const [signal, exitCode] of [
-          ["INT", 130],
-          ["TERM", 143],
-        ] as const) {
-          const signalFile = path.join(directory, `${signal}.txt`);
-          const grandchildSignalFile = path.join(directory, `${signal}.grandchild.txt`);
-          const error = yield* commands
-            .capture({
-              executable: process.execPath,
-              arguments: ["tooling/mze/src/main.ts", "services", "status"],
-              cwd: process.cwd(),
-              environment: {
-                MZE_GRANDCHILD_SIGNAL_FILE: grandchildSignalFile,
-                MZE_SIGNAL_FILE: signalFile,
-                MZE_TEST_SIGNAL: signal,
-                PATH: `${directory}:${process.env.PATH ?? ""}`,
-              },
-            })
-            .pipe(Effect.flip);
-
-          expect(error.exitCode).toBe(exitCode);
-          yield* waitUntil(fs.exists(signalFile));
-          yield* waitUntil(fs.exists(grandchildSignalFile));
-          expect(yield* fs.readFileString(grandchildSignalFile)).toBe("SIGTERM");
-        }
-      }),
-    ).pipe(provideLive),
+    }).pipe(Effect.scoped, Effect.provide(live)),
   30_000,
 );

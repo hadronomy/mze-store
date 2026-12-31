@@ -1,104 +1,49 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Runtime, Schema } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
+import { help } from "./problem.ts";
+import { Program } from "./program.ts";
+import type { Services } from "./services.ts";
 
-export const REQUIRED_VERSION = "0.15.5";
-export const INSTALL_COMMAND = `bun add --global portless@${REQUIRED_VERSION}`;
+/** Every worktree shares this address, so one Medusa can use it at a time. */
+const MEDUSA_HOST = "medusa.mze-store.localhost";
 
-const ROUTE_CONFLICT = '"medusa.mze-store.localhost" is already registered by a running process';
-const VERSION_PATTERN = /\b\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/;
-
-export class PortlessUnavailable extends Schema.TaggedError<
-  PortlessUnavailable,
+export class MedusaRouteTaken extends Schema.TaggedError<
+  MedusaRouteTaken,
   { readonly brand: unique symbol }
->()("PortlessUnavailable", {
-  detail: Schema.String,
-  exitCode: Schema.Int,
-  installCommand: Schema.String,
-}) {}
+>()("MedusaRouteTaken", { owner: Schema.String }) {
+  override readonly [Runtime.errorExitCode] = 1;
+  override get message() {
+    return `${this.owner} already uses ${MEDUSA_HOST}`;
+  }
+  override get [help]() {
+    return "Run `bun run mze dev storefront` for a Storefront alone, or stop the other process. Do not use `--force`.";
+  }
+}
 
-export class PortlessVersionMismatch extends Schema.TaggedError<
-  PortlessVersionMismatch,
-  { readonly brand: unique symbol }
->()("PortlessVersionMismatch", {
-  exitCode: Schema.Int,
-  found: Schema.String,
-  installCommand: Schema.String,
-  required: Schema.String,
-}) {}
+/** Fails if another process has the shared Medusa address. */
+export const checkMedusaRoute = Effect.gen(function* () {
+  const routes = yield* Program.read`portless list`;
+  const route = Option.fromUndefinedOr(
+    routes.split("\n").find((line) => line.includes(`://${MEDUSA_HOST}`)),
+  );
+  if (Option.isSome(route)) {
+    const owner = route.value.match(/\bpid \d+|\balias\b/)?.[0] ?? "Another process";
+    return yield* new MedusaRouteTaken({ owner });
+  }
+}).pipe(Effect.withSpan("Portless.checkMedusaRoute"));
 
-export class PortlessRouteConflict extends Schema.TaggedError<
-  PortlessRouteConflict,
-  { readonly brand: unique symbol }
->()("PortlessRouteConflict", {
-  exitCode: Schema.Int,
-  message: Schema.String,
-}) {}
-
-export type Error =
-  | ChildCommand.Error
-  | PortlessRouteConflict
-  | PortlessUnavailable
-  | PortlessVersionMismatch;
-
-export const checkVersion = Effect.gen(function* () {
-  const commands = yield* ChildCommand.Service;
-  const result = yield* commands.capture({ executable: "portless", arguments: ["--version"] }).pipe(
-    Effect.mapError(
-      (error) =>
-        new PortlessUnavailable({
-          detail: error.command,
-          exitCode: error.exitCode,
-          installCommand: INSTALL_COMMAND,
-        }),
+export const medusa = (env: Services.Environment) =>
+  Program.at({ directory: "apps/medusa", env }).run`portless medusa.mze-store medusa develop`.pipe(
+    Effect.mapError((error) =>
+      error._tag === "CommandFailed" &&
+      `${error.stdout}\n${error.stderr}`.includes(`"${MEDUSA_HOST}" is already registered`)
+        ? new MedusaRouteTaken({ owner: "Another process" })
+        : error,
     ),
   );
-  const found = `${result.stdout}\n${result.stderr}`.match(VERSION_PATTERN)?.[0];
 
-  if (found !== REQUIRED_VERSION) {
-    return yield* new PortlessVersionMismatch({
-      exitCode: 1,
-      found: found ?? "no version reported",
-      installCommand: INSTALL_COMMAND,
-      required: REQUIRED_VERSION,
-    });
-  }
-
-  return found;
-});
-
-export const runMedusa = (options: {
-  readonly cwd: string;
-  readonly environment: Readonly<Record<string, string | undefined>>;
-}) =>
-  Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-
-    yield* commands
-      .run({
-        executable: "portless",
-        arguments: ["medusa.mze-store", "medusa", "develop"],
-        cwd: options.cwd,
-        environment: options.environment,
-      })
-      .pipe(
-        Effect.catchTag(
-          "CommandFailed",
-          (error): Effect.Effect<never, ChildCommand.CommandFailed | PortlessRouteConflict> => {
-            if (`${error.stdout}\n${error.stderr}`.includes(ROUTE_CONFLICT)) {
-              return Effect.fail(
-                new PortlessRouteConflict({
-                  exitCode: error.exitCode,
-                  message:
-                    "The shared Medusa URL is in use. Run `bun run mze dev storefront` for a Storefront-only process. Do not use `--force`.",
-                }),
-              );
-            }
-
-            return Effect.fail(error);
-          },
-        ),
-      );
-  });
+export const storefront = (env: Services.Environment) =>
+  Program.at({ directory: "apps/storefront", env })
+    .run`portless run --name storefront.mze-store vp dev`;
 
 export * as Portless from "./portless.ts";

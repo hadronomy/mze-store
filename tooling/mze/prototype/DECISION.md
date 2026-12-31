@@ -11,7 +11,7 @@ Variant A fits `mze` because it keeps live process output visible while it
 shows the workflow state. Variant B gives more guidance than a long-running
 session needs. Variant C hides event order behind a summary.
 
-The production renderer in `../output.ts` now implements this contract with
-ANSI colors only for human output. The JSON renderer remains versioned NDJSON.
-This gallery stays as the design record for the rejected variants and the
+[ADR-0032](../../../docs/adr/0032-mze-commands-are-values-with-one-output.md)
+describes the current output. It keeps this rail for commands that do work, and
+adds a view for commands that answer a question. This gallery stays as the design record for the rejected variants and the
 selected structure.

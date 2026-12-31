@@ -1,5 +1,8 @@
 # Phase API design
 
+[ADR-0032](../adr/0032-mze-commands-are-values-with-one-output.md) keeps this scheduler and
+replaces `Phase.all` with a plan that the compiler checks.
+
 The selected direction is direct Effect composition. This revision gives the scheduler the only operation that runs a graph. A command supplies one observer. The caller cannot independently start, skip or complete a phase.
 
 ## Call site

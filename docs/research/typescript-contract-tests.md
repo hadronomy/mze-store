@@ -33,7 +33,7 @@ assert that `Phase.run` keeps that exact error and requires only
 `ChildCommand.Service`. The assertion needs no child process. An intended
 change to the error or required services needs a matching test update.
 [Phase runner](../../tooling/mze/src/phase.ts) ·
-[Child command service](../../tooling/mze/src/child-command.ts)
+[Child command service](../../tooling/mze/src/program.ts)
 
 ## Compile invalid calls without running them
 

@@ -1,5 +1,8 @@
 # Effect supervises repository commands
 
+> **ADR-0032 replaces the output and the command tree of `services`.** The exit
+> codes and the process rules still apply.
+
 The repository has two different tooling concerns. Vite+ owns the workspace
 task graph. Human workflows coordinate Vite+, Docker Compose, Portless, Medusa,
 PostgreSQL, Redis, and long-lived child processes.

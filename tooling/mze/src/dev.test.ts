@@ -1,10 +1,11 @@
-import { expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
-import { ConfigProvider, Deferred, Effect, Layer, Ref } from "effect";
+import { expect, it } from "@effect/vitest";
+import { Deferred, Effect, Layer, Runtime } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
 import { Dev } from "./dev.ts";
-import { Output } from "./output.ts";
+import { Fakes } from "./fakes.ts";
+import type { Program } from "./program.ts";
+import { Repository } from "./repository.ts";
 
 const contract = JSON.stringify({
   config: { STRIPE_API_KEY: { isSensitive: true } },
@@ -12,184 +13,83 @@ const contract = JSON.stringify({
   sources: [],
 });
 
-const silent = Output.Service.of({ write: () => Effect.void });
+/** Everything that `mze dev` asks works, so a test only says what the applications do. */
+const programs = (
+  application: (
+    name: "medusa" | "storefront",
+  ) => string | Effect.Effect<string, Program.Error> = () => "",
+) =>
+  Fakes.programs(({ command, directory }) => {
+    if (command === "portless --version") return "portless 0.15.5\n";
+    if (command.startsWith("docker compose ps")) return Fakes.containers();
+    if (command.startsWith("varlock")) return contract;
+    if (!command.startsWith("portless")) return "";
+    return application(directory === "apps/medusa" ? "medusa" : "storefront");
+  });
 
-it.effect("starts a Storefront with discovered service ports", () =>
-  Effect.gen(function* () {
-    const calls = yield* Ref.make<Array<ChildCommand.Spec>>([]);
-    const commands = Layer.succeed(
-      ChildCommand.Service,
-      ChildCommand.Service.of({
-        capture: (spec) =>
-          Ref.update(calls, (current) => [...current, spec]).pipe(
-            Effect.as({
-              exitCode: 0,
-              stderr: "",
-              stdout:
-                spec.executable === "portless"
-                  ? "0.15.5\n"
-                  : spec.arguments.includes("postgres")
-                    ? "127.0.0.1:41001\n"
-                    : "127.0.0.1:41002\n",
-            }),
-          ),
-        run: (spec) => Ref.update(calls, (current) => [...current, spec]),
-      }),
-    );
-
-    yield* Dev.run({ cwd: "/repo", platform: "darwin", target: "storefront" }).pipe(
-      Effect.provide(Layer.mergeAll(commands, NodeServices.layer)),
-      Effect.provideService(Output.Service, silent),
-      Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: {} })),
-      Effect.ignore,
-    );
-    const recorded = yield* Ref.get(calls);
-    const storefront = recorded.find(
-      (spec) => spec.executable === "portless" && spec.arguments[0] === "run",
-    );
-
-    expect(storefront).toEqual({
-      executable: "portless",
-      arguments: ["run", "--name", "storefront.mze-store", "vp", "dev"],
-      cwd: "/repo/apps/storefront",
-      environment: {
-        DB_HOST: "localhost",
-        DB_PASSWORD: "mze-local-postgres",
-        DB_PORT: "41001",
-        DB_USERNAME: "postgres",
-        POSTGRES_PASSWORD: "mze-local-postgres",
-        REDIS_PORT: "41002",
-      },
-    });
-    expect(recorded.some((spec) => spec.arguments.includes("medusa.mze-store"))).toBe(false);
-  }),
-);
-
-it.effect("rejects Windows before it starts a process", () =>
-  Dev.run({ cwd: "/repo", platform: "win32", target: "all" }).pipe(
+const start = (target: Dev.Target, fake = programs(), output = Fakes.output()) =>
+  Effect.flip(Dev.run(target)).pipe(
     Effect.provide(
-      Layer.mergeAll(
-        Layer.succeed(
-          ChildCommand.Service,
-          ChildCommand.Service.of({
-            capture: () => Effect.die("capture was not expected"),
-            run: () => Effect.die("run was not expected"),
-          }),
-        ),
-        NodeServices.layer,
-        Layer.succeed(Output.Service, silent),
+      Layer.mergeAll(fake.layer, output.layer, Repository.layer).pipe(
+        Layer.provideMerge(NodeServices.layer),
       ),
     ),
-    Effect.flip,
-    Effect.map((error) => {
-      expect(error).toMatchObject({ _tag: "UnsupportedPlatform", exitCode: 1 });
-    }),
-  ),
-);
+    Fakes.withEnv({}),
+  );
 
-it.effect("maps a failed Storefront command to its development process", () =>
+it.effect("starts only the Storefront, with the ports of this worktree", () =>
   Effect.gen(function* () {
-    const commands = ChildCommand.Service.of({
-      capture: (spec) =>
-        Effect.succeed({
-          exitCode: 0,
-          stderr: "",
-          stdout: spec.executable === "portless" ? "0.15.5\n" : "127.0.0.1:41001\n",
-        }),
-      run: (spec) =>
-        spec.executable === "portless" && spec.arguments[0] === "run"
-          ? Effect.fail(
-              new ChildCommand.CommandFailed({
-                command: "portless run",
-                exitCode: 23,
-                stderr: "",
-                stdout: "",
-              }),
-            )
-          : Effect.void,
+    const fake = programs();
+    yield* start("storefront", fake);
+    const calls = yield* fake.calls;
+    expect(calls.at(-1)).toEqual({
+      command: "portless run --name storefront.mze-store vp dev",
+      directory: "apps/storefront",
+      env: Fakes.serviceEnvironment,
     });
-    const error = yield* Dev.run({ cwd: "/repo", platform: "darwin", target: "storefront" }).pipe(
-      Effect.provideService(ChildCommand.Service, commands),
-      Effect.provideService(Output.Service, silent),
-      Effect.provide(NodeServices.layer),
-      Effect.flip,
-    );
-
-    expect(error._tag).toBe("DevelopmentProcessExited");
-    if (error._tag === "DevelopmentProcessExited") {
-      expect(error.exitCode).toBe(23);
-      expect(error.process).toBe("Storefront");
-    }
+    expect(calls.some(({ directory }) => directory === "apps/medusa")).toBe(false);
   }),
 );
 
-it.effect("interrupts the sibling when a development process exits", () =>
+it.effect.each([
+  { exitCode: 23, response: Effect.fail(Fakes.commandFailed({ exitCode: 23 })) },
+  // A development process that ends well has still stopped.
+  { exitCode: 1, response: "" },
+])("names the process that stopped, with exit code $exitCode", ({ exitCode, response }) =>
   Effect.gen(function* () {
-    const bothStarted = yield* Deferred.make<void>();
-    const medusaInterrupted = yield* Deferred.make<void>();
-    const started = yield* Ref.make(0);
-    const messages = yield* Ref.make<ReadonlyArray<Output.Event>>([]);
-    const commands = ChildCommand.Service.of({
-      capture: (spec) =>
-        Effect.succeed({
-          exitCode: 0,
-          stderr: "",
-          stdout:
-            spec.executable === "varlock"
-              ? contract
-              : spec.executable === "portless"
-                ? "0.15.5\n"
-                : "127.0.0.1:41001\n",
-        }),
-      run: (spec) => {
-        if (spec.executable !== "portless") {
-          return Effect.void;
-        }
+    const error = yield* start(
+      "storefront",
+      programs(() => response),
+    );
+    expect(error).toMatchObject({ _tag: "DevelopmentStopped", process: "Storefront" });
+    expect(Runtime.getErrorExitCode(error)).toBe(exitCode);
+  }),
+);
 
-        const storefront = spec.arguments[0] === "run";
-        return Effect.gen(function* () {
-          const count = yield* Ref.updateAndGet(started, (value) => value + 1);
-          if (count === 2) {
-            yield* Deferred.succeed(bothStarted, undefined);
-          }
-
-          if (storefront) {
-            yield* Deferred.await(bothStarted);
-            return yield* new ChildCommand.CommandFailed({
-              command: "portless run",
-              exitCode: 23,
-              stderr: "",
-              stdout: "",
-            });
-          }
-
-          yield* Deferred.await(medusaInterrupted);
-        }).pipe(
-          Effect.onInterrupt(() =>
-            storefront ? Effect.void : Deferred.succeed(medusaInterrupted, undefined),
-          ),
-        );
-      },
-    });
-
-    const error = yield* Dev.run({ cwd: "/repo", platform: "darwin", target: "all" }).pipe(
-      Effect.provideService(ChildCommand.Service, commands),
-      Effect.provideService(
-        Output.Service,
-        Output.Service.of({ write: (event) => Ref.update(messages, (all) => [...all, event]) }),
+it.effect("stops Medusa when the Storefront stops, and says that payments are off", () =>
+  Effect.gen(function* () {
+    const medusaStarted = yield* Deferred.make<void>();
+    const medusaStopped = yield* Deferred.make<void>();
+    const output = Fakes.output();
+    const error = yield* start(
+      "all",
+      programs((name) =>
+        name === "storefront"
+          ? Deferred.await(medusaStarted).pipe(
+              Effect.andThen(Effect.fail(Fakes.commandFailed({ exitCode: 23 }))),
+            )
+          : Deferred.succeed(medusaStarted, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => Deferred.succeed(medusaStopped, undefined)),
+            ),
       ),
-      Effect.provide(NodeServices.layer),
-      Effect.flip,
+      output,
     );
 
-    expect(error._tag).toBe("DevelopmentProcessExited");
-    if (error._tag === "DevelopmentProcessExited") {
-      expect(error.exitCode).toBe(23);
-      expect(error.process).toBe("Storefront");
-    }
-    expect(yield* Deferred.isDone(medusaInterrupted)).toBe(true);
-    expect(yield* Ref.get(messages)).toMatchObject([
-      { data: { message: expect.stringContaining("mze env set STRIPE_API_KEY") } },
+    expect(error).toMatchObject({ exitCode: 23, process: "Storefront" });
+    expect(yield* Deferred.isDone(medusaStopped)).toBe(true);
+    expect(yield* output.events).toMatchObject([
+      { _tag: "Note", message: expect.stringContaining("mze env set STRIPE_API_KEY") },
     ]);
   }),
 );

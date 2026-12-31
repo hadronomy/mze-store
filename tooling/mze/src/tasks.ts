@@ -1,135 +1,71 @@
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 
-import { ChildCommand } from "./child-command.ts";
-import { Output } from "./output.ts";
 import { Phase } from "./phase.ts";
-import { Renderer } from "./renderer.ts";
+import { Plan } from "./plan.ts";
+import { Program } from "./program.ts";
 import { Services } from "./services.ts";
 
-const run = (
-  cwd: string,
-  executable: string,
-  arguments_: ReadonlyArray<string>,
-  environment?: ChildCommand.Spec["environment"],
-) =>
-  Effect.gen(function* () {
-    const commands = yield* ChildCommand.Service;
-    const spec = {
-      executable,
-      arguments: arguments_,
-      cwd,
-    } satisfies ChildCommand.Spec;
-    yield* commands.run(environment === undefined ? spec : { ...spec, environment });
-  });
-
-const vp = (cwd: string, arguments_: ReadonlyArray<string>) => run(cwd, "vp", arguments_);
-
 /**
- * A Vite+ task run, buffered per task.
- *
- * Vite+ interleaves concurrent tasks by default, which produces a failure log
- * braided from several packages. `grouped` prints each task as one block when
- * it finishes, so both the captured failure output and the verbose view read
- * in order.
+ * A Vite+ task run. By default Vite+ mixes the lines of concurrent tasks.
+ * `grouped` prints each task as one block, so a failure log reads in order.
  */
-const vpRun = (cwd: string, arguments_: ReadonlyArray<string>) =>
-  vp(cwd, ["run", "--log", "grouped", ...arguments_]);
+export const vp = Program.within`vp run --log grouped`;
 
-/**
- * `apps` needs `packages` built first: the workspace `types` condition points
- * into `dist/`, so `tsc` reads a dependency's declarations, never its source.
- * `oxlint plugin` has no such reader — nothing in `build` depends on it, it is
- * simply another workspace package this command builds — so it runs alongside
- * `packages` instead of ahead of it.
- */
-export const build = (cwd: string) => {
-  const oxlintPlugin = Phase.make(
-    "oxlint plugin",
-    vpRun(cwd, ["--filter", "@mze-store/oxlint", "build"]),
-  );
-  const packages = Phase.make("packages", vpRun(cwd, ["--filter", "./packages/*", "build"]));
-  const apps = Phase.make("apps", vpRun(cwd, ["--filter", "./apps/*", "build"])).pipe(
-    Phase.after(packages),
-  );
+const oxlintBuild = Phase.make("oxlint plugin", vp.run`--filter @mze-store/oxlint build`);
+// Vite+ builds the plugin as a prerequisite of its type check.
+const oxlintTypes = Phase.make("oxlint plugin", vp.run`--filter @mze-store/oxlint check-types`);
 
-  return Phase.all(oxlintPlugin, apps);
-};
+// The workspace `types` condition points into `dist/`, so `tsc` and type-aware
+// lint read built declarations and never the source of a package.
+const packages = Phase.make("packages", vp.run`--filter './packages/*' build`);
 
-export const check = (cwd: string) => {
-  // Vite+ builds the plugin as a prerequisite of its type check.
-  const oxlintPlugin = Phase.make(
-    "oxlint plugin",
-    vpRun(cwd, ["--filter", "@mze-store/oxlint", "check-types"]),
-  );
-  const packages = Phase.make("packages", vpRun(cwd, ["--filter", "./packages/*", "build"]));
-  const toolingTypes = Phase.make(
-    "tooling types",
-    vpRun(cwd, ["--filter", "@mze-store/mze", "check-types"]),
-  );
-  const packageTypes = Phase.make(
-    "package types",
-    vpRun(cwd, ["--filter", "./packages/*", "check-types"]),
-  ).pipe(Phase.after(packages));
-  const appTypes = Phase.make(
-    "app types",
-    vpRun(cwd, ["--filter", "./apps/*", "check-types"]),
-  ).pipe(Phase.after(packages));
+const apps = Phase.make("apps", vp.run`--filter './apps/*' build`).pipe(Phase.after(packages));
 
-  // One run reports every format and lint failure.
-  // Type-aware lint reads .medusa/types through tsconfig while Medusa's build replaces it.
-  const formatAndLint = Phase.make(
-    "format and lint",
-    vp(cwd, ["check", "--continue-on-error"]),
-  ).pipe(Phase.after(oxlintPlugin), Phase.after(appTypes));
+const toolingTypes = Phase.make("tooling types", vp.run`--filter @mze-store/mze check-types`);
 
-  return Phase.all(oxlintPlugin, packages, toolingTypes, packageTypes, appTypes, formatAndLint);
-};
+const packageTypes = Phase.make("package types", vp.run`--filter './packages/*' check-types`).pipe(
+  Phase.after(packages),
+);
 
-/**
- * `lint` depends on both `oxlint plugin` and `packages` because its type-aware
- * rules need built declarations.
- * `oxlint plugin` and `packages` share no dependency, so they still run
- * concurrently; only `lint` itself waits for both.
- */
-export const lint = (cwd: string) => {
-  const oxlintPlugin = Phase.make(
-    "oxlint plugin",
-    vpRun(cwd, ["--filter", "@mze-store/oxlint", "build"]),
-  );
-  const packages = Phase.make("packages", vpRun(cwd, ["--filter", "./packages/*", "build"]));
-  const lint = Phase.make("lint", vp(cwd, ["lint"])).pipe(
-    Phase.after(oxlintPlugin),
-    Phase.after(packages),
-  );
+const appTypes = Phase.make("app types", vp.run`--filter './apps/*' check-types`).pipe(
+  Phase.after(packages),
+);
 
-  return Phase.all(lint);
-};
+// One run reports every format and lint failure. Type-aware lint reads
+// `.medusa/types` while the Medusa type check replaces it, so it waits.
+const formatAndLint = Phase.make("format and lint", Program.run`vp check --continue-on-error`).pipe(
+  Phase.after(oxlintTypes, appTypes),
+);
 
-export const runPhases = Effect.fn("Tasks.runPhases")(function* <E, R>(
-  command: string,
-  graph: Phase.Graph<E, R>,
-) {
-  const output = yield* Output.Service;
-  const renderer = yield* Effect.serviceOption(Renderer.Service);
+const linting = Phase.make("lint", Program.run`vp lint`).pipe(Phase.after(oxlintBuild, packages));
 
-  const report = Effect.fnUntraced(function* (progress: Phase.Progress) {
-    // A closed terminal must not interrupt delivery of the command's output.
-    if (Option.isSome(renderer)) yield* renderer.value.report(progress).pipe(Effect.ignore);
-    yield* output.write(Output.phaseEvent(command, progress));
-  });
+export const build = Plan.empty.pipe(Plan.add(oxlintBuild), Plan.add(packages), Plan.add(apps));
 
-  yield* Phase.run(graph, report);
-});
+export const check = Plan.empty.pipe(
+  Plan.add(oxlintTypes),
+  Plan.add(packages),
+  Plan.add(toolingTypes),
+  Plan.add(packageTypes),
+  Plan.add(appTypes),
+  Plan.add(formatAndLint),
+);
 
-export const test = (cwd: string, target: "e2e" | "workspace") =>
-  target === "e2e"
-    ? run(cwd, "playwright", ["test", "--config=e2e/playwright.config.ts"])
-    : Effect.gen(function* () {
-        const environment = yield* Services.start(cwd);
-        yield* run(cwd, "vp", ["test"], environment);
-        yield* run(cwd, "vp", ["run", "--filter", "medusa", "test"], environment);
-      });
+export const lint = Plan.empty.pipe(Plan.add(oxlintBuild), Plan.add(packages), Plan.add(linting));
 
-export const format = (cwd: string) => vp(cwd, ["fmt"]);
+export const format = Program.run`vp fmt`;
+
+export const testWorkspace = Effect.gen(function* () {
+  const { run } = Program.at({ env: yield* Services.environment });
+  yield* run`vp test`;
+  yield* run`vp run --filter medusa test`;
+}).pipe(Effect.withSpan("Tasks.testWorkspace"));
+
+export const testEndToEnd = Program.run`playwright test --config=e2e/playwright.config.ts`;
+
+export const authSchema = Effect.gen(function* () {
+  yield* vp.run`--filter @mze-store/db build`;
+  yield* vp.run`--filter @mze-store/auth auth:schema`;
+  yield* Program.run`vp fmt --write packages/db/src/schema/auth.ts`;
+}).pipe(Effect.withSpan("Tasks.authSchema"));
 
 export * as Tasks from "./tasks.ts";
