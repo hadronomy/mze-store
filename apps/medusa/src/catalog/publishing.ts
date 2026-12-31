@@ -39,6 +39,48 @@ const NEEDS = [
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
+/** Products with everything that they still need before a Shopper can buy them. */
+export async function findNeeds(
+  container: MedusaContainer,
+  filters: { readonly id?: ReadonlyArray<string>; readonly status?: ReadonlyArray<ProductStatus> },
+) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: [
+      "id",
+      "title",
+      "thumbnail",
+      "description",
+      "images.id",
+      "variants.id",
+      "variants.price_set.prices.id",
+    ],
+    filters: {
+      ...(filters.id ? { id: [...filters.id] } : null),
+      ...(filters.status ? { status: [...filters.status] } : null),
+    },
+  });
+  if (data.length === 0) {
+    return [];
+  }
+
+  const mappings = await container
+    .resolve<CatalogModuleService>(CATALOG_MODULE)
+    .listCatalogMappings({ medusa_id: data.map(({ id }) => id) }, { select: ["medusa_id"] });
+  const inOdoo = new Set(mappings.map(({ medusa_id }) => medusa_id));
+
+  return data.map((product) => {
+    const isInOdoo = inOdoo.has(product.id);
+    return {
+      id: product.id,
+      title: product.title,
+      thumbnail: product.thumbnail ?? null,
+      isInOdoo,
+      missing: NEEDS.flatMap(({ need, isMet }) => (isMet({ ...product, isInOdoo }) ? [] : need)),
+    };
+  });
+}
+
 /** Refuses the Published ones among these Products that a Shopper could not read about, see, or buy. */
 export async function refuseIncomplete(
   container: MedusaContainer,
@@ -47,25 +89,14 @@ export async function refuseIncomplete(
   if (incompleteAllowed.getStore()) {
     return;
   }
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "product",
-    fields: ["id", "title", "description", "images.id", "variants.price_set.prices.id"],
-    filters: { id: [...new Set(productIds)], status: ProductStatus.PUBLISHED },
-  });
-  if (data.length === 0) {
-    return;
-  }
 
-  const mappings = await container
-    .resolve<CatalogModuleService>(CATALOG_MODULE)
-    .listCatalogMappings({ medusa_id: data.map(({ id }) => id) }, { select: ["medusa_id"] });
-  const inOdoo = new Set(mappings.map(({ medusa_id }) => medusa_id));
-
-  const refusals = data.flatMap((product) => {
-    const candidate = { ...product, isInOdoo: inOdoo.has(product.id) };
-    const missing = NEEDS.flatMap(({ need, isMet }) => (isMet(candidate) ? [] : need));
-    return missing.length === 0 ? [] : `“${product.title}” needs ${listed.format(missing)}.`;
+  const published = await findNeeds(container, {
+    id: [...new Set(productIds)],
+    status: [ProductStatus.PUBLISHED],
   });
+  const refusals = published.flatMap(({ title, missing }) =>
+    missing.length === 0 ? [] : `“${title}” needs ${listed.format(missing)}.`,
+  );
   if (refusals.length > 0) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,

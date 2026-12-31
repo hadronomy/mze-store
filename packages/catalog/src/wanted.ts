@@ -1,7 +1,9 @@
-import { Array, HashSet, Result, Struct } from "effect";
-import { Listing } from "./listing";
-import type { Listings, Price, ProductId, Proposal, Variant, VariantId } from "./listing";
+import { Array, HashMap, HashSet, Option, Result, Struct } from "effect";
+import * as Lines from "./lines";
+import { Listing, Product, Variant } from "./listing";
+import type { ListingChange, Listings, Price, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
+import * as Relation from "./relation";
 
 /** One Product that an import cannot take, and why. */
 export interface Problem {
@@ -26,8 +28,11 @@ export interface Decision {
   readonly problems: ReadonlyArray<Problem>;
 }
 
-/** What Odoo asks for one Product. After a failure, the Product stays as it is now. */
-interface Candidate extends Offer.Identified {
+/** What one Product would become. After a failure, it stays as it is now. */
+interface Candidate {
+  readonly id: ProductId;
+  readonly odooId: number;
+  readonly name: string;
   readonly now: Offer.Offer | undefined;
   readonly next: Result.Result<Offer.Offer, string>;
 }
@@ -44,15 +49,22 @@ export const from = ({ live, sold, imported, ordered, approved }: Input): Decisi
     const now = shelf.get(identified.id);
     const next = Offer.make(identified).pipe(
       Result.map((offer) => (now ? keepingOperatorsPart(now, offer, approved) : offer)),
-      Result.flatMap((offer) => keepingOrders(now, offer, ordered)),
+      Result.flatMap((offer) =>
+        keepingOrders(
+          now,
+          offer,
+          ordered,
+          (title) =>
+            `Odoo does not sell “${title}” any more, but it is in an open Order. Ship the Order, then import again.`,
+        ),
+      ),
     );
-    return { ...identified, now, next };
+    const { id: odooId, name } = identified.item.template;
+    return { id: identified.id, odooId, name, now, next };
   });
 
   const isSold = new Set(sold.map(({ id }) => id));
-  const claimed = namesIn(
-    candidates.flatMap(({ next }) => (Result.isSuccess(next) ? [next.success] : [])),
-  );
+  const claimed = namesOf(candidates);
   const others = [...shelf.values()].flatMap((offer) => {
     if (isSold.has(offer.product.id)) {
       return [];
@@ -62,6 +74,91 @@ export const from = ({ live, sold, imported, ordered, approved }: Input): Decisi
 
   return settle(candidates, others);
 };
+
+export interface UndoInput {
+  readonly live: Listings<"Live">;
+  /** What the import set out to change. */
+  readonly change: ListingChange;
+  readonly ordered: HashSet.HashSet<VariantId>;
+  readonly odooIds: ReadonlyMap<ProductId, number>;
+  /** New IDs for the Variants that the import removed. Medusa never gives an old one again. */
+  readonly renewed: ReadonlyMap<VariantId, VariantId>;
+}
+
+/**
+ * Decides what the shop shows when an Operator takes an import back.
+ *
+ * It aims at the records from before the import, so it also works after an
+ * import that stopped halfway. A Product that the import created keeps the texts
+ * that an Operator wrote since then, and leaves the shop.
+ */
+export const undo = ({ live, change, ordered, odooIds, renewed }: UndoInput): Decision => {
+  const touched = Lines.productsOf(change);
+  const removed = Map.groupBy(
+    HashMap.toValues(change.Variant).flatMap((edit) => (isRemoved(edit) ? [edit.before] : [])),
+    ({ product }) => product,
+  );
+  const [offers, untouched] = Array.partition(Offer.all(live), (offer) =>
+    touched.has(offer.product.id) ? Result.succeed(offer) : Result.fail(offer),
+  );
+  const [existing, created] = Array.partition(offers, (offer) =>
+    Option.exists(HashMap.get(change.Product, offer.product.id), isAdded)
+      ? Result.fail(offer)
+      : Result.succeed(offer),
+  );
+
+  const candidates = existing.map((now): Candidate => {
+    const { id, title } = now.product;
+    const returning = (removed.get(id) ?? []).flatMap((variant) => {
+      const newId = renewed.get(variant.id);
+      return newId === undefined ? [] : [{ ...variant, id: newId }];
+    });
+    const before: Offer.Offer = {
+      product: Option.match(HashMap.get(change.Product, id), {
+        onNone: () => now.product,
+        onSome: (edit) =>
+          Struct.assign(productBefore(edit), Struct.pick(now.product, ["title", "status"])),
+      }),
+      variants: [
+        ...now.variants.flatMap((variant) =>
+          Option.match(HashMap.get(change.Variant, variant.id), {
+            onNone: () => [variant],
+            onSome: (edit) => variantBefore(edit),
+          }),
+        ),
+        ...returning,
+      ],
+    };
+    return {
+      id,
+      odooId: odooIds.get(id) ?? 0,
+      name: title,
+      now,
+      next: keepingOrders(
+        now,
+        before,
+        ordered,
+        (variant) => `“${variant}” is in an open Order, so this Product stays as it is.`,
+      ),
+    };
+  });
+  const claimed = namesOf(candidates);
+
+  return settle(candidates, [...untouched, ...created.map((offer) => retired(offer, claimed))]);
+};
+
+const isAdded = Relation.Edit(Product).guards.Added;
+const isRemoved = Relation.Edit(Variant).guards.Removed;
+const variantBefore = Relation.Edit(Variant).match({
+  Added: (): ReadonlyArray<Variant> => [],
+  Changed: ({ before }) => [before],
+  Removed: ({ before }) => [before],
+});
+const productBefore = Relation.Edit(Product).match({
+  Added: ({ after }) => after,
+  Changed: ({ before }) => before,
+  Removed: ({ before }) => before,
+});
 
 /**
  * Refuses every Product that wants a name which another Product has, until no
@@ -86,10 +183,8 @@ const settle = (
   if (!candidates.some(({ id, next }) => Result.isSuccess(next) && lost.has(id))) {
     return {
       wanted: Result.getOrThrow(Listing.state("Wanted", records)),
-      problems: candidates.flatMap(({ item: { template }, next }) =>
-        Result.isFailure(next)
-          ? [{ odooId: template.id, name: template.name, reason: next.failure }]
-          : [],
+      problems: candidates.flatMap(({ odooId, name, next }) =>
+        Result.isFailure(next) ? [{ odooId, name, reason: next.failure }] : [],
       ),
     };
   }
@@ -181,14 +276,11 @@ const keepingOrders = (
   now: Offer.Offer | undefined,
   offer: Offer.Offer,
   ordered: HashSet.HashSet<VariantId>,
+  reason: (title: string) => string,
 ): Result.Result<Offer.Offer, string> => {
   const stays = new Set(offer.variants.map(({ id }) => id));
   const open = now?.variants.find(({ id }) => HashSet.has(ordered, id) && !stays.has(id));
-  return open
-    ? Result.fail(
-        `Odoo does not sell “${Offer.titleOf(open.choice)}” any more, but it is in an open Order. Ship the Order, then import again.`,
-      )
-    : Result.succeed(offer);
+  return open ? Result.fail(reason(Offer.titleOf(open.choice))) : Result.succeed(offer);
 };
 
 /** Out of the shop, and complete, so that it can come back. It gives up only the names that a sold Product claims, and its proposals: Odoo asks for nothing now. */
@@ -205,9 +297,13 @@ const retired = (
   })),
 });
 
-const namesIn = (offers: ReadonlyArray<Offer.Offer>): ReadonlySet<string> =>
+const namesOf = (candidates: ReadonlyArray<Candidate>): ReadonlySet<string> =>
   new Set(
-    offers.flatMap(({ variants }) =>
-      variants.flatMap(({ sku, barcode }) => [sku, barcode].filter((name) => name !== undefined)),
+    candidates.flatMap(({ next }) =>
+      Result.isSuccess(next)
+        ? next.success.variants.flatMap(({ sku, barcode }) =>
+            [sku, barcode].filter((name) => name !== undefined),
+          )
+        : [],
     ),
   );

@@ -1,0 +1,102 @@
+import type { Import, Lines } from "@mze-store/catalog";
+
+/*
+ * What the catalog routes answer, for the routes and for the admin pages that
+ * read them. Dates are ISO strings. Prices are in the currency of the shop and
+ * without tax.
+ */
+
+type Problems = Import.Report["problems"];
+
+/** One run of the Catalog Import. */
+interface ImportState {
+  readonly id: string;
+  readonly state: "running" | "done" | "failed";
+  /** The import that this one took back. */
+  readonly undoes: string | null;
+  readonly started_at: string;
+  readonly problems: Problems;
+  /** Why it stopped. */
+  readonly error: string | null;
+}
+
+export interface LatestImport extends ImportState, Import.Report {}
+
+/** The import that a request started. Ask for the latest one to see how it goes. */
+export interface StartedImportResponse {
+  readonly catalog_import: { readonly id: string };
+}
+
+export interface LatestImportResponse {
+  readonly catalog_import: LatestImport | null;
+}
+
+export type LogLine = Lines.Line & {
+  /** What became of a Price Proposal. Absent when Odoo asked for another price since then. */
+  readonly proposal?: "waits" | "approved";
+};
+
+export interface LogProduct {
+  readonly id: string;
+  readonly title: string;
+  readonly lines: ReadonlyArray<LogLine>;
+}
+
+export interface LogEntry extends ImportState {
+  readonly operator: string | null;
+  readonly can_undo: boolean;
+  readonly products: ReadonlyArray<LogProduct>;
+  /** How many Products changed. `products` can hold fewer. */
+  readonly product_count: number;
+}
+
+export interface LogResponse {
+  readonly catalog_imports: ReadonlyArray<LogEntry>;
+  readonly count: number;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+/** One Price Proposal. `null` means no price. */
+export interface WaitingPrice {
+  readonly variant_id: string;
+  readonly product_id: string;
+  readonly product_title: string;
+  /** `null` when the Product has no options. */
+  readonly variant_title: string | null;
+  readonly thumbnail: string | null;
+  readonly sku: string | null;
+  readonly before: number | null;
+  readonly after: number | null;
+}
+
+export interface CompleteDraft {
+  readonly id: string;
+  readonly title: string;
+  readonly thumbnail: string | null;
+  readonly prices: ReadonlyArray<number>;
+}
+
+export interface OverviewResponse {
+  readonly currency_code: string;
+  readonly waiting: ReadonlyArray<WaitingPrice>;
+  readonly drafts: {
+    readonly complete: ReadonlyArray<CompleteDraft>;
+    readonly incomplete_count: number;
+  };
+  readonly problems: Problems;
+}
+
+export interface PreviewResponse {
+  readonly products: ReadonlyArray<LogProduct>;
+  readonly product_count: number;
+  readonly problems: Problems;
+}
+
+export interface CatalogProductResponse {
+  readonly currency_code: string;
+  readonly is_in_odoo: boolean;
+  /** What it needs before it can be published, such as “an image”. */
+  readonly missing: ReadonlyArray<string>;
+  readonly waiting: ReadonlyArray<WaitingPrice>;
+}

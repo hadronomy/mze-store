@@ -141,6 +141,10 @@ Odoo ── mze_medusa_bridge ──► OdooBridge ──► Import ──► Sh
 
 POST /admin/catalog/imports   starts an import, or returns the one that runs
      { "approve": […] }       and uses the prices that waited
+POST /admin/catalog/imports/:id/undo   takes the latest one back
+GET  /admin/catalog           what waits for an Operator
+GET  /admin/catalog/preview   what an import would change now
+GET  /admin/catalog/imports   the log, also for one Product or a name
 GET  /admin/catalog/imports   the latest one: counts, and a reason for each problem
 ```
 

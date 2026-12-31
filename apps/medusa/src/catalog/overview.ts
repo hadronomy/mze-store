@@ -1,0 +1,102 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ProductStatus } from "@medusajs/framework/utils";
+import { Lines, Offer } from "@mze-store/catalog";
+import type {
+  CatalogProductResponse,
+  OverviewResponse,
+  WaitingPrice,
+} from "~/api/admin/catalog/types";
+import { CATALOG_MODULE } from "~/modules/catalog";
+import type { CatalogModuleService } from "~/modules/catalog";
+import { findNeeds } from "./publishing";
+import { findSettings, readRecords } from "./shop";
+
+/** What waits for an Operator: prices, complete drafts, and Products to correct in Odoo. */
+export async function readOverview(container: MedusaContainer): Promise<OverviewResponse> {
+  const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
+  const settings = await findSettings(container);
+  const [records, latestRead, drafts] = await Promise.all([
+    readRecords(container, settings),
+    catalog.latestRead(),
+    findNeeds(container, { status: [ProductStatus.DRAFT, ProductStatus.PROPOSED] }),
+  ]);
+  const inShop = new Set<string>(
+    records.Product.flatMap(({ id, channel }) => (channel === undefined ? [] : (id as string))),
+  );
+  const sellable = drafts.filter(({ id, isInOdoo }) => isInOdoo && inShop.has(id));
+  const prices = Map.groupBy(records.Variant, ({ product }): string => product);
+
+  return {
+    currency_code: settings.currency,
+    waiting: await describeWaiting(container, records),
+    drafts: {
+      complete: sellable
+        .filter(({ missing }) => missing.length === 0)
+        .toSorted(Lines.byTitle)
+        .map(({ id, title, thumbnail }) => ({
+          id,
+          title,
+          thumbnail,
+          prices: (prices.get(id) ?? []).flatMap(({ price }) => price ?? []),
+        })),
+      incomplete_count: sellable.filter(({ missing }) => missing.length > 0).length,
+    },
+    problems: latestRead?.problems ?? [],
+  };
+}
+
+/** The same for one Product. */
+export async function readCatalogProduct(
+  container: MedusaContainer,
+  id: string,
+): Promise<CatalogProductResponse | null> {
+  const settings = await findSettings(container);
+  const [records, [needs]] = await Promise.all([
+    readRecords(container, settings, [id]),
+    findNeeds(container, { id: [id] }),
+  ]);
+  if (!needs) {
+    return null;
+  }
+
+  return {
+    currency_code: settings.currency,
+    is_in_odoo: needs.isInOdoo,
+    missing: needs.missing,
+    waiting: await describeWaiting(container, records),
+  };
+}
+
+type Records = Awaited<ReturnType<typeof readRecords>>;
+
+async function describeWaiting(
+  container: MedusaContainer,
+  { Variant }: Records,
+): Promise<Array<WaitingPrice>> {
+  const waiting = Variant.filter(({ proposal }) => proposal !== undefined);
+  if (waiting.length === 0) {
+    return [];
+  }
+  const products = await findNeeds(container, {
+    id: [...new Set(waiting.map(({ product }) => product))],
+  });
+  const byId = new Map(products.map((product) => [product.id, product]));
+
+  return waiting
+    .map(({ id, product, choice, sku, price, proposal }) => ({
+      variant_id: id,
+      product_id: product,
+      product_title: byId.get(product)?.title ?? "",
+      variant_title: Offer.nameOf(choice) ?? null,
+      thumbnail: byId.get(product)?.thumbnail ?? null,
+      sku: sku ?? null,
+      before: price ?? null,
+      after: proposal === undefined || proposal === "none" ? null : proposal,
+    }))
+    .toSorted((one, other) =>
+      Lines.byTitle(
+        { title: `${one.product_title} ${one.variant_title ?? ""}` },
+        { title: `${other.product_title} ${other.variant_title ?? ""}` },
+      ),
+    );
+}

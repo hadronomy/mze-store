@@ -7,10 +7,10 @@ import type {
 } from "@mze-store/odoo-bridge";
 import { Array, Data, Effect, HashMap, HashSet, Option, Result, Stream } from "effect";
 import * as History from "./history";
-import { Listing, Variant } from "./listing";
+import * as Lines from "./lines";
+import { Listing } from "./listing";
 import type { ListingChange, Listings, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
-import * as Relation from "./relation";
 import * as Shop from "./shop";
 import * as Wanted from "./wanted";
 
@@ -63,7 +63,7 @@ export const plan = Effect.fn("Import.plan")(function* ({ approved = [] }: Optio
   });
   const change = Listing.diff(live, wanted);
 
-  const touched = touchedBy(change);
+  const touched = Lines.productsOf(change);
   const created = HashMap.toValues(change.Product).filter(({ _tag }) => _tag === "Added").length;
   const failed = new Set(problems.map(({ odooId }) => odooId));
   const [inShop, others] = Array.partition(items, (item) => {
@@ -90,20 +90,93 @@ export const plan = Effect.fn("Import.plan")(function* ({ approved = [] }: Optio
 
 /** Brings the shop in line with Odoo. After a stop there is nothing to clean: the next import finishes the work. */
 export const run = Effect.fn("Import.run")(function* (options: Options = {}) {
-  const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
   const { live, wanted, change, sold, report } = yield* plan(options);
+
+  return yield* apply({
+    live,
+    wanted,
+    change,
+    report,
+    mappings: newMappings(sold, change),
+    names: new Map(
+      sold.map(({ id, item: { template } }) => [id, { odooId: template.id, name: template.name }]),
+    ),
+  });
+});
+
+/** Takes an import back. The next import brings the version of Odoo again. */
+export const undo = Effect.fn("Import.undo")(function* (taken: ListingChange) {
+  const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
+  const { live, ordered, mappings } = yield* Effect.all(
+    { live: shop.read, ordered: shop.ordered, mappings: history.mappings },
+    { concurrency: "unbounded" },
+  );
+  const renewed = new Map(
+    yield* Effect.forEach(
+      [...HashMap.keys(taken.Variant)].filter((id) => !HashMap.has(live.Variant, id)),
+      (id) => Effect.map(shop.nextVariantId, (next) => [id, next] as const),
+    ),
+  );
+  const odooIds = new Map(
+    mappings.flatMap((mapping) =>
+      mapping.kind === "product" ? [[mapping.medusaId, mapping.odooId] as const] : [],
+    ),
+  );
+  const { wanted, problems } = Wanted.undo({ live, change: taken, ordered, odooIds, renewed });
+  const change = Listing.diff(live, wanted);
+
+  return yield* apply({
+    live,
+    wanted,
+    change,
+    report: {
+      created: 0,
+      updated: Lines.productsOf(change).size,
+      unchanged: 0,
+      skipped: 0,
+      problems,
+    },
+    mappings: mappings.flatMap((mapping) => {
+      const medusaId = mapping.kind === "variant" ? renewed.get(mapping.medusaId) : undefined;
+      return medusaId !== undefined && HashMap.has(change.Variant, medusaId)
+        ? [{ ...mapping, kind: "variant" as const, medusaId }]
+        : [];
+    }),
+    names: new Map(
+      HashMap.toValues(live.Product).map(({ id, title }) => [
+        id,
+        { odooId: odooIds.get(id) ?? 0, name: title },
+      ]),
+    ),
+  });
+});
+
+interface Prepared {
+  readonly live: Listings<"Live">;
+  readonly wanted: Listings<"Wanted">;
+  readonly change: ListingChange<"Live", "Wanted">;
+  readonly report: Report;
+  readonly mappings: ReadonlyArray<History.Mapping>;
+  /** How a report calls each Product. */
+  readonly names: ReadonlyMap<ProductId, Omit<Wanted.Problem, "reason">>;
+}
+
+/** Writes down what will happen, and then does it. */
+const apply = Effect.fnUntraced(function* (prepared: Prepared) {
+  const { live, wanted, change, report, mappings, names } = prepared;
   if (Listing.isEmpty(change)) {
     return report;
   }
+  const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
 
-  yield* history.record({ change, mappings: newMappings(sold, change) });
+  yield* history.record({ change, mappings });
   const refused = (yield* Listing.converge(live, wanted, shop.write)).flat();
-  const problems = sold.flatMap(({ id, item: { template } }) =>
-    refused
-      .filter(({ product }) => product === id)
-      .slice(0, 1)
-      .map(({ reason }) => ({ odooId: template.id, name: template.name, reason })),
-  );
+  // Medusa can refuse one Product in both steps. The first reason is the cause.
+  const reasons = new Map(refused.toReversed().map(({ product, reason }) => [product, reason]));
+  const problems = [...reasons].flatMap(([product, reason]) => {
+    const name = names.get(product);
+    return name === undefined ? [] : [{ ...name, reason }];
+  });
 
   return { ...report, problems: [...report.problems, ...problems] };
 });
@@ -200,17 +273,5 @@ const newMappings = (
         odooId: variant.id,
         odooKey: variant.integrationKey,
       })),
-  ]);
-};
-
-const touchedBy = (change: ListingChange): ReadonlySet<ProductId> => {
-  const productOf = Relation.Edit(Variant).match({
-    Added: ({ after }) => after.product,
-    Changed: ({ after }) => after.product,
-    Removed: ({ before }) => before.product,
-  });
-  return new Set([
-    ...HashMap.keys(change.Product),
-    ...HashMap.toValues(change.Variant).map((edit) => productOf(edit)),
   ]);
 };

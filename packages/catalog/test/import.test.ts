@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Equal, HashMap, HashSet, Ref, Result, Schema } from "effect";
+import { Effect, Equal, HashMap, HashSet, Option, Ref, Result, Schema } from "effect";
 import * as Import from "~/import";
+import * as Lines from "~/lines";
 import { Listing, Product, ProductId, SalesChannelId, Sku, Variant, VariantId } from "~/listing";
-import type { Proposal } from "~/listing";
+import type { Listings, Proposal } from "~/listing";
 import * as Offer from "~/offer";
 import { itemOf } from "./utils/odoo";
 import type { ProductSketch } from "./utils/odoo";
@@ -32,7 +33,31 @@ const world = Effect.gen(function* () {
     ),
   );
 
-  return { ...all, importFrom, approve, proposals, publish };
+  /** The lines of the latest change, one text for each. */
+  const log = Effect.gen(function* () {
+    const live = yield* all.store.read;
+    const change = (yield* Ref.get(all.changes)).at(-1)!;
+    return Lines.of(change).flatMap(({ product, lines }) =>
+      lines.map(({ kind, variant, before, after, waits }) =>
+        [
+          Option.getOrThrow(HashMap.get(live.Product, product)).title,
+          variant?.title,
+          kind,
+          before,
+          "→",
+          after,
+          waits && "waits",
+        ]
+          .filter((part) => part !== undefined)
+          .join(" "),
+      ),
+    );
+  });
+  const undo = Effect.flatMap(Ref.get(all.changes), (changes) => Import.undo(changes.at(-1)!)).pipe(
+    Effect.provide(all.layer),
+  );
+
+  return { ...all, importFrom, approve, proposals, publish, log, undo };
 });
 
 describe("Import", () => {
@@ -246,6 +271,82 @@ describe("Import", () => {
     }),
   );
 
+  it.effect("tells an Operator what changed, line by line", () =>
+    Effect.gen(function* () {
+      const { importFrom, approve, proposals, publish, log } = yield* world;
+      const small = { id: 10, values: { Size: "250 ml" } };
+      const large = { id: 11, values: { Size: "500 ml" }, price: "20.00" };
+      yield* importFrom({ id: 1, variants: [small] }, { id: 2, variants: [{ id: 20 }] });
+      expect((yield* log).toSorted()).toEqual(["Product 1 draft → 1", "Product 2 draft → 1"]);
+      yield* publish("Product 1");
+
+      yield* importFrom({ id: 1, variants: [{ ...small, sku: "NEW", price: "1.00" }, large] });
+      expect((yield* log).toSorted()).toEqual([
+        "Product 1! 250 ml SKU SKU-10 → NEW",
+        "Product 1! 250 ml price 10 → 1 waits",
+        "Product 1! 500 ml new Variant → 20 waits",
+        "Product 2 left the shop →",
+      ]);
+
+      yield* approve(...(yield* proposals).filter(([, price]) => price === 20));
+      expect(yield* log).toEqual(["Product 1! 500 ml price → 20"]);
+
+      yield* importFrom(
+        { id: 1, variants: [{ ...small, sku: "NEW" }] },
+        { id: 2, variants: [{ id: 20 }] },
+      );
+      expect((yield* log).toSorted()).toEqual([
+        "Product 1! 250 ml proposal withdrawn 1 → 10",
+        "Product 1! 500 ml removed Variant 20 →",
+        "Product 2 came back →",
+      ]);
+    }),
+  );
+
+  it.effect("takes an import back, with the names that moved and the Variants that went away", () =>
+    Effect.gen(function* () {
+      const { importFrom, publish, shelf, undo } = yield* world;
+      const small = { id: 10, sku: "A", values: { Size: "250 ml" } };
+      const large = { id: 11, sku: "B", values: { Size: "500 ml" } };
+      const first = [
+        { id: 1, variants: [small, large] },
+        { id: 2, variants: [{ id: 20, sku: "C" }] },
+      ] as const;
+      yield* importFrom(...first);
+      yield* publish("Product 1");
+      const before = yield* shelf;
+
+      const second = [
+        { id: 1, variants: [{ ...small, sku: "C", price: "11.00" }] },
+        { id: 3, variants: [{ id: 30, sku: "A" }] },
+      ] as const;
+      yield* importFrom(...second);
+      const after = yield* shelf;
+
+      expect(yield* undo).toMatchObject({ problems: [] });
+      expect(yield* shelf).toEqual({ ...before, "(Product 3)": { "-": 10 } });
+
+      yield* importFrom(...second);
+      expect(yield* shelf).toEqual(after);
+    }),
+  );
+
+  it.effect("does not take a Variant away that is in an open Order", () =>
+    Effect.gen(function* () {
+      const { importFrom, ordered, shelf, store, undo } = yield* world;
+      const small = { id: 10, values: { Size: "250 ml" } };
+      yield* importFrom({ id: 1, variants: [small] });
+      yield* importFrom({ id: 1, variants: [small, { id: 11, values: { Size: "500 ml" } }] });
+      const before = yield* shelf;
+      yield* Ref.set(ordered, HashSet.fromIterable(HashMap.keys((yield* store.read).Variant)));
+
+      expect(yield* undo).toMatchObject({
+        problems: [{ odooId: 1, reason: expect.stringContaining("“500 ml” is in an open Order") }],
+      });
+      expect(yield* shelf).toEqual(before);
+    }),
+  );
+
   it.effect("leaves a Product alone that an Operator made by hand", () =>
     Effect.gen(function* () {
       const { importFrom, shelf, store } = yield* world;
@@ -346,6 +447,49 @@ const productsOf = (catalog: typeof Catalog.Type): ReadonlyArray<ProductSketch> 
 
 const bySize = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
   String(one[0]).localeCompare(String(other[0]));
+
+/** Every record by Product title, without the IDs that Medusa gives. */
+const contentOf = ({ Product, Variant }: Listings<"Live">) =>
+  Object.fromEntries(
+    HashMap.toValues(Product).map(({ id, title, ...product }) => [
+      title,
+      {
+        ...product,
+        variants: HashMap.toValues(Variant)
+          .filter((variant) => variant.product === id)
+          .map(({ id: _id, product: _product, ...variant }) => variant)
+          .sort((one, other) => bySize([one.choice["Size"]], [other.choice["Size"]])),
+      },
+    ]),
+  );
+
+it.effect.prop(
+  "whatever an import did, and wherever it stopped, Undo shows the shop from before it",
+  [History, Catalog],
+  ([history, last]) =>
+    Effect.gen(function* () {
+      const { importFrom, undo, store, changes, writesLeft } = yield* world;
+      for (const catalog of history) {
+        yield* importFrom(...productsOf(catalog));
+      }
+      const before = contentOf(yield* store.read);
+      const count = (yield* Ref.get(changes)).length;
+
+      yield* Ref.set(writesLeft, last.stopAfter);
+      yield* Effect.exit(importFrom(...productsOf(last)));
+      yield* Ref.set(writesLeft, Number.POSITIVE_INFINITY);
+      if ((yield* Ref.get(changes)).length === count) {
+        return;
+      }
+
+      expect(yield* undo).toMatchObject({ problems: [] });
+      const shown = contentOf(yield* store.read);
+      expect(Object.fromEntries(Object.keys(before).map((title) => [title, shown[title]]))).toEqual(
+        before,
+      );
+    }),
+  { arbitrary: { runs: 1000 }, timeout: 30_000 },
+);
 
 let checked = 0;
 it.effect.prop(
