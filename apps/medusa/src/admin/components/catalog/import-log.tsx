@@ -1,76 +1,76 @@
-import { Button, Container, Input, Text, clx } from "@medusajs/ui";
-import { TriangleRightMini } from "@medusajs/icons";
+import { History, TriangleRightMini } from "@medusajs/icons";
+import { Button, Container, Text, clx } from "@medusajs/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import type { LogEntry, LogProduct } from "../../../api/admin/catalog/types";
+import type { LogEntry } from "../../../api/admin/catalog/types";
 import { completeEntry, log } from "../../lib/catalog";
 import type { CatalogImports } from "../../lib/catalog";
+import type { CatalogFilters, CatalogQuery } from "../../lib/catalog-filters";
 import { formatMoment, plural } from "../../lib/format";
 import type { Money } from "../../lib/format";
 import { ChangeLines } from "./change-lines";
+import { Fold } from "./fold";
+import { PRESS, STALE, TURN } from "./motion";
+import { COLUMNS, HEAD, LANE, REST } from "./row";
 import { ShowMore } from "./select-block";
 
-/** What each import changed, the newest first. The search is a part of the address, so a page can link to it. */
+/** What each import changed, the newest first. */
 export function ImportLog({
   imports,
+  filters,
   money,
 }: {
   imports: CatalogImports;
+  filters: CatalogFilters;
   money: Money;
 }): ReactNode {
-  const [params, setParams] = useSearchParams();
-  const q = params.get("q")?.trim() ?? "";
-  const { data, error, hasNextPage, isFetchingNextPage, fetchNextPage } = useInfiniteQuery(
-    log(imports.version, q),
-  );
+  const { data, error, isPlaceholderData, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useInfiniteQuery(log(imports.version, filters.query));
   const entries = data?.pages.flatMap(({ catalog_imports }) => catalog_imports);
 
   return (
-    <Container className="overflow-clip p-0">
-      <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-6 py-3">
-        <div className="flex flex-1 gap-x-2 whitespace-nowrap">
-          <Text size="small" leading="compact" weight="plus">
-            Changes
-          </Text>
-          <Text size="small" leading="compact" className="text-ui-fg-subtle">
-            Prices without tax
-          </Text>
-        </div>
-        <Input
-          type="search"
-          size="small"
-          aria-label="Find a Product"
-          placeholder="Find a Product…"
-          value={params.get("q") ?? ""}
-          onChange={({ target }) =>
-            setParams(target.value ? { q: target.value } : {}, { replace: true })
-          }
-        />
-      </div>
-      {entries?.map((entry, index) => (
-        <Entry
-          key={entry.id}
-          entry={entry}
-          problems={newProblems(entry, entries.slice(index + 1))}
-          isFiltered={q !== ""}
-          imports={imports}
-          money={money}
-        />
-      ))}
-      {(error || entries?.length === 0) && (
-        <Text size="small" leading="compact" className="text-ui-fg-subtle border-t px-6 py-4">
-          {error?.message ??
-            (q ? "No change of a Product with this name." : "Nothing changed yet.")}
+    // The heads below stick above their rows, and never above a menu of the page.
+    <Container className="isolate overflow-clip p-0">
+      <div className={HEAD}>
+        <span className={LANE}>
+          <History />
+        </span>
+        <Text size="small" leading="compact" weight="plus">
+          Changes
         </Text>
-      )}
-      {hasNextPage && (
-        <div className="border-t">
-          <ShowMore isLoading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-            Show older changes
-          </ShowMore>
+        <Text size="small" leading="compact" className="text-ui-fg-subtle flex-1 text-right">
+          Prices without tax
+        </Text>
+      </div>
+      <div aria-busy={isPlaceholderData} className={STALE}>
+        {entries?.map((entry, index) => (
+          <Entry
+            key={entry.id}
+            entry={entry}
+            problems={filters.isActive ? [] : newProblems(entry, entries.slice(index + 1))}
+            imports={imports}
+            query={filters.query}
+            money={money}
+          />
+        ))}
+      </div>
+      {error || (entries?.length === 0 && !hasNextPage) ? (
+        <div className="flex min-h-14 items-center gap-2 border-t px-6 pl-14">
+          <Text size="small" leading="compact" className="text-ui-fg-subtle">
+            {error?.message ?? (filters.isActive ? "No change matches." : "Nothing changed yet.")}
+          </Text>
+          {filters.isActive && (
+            <Button size="small" variant="transparent" className={PRESS} onClick={filters.clear}>
+              Clear the search
+            </Button>
+          )}
         </div>
+      ) : null}
+      {hasNextPage && (
+        <ShowMore isLoading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          Show older changes
+        </ShowMore>
       )}
     </Container>
   );
@@ -78,24 +78,25 @@ export function ImportLog({
 
 function Entry({
   entry,
-  problems: found,
-  isFiltered,
+  problems,
   imports,
+  query,
   money,
 }: {
   entry: LogEntry;
   problems: LogEntry["problems"];
-  isFiltered: boolean;
   imports: CatalogImports;
+  query: CatalogQuery;
   money: Money;
 }): ReactNode {
-  const [isOpen, setIsOpen] = useState(true);
+  const [{ isOpen, isInstant }, setFold] = useState({ isOpen: true, isInstant: false });
   const [isComplete, setIsComplete] = useState(false);
-  const complete = useQuery({ ...completeEntry(entry.id), enabled: isComplete });
+  const complete = useQuery({
+    ...completeEntry(imports.version, entry.id, query),
+    enabled: isComplete,
+  });
   const products = complete.data?.catalog_import.products ?? entry.products;
   const more = entry.product_count - products.length;
-  // The search is about Products of the shop, and a problem can be about one that never came in.
-  const problems = isFiltered ? [] : found;
   const isEmpty = products.length === 0 && problems.length === 0;
 
   return (
@@ -111,40 +112,39 @@ function Entry({
           type="button"
           aria-expanded={isOpen}
           disabled={isEmpty}
-          onClick={() => setIsOpen(!isOpen)}
-          className="focus-visible:shadow-borders-focus flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-3 rounded-md py-2 pl-6 text-left outline-hidden"
+          // A key press has no click count.
+          onClick={({ detail }) => setFold({ isOpen: !isOpen, isInstant: detail === 0 })}
+          className="focus-visible:shadow-borders-focus flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-6 text-left outline-hidden"
         >
-          <TriangleRightMini
-            className={clx(
-              "text-ui-fg-muted -ml-1 shrink-0",
-              isOpen && "rotate-90",
-              isEmpty && "invisible",
-            )}
-          />
-          <span className="flex flex-1 gap-x-2 whitespace-nowrap">
-            <Text as="span" size="small" leading="compact" weight="plus" className="tabular-nums">
-              {formatMoment(entry.started_at)}
-            </Text>
-            <Text as="span" size="small" leading="compact" className="text-ui-fg-subtle">
-              {entry.operator}
+          <span
+            className={clx(LANE, !isInstant && TURN, isOpen && "rotate-90", isEmpty && "invisible")}
+          >
+            <TriangleRightMini />
+          </span>
+          <span className="flex min-w-0 flex-1 justify-between gap-x-3 gap-y-0.5 max-md:flex-col">
+            <span className="flex min-w-0 gap-x-2 whitespace-nowrap">
+              <Text as="span" size="small" leading="compact" weight="plus" className="tabular-nums">
+                {formatMoment(entry.started_at)}
+              </Text>
+              <Text as="span" size="small" leading="compact" className="text-ui-fg-subtle truncate">
+                {entry.operator}
+              </Text>
+            </span>
+            <Text
+              as="span"
+              size="small"
+              leading="compact"
+              className={entry.state === "failed" ? "text-ui-fg-error" : "text-ui-fg-subtle"}
+            >
+              {summaryOf(entry, problems.length)}
             </Text>
           </span>
-          <Text
-            as="span"
-            size="small"
-            leading="compact"
-            className={clx(
-              "max-md:w-full max-md:pl-6",
-              entry.state === "failed" ? "text-ui-fg-error" : "text-ui-fg-subtle",
-            )}
-          >
-            {summaryOf(entry, problems.length)}
-          </Text>
         </button>
         {entry.can_undo && (
           <Button
             size="small"
             variant="secondary"
+            className={PRESS}
             disabled={imports.isBusy}
             onClick={() => imports.undo(entry.id)}
           >
@@ -152,35 +152,19 @@ function Entry({
           </Button>
         )}
       </div>
-      {isOpen && (
-        <>
-          {products.map((product) => (
-            <ProductLines key={product.id} product={product}>
-              <ChangeLines product={product} money={money} imports={imports} />
-            </ProductLines>
-          ))}
-          {problems.map(({ odooId, name, reason }) => (
-            <ProductLines key={odooId} product={{ title: name }}>
-              <Text size="small" leading="compact" className="px-2 py-2">
-                <span className="text-ui-tag-orange-text">Not imported.</span>{" "}
-                <span className="text-ui-fg-subtle">{reason}</span>
-              </Text>
-            </ProductLines>
-          ))}
-          {more > 0 &&
-            (isFiltered ? (
-              <Text size="small" leading="compact" className="text-ui-fg-subtle border-t px-6 py-3">
-                {more} more with this name
-              </Text>
-            ) : (
-              <div className="border-t">
-                <ShowMore isLoading={complete.isFetching} onClick={() => setIsComplete(true)}>
-                  Show all {entry.product_count} Products
-                </ShowMore>
-              </div>
-            ))}
-        </>
-      )}
+      <Fold isOpen={isOpen} isInstant={isInstant}>
+        {products.map((product) => (
+          <ChangeLines key={product.id} product={product} money={money} imports={imports} />
+        ))}
+        {problems.map((problem) => (
+          <NotImported key={problem.odooId} problem={problem} />
+        ))}
+        {more > 0 && (
+          <ShowMore isLoading={complete.isFetching} onClick={() => setIsComplete(true)}>
+            Show all {entry.product_count} Products
+          </ShowMore>
+        )}
+      </Fold>
     </section>
   );
 }
@@ -213,32 +197,18 @@ const summaryOf = (entry: LogEntry, problemCount: number): string => {
   }
 };
 
-/** The name on the left, and what happened to it on the right. */
-export const ProductLines = ({
-  product: { id, title },
-  isIndented = true,
-  children,
+const NotImported = ({
+  problem: { name, reason },
 }: {
-  product: Partial<Pick<LogProduct, "id">> & Pick<LogProduct, "title">;
-  /** Under the arrow of an import. */
-  isIndented?: boolean;
-  children: ReactNode;
+  problem: LogEntry["problems"][number];
 }): ReactNode => (
-  <div
-    className={clx(
-      "grid border-t px-6 py-1.5 pr-4 md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]",
-      isIndented && "md:pl-12",
-    )}
-  >
-    <Text size="small" leading="compact" weight="plus" className="py-1.5 pr-3">
-      {id ? (
-        <Link to={`/products/${id}`} className="hover:text-ui-fg-interactive">
-          {title}
-        </Link>
-      ) : (
-        title
-      )}
+  <div className={clx(COLUMNS, "min-h-12 border-t py-2")}>
+    <Text size="small" leading="compact" weight="plus" className="col-start-3 md:truncate">
+      {name}
     </Text>
-    <div className="min-w-0">{children}</div>
+    <Text size="small" leading="compact" className={REST}>
+      <span className="text-ui-tag-orange-text">Not imported.</span>{" "}
+      <span className="text-ui-fg-subtle">{reason}</span>
+    </Text>
   </div>
 );

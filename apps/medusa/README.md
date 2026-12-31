@@ -156,6 +156,9 @@ Product shows the same for that Product.
   would do, and writes nothing.
 - **Undo** takes the latest import back. The next import makes the same changes
   again, unless somebody corrects Odoo first.
+- **Search** (press `/`) and the filters act on the whole page. They are in the
+  address, so a link opens the same result. A filter about an import, such as its
+  date or its Operator, leaves only the log.
 
 The page uses the query client and the router of the Medusa dashboard. Keep
 `@tanstack/react-query` and `react-router-dom` at the versions that

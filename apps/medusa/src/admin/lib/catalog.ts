@@ -19,6 +19,7 @@ import type {
   PreviewResponse,
   StartedImportResponse,
 } from "../../api/admin/catalog/types";
+import type { CatalogQuery } from "./catalog-filters";
 import { sdk } from "./client";
 
 const CATALOG = "/admin/catalog";
@@ -44,10 +45,10 @@ const latestImport = queryOptions({
  */
 type Version = string | undefined;
 
-export const overview = (version: Version) =>
+export const overview = (version: Version, query: CatalogQuery) =>
   queryOptions({
-    queryKey: ["catalog", "overview", version],
-    queryFn: ({ signal }) => sdk.client.fetch<OverviewResponse>(CATALOG, { signal }),
+    queryKey: ["catalog", "overview", query, version],
+    queryFn: ({ signal }) => sdk.client.fetch<OverviewResponse>(CATALOG, { query, signal }),
     enabled: version !== undefined,
     placeholderData: keepPreviousData,
   });
@@ -73,12 +74,12 @@ export const latestChangesOf = (version: Version, id: string) =>
     placeholderData: keepPreviousData,
   });
 
-export const log = (version: Version, q: string) =>
+export const log = (version: Version, query: CatalogQuery) =>
   infiniteQueryOptions({
-    queryKey: ["catalog", "log", q, version],
+    queryKey: ["catalog", "log", query, version],
     queryFn: ({ pageParam, signal }) =>
       sdk.client.fetch<LogResponse>(`${CATALOG}/imports`, {
-        query: { ...(q ? { q } : null), limit: PAGE_SIZE, offset: pageParam },
+        query: { ...query, limit: PAGE_SIZE, offset: pageParam },
         signal,
       }),
     initialPageParam: 0,
@@ -87,12 +88,16 @@ export const log = (version: Version, q: string) =>
     placeholderData: keepPreviousData,
   });
 
-/** One import with every Product, for the log that shows only the first ones. */
-export const completeEntry = (id: string) =>
+/** One import with every Product that matches, for the log that shows only the first ones. */
+export const completeEntry = (version: Version, id: string, query: CatalogQuery) =>
   queryOptions({
-    queryKey: ["catalog", "import", id],
+    queryKey: ["catalog", "import", id, query, version],
     queryFn: ({ signal }) =>
-      sdk.client.fetch<{ catalog_import: LogEntry }>(`${CATALOG}/imports/${id}`, { signal }),
+      sdk.client.fetch<{ catalog_import: LogEntry }>(`${CATALOG}/imports/${id}`, {
+        query,
+        signal,
+      }),
+    placeholderData: keepPreviousData,
   });
 
 export const usePreview = () =>
@@ -109,6 +114,8 @@ export interface CatalogImports {
   /** The import that this page started. */
   readonly startedId: string | undefined;
   readonly isApproving: (variantId: string) => boolean;
+  /** This page approved it, and the import that uses the price ended well. */
+  readonly isApproved: (variantId: string) => boolean;
   readonly start: () => void;
   readonly approve: (approvals: ReadonlyArray<Approval>) => void;
   readonly undo: (importId: string) => void;
@@ -145,6 +152,9 @@ export function useCatalogImports(): CatalogImports {
     void client.invalidateQueries({ queryKey: ["products"] });
   }, [client, ended]);
 
+  const isAsked = (variantId: string) =>
+    (run.variables?.approve ?? []).some(({ variant_id }) => variant_id === variantId);
+
   return {
     latest,
     version: latest === undefined ? undefined : `${latest?.id} ${latest?.state}`,
@@ -152,9 +162,8 @@ export function useCatalogImports(): CatalogImports {
     isBusy,
     startedId,
     // Until the page has the new data, or “Approve” would come back for a moment.
-    isApproving: (variantId) =>
-      (isBusy || isRefreshing) &&
-      (run.variables?.approve ?? []).some(({ variant_id }) => variant_id === variantId),
+    isApproving: (variantId) => (isBusy || isRefreshing) && isAsked(variantId),
+    isApproved: (variantId) => ended?.state === "done" && isAsked(variantId),
     start: () => run.mutate({ path: "" }),
     approve: (approve) => run.mutate({ path: "", approve }),
     undo: (importId) => run.mutate({ path: `/${importId}/undo` }),
