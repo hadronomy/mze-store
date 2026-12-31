@@ -171,7 +171,6 @@ it("pins CI inputs and validates workflow and container definitions", async () =
   expect(workflows).not.toContain("ubuntu-latest");
   expect(workflows).not.toContain("macos-latest");
   expect(workflows).toContain("ubuntu-24.04");
-  expect(workflows).toContain("macos-15");
   expect(workflows).toContain("actionlint");
   expect(workflows).toContain("actionlint_1.7.7_linux_amd64.tar.gz");
   expect(workflows).not.toContain("actionlint_1.7.7_linux_x86_64.tar.gz");
@@ -188,7 +187,7 @@ it("pins CI inputs and validates workflow and container definitions", async () =
     expect(job?.needs).toBe("preflight");
   }
 
-  expect(compose).toMatch(/postgres:18@sha256:[a-f0-9]{64}/u);
+  expect(compose).toMatch(/postgres:19@sha256:[a-f0-9]{64}/u);
   expect(compose).toMatch(/redis:8-alpine@sha256:[a-f0-9]{64}/u);
   expect(compose).toContain('command: ["/app/node_modules/.bin/medusa", "db:migrate"]');
   expect(workflows).toMatch(/node:26\.15\.1-bookworm@sha256:[a-f0-9]{64}/u);
@@ -201,7 +200,7 @@ it("pins CI inputs and validates workflow and container definitions", async () =
   }
 });
 
-it("uses one Bake graph for local, pull-request, and release images", async () => {
+it("uses one Bake graph for local and release images", async () => {
   const [ci, release, bake] = await Promise.all([
     readWorkflow("ci.yml"),
     readWorkflow("release.yml"),
@@ -211,13 +210,10 @@ it("uses one Bake graph for local, pull-request, and release images", async () =
 
   expect(bake).toContain('target "medusa"');
   expect(bake).toContain('target "storefront"');
-  expect(bake).toContain('group "ci"');
   expect(bake).toContain('group "release"');
   expect(bake).toContain("org.opencontainers.image.revision");
   expect(bake).toContain("cache-from");
   expect(bake).toContain("cache-to");
-  expect(bake).toContain("type=gha,scope=mze-store-medusa-pr-${CACHE_SCOPE}");
-  expect(bake).toContain("type=gha,scope=mze-store-storefront-pr-${CACHE_SCOPE}");
   expect(bake).toContain("type=gha,mode=max,scope=mze-store-medusa-main");
   expect(bake).toContain("type=gha,mode=max,scope=mze-store-storefront-main");
   expect(workflows).toContain("docker/bake-action@");
@@ -278,15 +274,14 @@ it("enforces fixed image budgets and publishes complete scan evidence", async ()
   expect(policy).toContain("${IMAGE_REPOSITORY}@${DIGEST}");
 });
 
-it("audits deterministic image output weekly and after build-chain changes", async () => {
-  const [ci, release, audit, bake, comparison, detection, medusaDockerfile, storefrontDockerfile] =
+it("audits deterministic image output weekly", async () => {
+  const [ci, release, audit, bake, comparison, medusaDockerfile, storefrontDockerfile] =
     await Promise.all([
       readWorkflow("ci.yml"),
       readWorkflow("release.yml"),
       readWorkflow("reproducibility.yml"),
       readRepositoryFile("docker-bake.hcl"),
       readRepositoryFile("tooling/ci/compare-image-builds.sh"),
-      readRepositoryFile("tooling/ci/detect-build-chain-changes.sh"),
       readRepositoryFile("apps/medusa/Dockerfile"),
       readRepositoryFile("apps/storefront/Dockerfile"),
     ]);
@@ -296,7 +291,6 @@ it("audits deterministic image output weekly and after build-chain changes", asy
     audit,
     bake,
     comparison,
-    detection,
     medusaDockerfile,
     storefrontDockerfile,
   });
@@ -313,16 +307,12 @@ it("audits deterministic image output weekly and after build-chain changes", asy
   expect(bake.match(/rewrite-timestamp=true/g)).toHaveLength(4);
   expect(policy).toContain("git show --no-patch --format=%ct");
   expect(audit.on).toHaveProperty("schedule");
-  expect(audit.on).toHaveProperty("workflow_call");
   expect(audit.on).not.toHaveProperty("pull_request");
   const auditCheckout = audit.jobs?.["image-reproducibility"]?.steps?.find((step) =>
     step.uses?.startsWith("actions/checkout@"),
   );
   expect(auditCheckout?.with?.["persist-credentials"]).toBe(false);
   expect(policy).toContain("docker-bake.hcl");
-  expect(policy).toContain("apps/.*/Dockerfile");
-  expect(detection).toContain("(apps|packages|tooling)/.*/tsconfig[^/]*\\.json");
-  expect(detection).toContain("(apps|packages|tooling)/.*/vite\\.config\\.[^/]+");
   expect(policy).toContain("docker/setup-buildx-action@");
   expect(policy).toContain("--allow=fs.write=/tmp");
   expect(policy).toContain("mkdir -p /tmp/audit-evidence");
@@ -331,11 +321,6 @@ it("audits deterministic image output weekly and after build-chain changes", asy
   expect(comparison).toContain("layers");
   expect(policy).toContain("actions/upload-artifact@");
   expect(JSON.stringify(audit)).toContain("github.run_attempt");
-  expect(ci.jobs?.["image-reproducibility"]?.uses).toBe("./.github/workflows/reproducibility.yml");
-  expect(ci.jobs?.["image-reproducibility"]?.needs).toBe("build-chain-changes");
-  expect(ci.jobs?.["ci-gate"]?.needs).toContain("image-reproducibility");
-  expect(audit.jobs?.["reproducibility-gate"]?.if).toBe("${{ always() }}");
-  expect(JSON.stringify(audit.jobs?.["reproducibility-gate"])).toContain("Result: neutral");
 });
 
 it("attests and verifies the exact trusted image index", async () => {

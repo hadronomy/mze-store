@@ -5,8 +5,8 @@ import Redis from "ioredis";
 
 jest.setTimeout(60 * 1000);
 
-// integration-tests/setup.js points this at a Redis database of its own, one
-// per jest worker. The flush below is safe because of that.
+// `mze test` gives each test process a Redis database of its own, and `.env.test`
+// never names the one of `medusa develop`. The flush below is safe because of that.
 const redisUrl = process.env.REDIS_URL!;
 
 async function withRedis<T>(use: (redis: Redis) => Promise<T>): Promise<T> {

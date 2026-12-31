@@ -98,8 +98,9 @@ const password = Config.Redacted("POSTGRES_PASSWORD").pipe(
 
 /** Starts the services, and waits until they are healthy. */
 export const start = Effect.gen(function* () {
-  yield* Docker.compose.at({ env: { POSTGRES_PASSWORD: yield* password } })
-    .run`up -d --wait --wait-timeout 60 ${names}`.pipe(
+  yield* Docker.compose.at({
+    env: { POSTGRES_DURABILITY: "off", POSTGRES_PASSWORD: yield* password },
+  }).run`up -d --wait --wait-timeout 60 ${names}`.pipe(
     Effect.catchTag("CommandFailed", ({ exitCode }) =>
       Effect.fail(new ServiceUnhealthy({ exitCode, services: names })),
     ),
@@ -107,9 +108,7 @@ export const start = Effect.gen(function* () {
   return yield* status;
 }).pipe(Effect.withSpan("Services.start"));
 
-/** Starts the services, and gives the values that connect a program to them. */
-export const environment = Effect.gen(function* () {
-  const all = yield* start;
+const connect = Effect.fnUntraced(function* (all: ReadonlyArray<Status>) {
   const portOf = (name: Name) => {
     const condition = all.find(({ service }) => service === name)?.condition;
     return condition?._tag === "Healthy"
@@ -131,7 +130,17 @@ export const environment = Effect.gen(function* () {
     POSTGRES_PASSWORD: secret,
     REDIS_PORT: yield* portOf("redis"),
   } satisfies Environment;
-}).pipe(Effect.withSpan("Services.environment"));
+});
+
+/** The values that connect a program to the services that run. It starts nothing. */
+export const connection = Effect.flatMap(status, connect).pipe(
+  Effect.withSpan("Services.connection"),
+);
+
+/** Starts the services, and gives the values that connect a program to them. */
+export const environment = Effect.flatMap(start, connect).pipe(
+  Effect.withSpan("Services.environment"),
+);
 
 export const stop = Docker.compose.run`stop ${names}`;
 

@@ -54,11 +54,41 @@ export const lint = Plan.empty.pipe(Plan.add(oxlintBuild), Plan.add(packages), P
 
 export const format = Program.run`vp fmt`;
 
-export const testWorkspace = Effect.gen(function* () {
-  const { run } = Program.at({ env: yield* Services.environment });
-  yield* run`vp test`;
-  yield* run`vp run --filter medusa test`;
-}).pipe(Effect.withSpan("Tasks.testWorkspace"));
+const services = Phase.make("services", Effect.asVoid(Services.start));
+
+// These use every processor, and the live tests have time limits. Beside the
+// Medusa tests they would finish no sooner, and could time out.
+const workspaceTests = Phase.make(
+  "workspace tests",
+  Effect.gen(function* () {
+    yield* Program.at({ env: yield* Services.connection }).run`vp test`;
+  }),
+).pipe(Phase.after(services, packages));
+
+/**
+ * One third of the Medusa test files, in a process of its own.
+ *
+ * A test flushes the Redis database of its process, so no two processes can share
+ * one, and database 0 belongs to `medusa develop`. PostgreSQL needs no such care:
+ * Medusa gives each test file a database with a unique name.
+ */
+const medusaTests = <const Shard extends 1 | 2 | 3>(shard: Shard) =>
+  Phase.make(
+    `medusa tests ${shard}/3`,
+    Effect.gen(function* () {
+      const env = { ...(yield* Services.connection), REDIS_DB: String(shard) };
+      yield* Program.at({ env }).run`vp run --filter medusa test:raw ${`--shard=${shard}/3`}`;
+    }),
+  ).pipe(Phase.after(workspaceTests));
+
+export const test = Plan.empty.pipe(
+  Plan.add(services),
+  Plan.add(packages),
+  Plan.add(workspaceTests),
+  Plan.add(medusaTests(1)),
+  Plan.add(medusaTests(2)),
+  Plan.add(medusaTests(3)),
+);
 
 export const testEndToEnd = Program.run`playwright test --config=e2e/playwright.config.ts`;
 

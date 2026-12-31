@@ -65,15 +65,20 @@ it.effect("never builds the applications after the packages fail", () => {
   }).pipe(Effect.provide(Layer.mergeAll(programs.layer, output.layer)));
 });
 
-it.effect("gives the workspace and Medusa tests the services of this worktree", () => {
+it.effect("gives each part of the Medusa tests a Redis database of its own", () => {
   const programs = Fakes.programs(({ command }) =>
     command.startsWith("docker compose ps") ? Fakes.containers() : "",
   );
+  const output = Fakes.output();
   return Effect.gen(function* () {
-    yield* Tasks.testWorkspace;
-    expect((yield* programs.calls).slice(-2)).toEqual([
-      { command: "vp test", directory: ".", env: Fakes.serviceEnvironment },
-      { command: "vp run --filter medusa test", directory: ".", env: Fakes.serviceEnvironment },
-    ]);
-  }).pipe(Effect.provide(programs.layer), Fakes.withEnv({}));
+    yield* Run.plan("test", Tasks.test, { verbose: false });
+    const tests = (yield* programs.calls).filter(({ command }) => command.includes("test:raw"));
+    expect(tests.toSorted((a, b) => a.command.localeCompare(b.command))).toEqual(
+      ["1", "2", "3"].map((shard) => ({
+        command: `vp run --filter medusa test:raw '--shard=${shard}/3'`,
+        directory: ".",
+        env: { ...Fakes.serviceEnvironment, REDIS_DB: shard },
+      })),
+    );
+  }).pipe(Effect.provide(Layer.mergeAll(programs.layer, output.layer)), Fakes.withEnv({}));
 });

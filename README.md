@@ -132,6 +132,8 @@ bun run test
 
 `bun run check` includes formatting, linting, package builds, and type checks.
 `bun run test` starts or reuses PostgreSQL and Redis for the current worktree.
+It runs the workspace tests, and then the Medusa tests in three processes. `mze`
+turns PostgreSQL durability off, so a power cut can damage a development database.
 
 Run the placeholder browser suite:
 

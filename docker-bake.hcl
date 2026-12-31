@@ -14,10 +14,6 @@ variable "SOURCE_DATE_EPOCH" {
   default = "0"
 }
 
-variable "CACHE_SCOPE" {
-  default = "local"
-}
-
 variable "CACHE_ARCH" {
   default = "amd64"
 }
@@ -36,10 +32,6 @@ variable "PLATFORM" {
 
 group "default" {
   targets = ["medusa", "storefront"]
-}
-
-group "ci" {
-  targets = ["medusa-ci", "storefront-ci"]
 }
 
 group "release" {
@@ -73,30 +65,6 @@ target "storefront" {
   inherits   = ["_common"]
   dockerfile = "apps/storefront/Dockerfile"
   tags       = ["mze-store-storefront:local"]
-}
-
-target "medusa-ci" {
-  inherits   = ["medusa"]
-  tags       = ["mze-store-medusa:pr"]
-  platforms  = [PLATFORM]
-  cache-from = [
-    "type=gha,scope=mze-store-medusa-pr-${CACHE_SCOPE}-${CACHE_ARCH}",
-    "type=gha,scope=mze-store-medusa-main-${CACHE_ARCH}",
-  ]
-  cache-to   = ["type=gha,mode=min,scope=mze-store-medusa-pr-${CACHE_SCOPE}-${CACHE_ARCH}"]
-  output     = ["type=docker"]
-}
-
-target "storefront-ci" {
-  inherits   = ["storefront"]
-  tags       = ["mze-store-storefront:pr"]
-  platforms  = [PLATFORM]
-  cache-from = [
-    "type=gha,scope=mze-store-storefront-pr-${CACHE_SCOPE}-${CACHE_ARCH}",
-    "type=gha,scope=mze-store-storefront-main-${CACHE_ARCH}",
-  ]
-  cache-to   = ["type=gha,mode=min,scope=mze-store-storefront-pr-${CACHE_SCOPE}-${CACHE_ARCH}"]
-  output     = ["type=docker"]
 }
 
 target "medusa-release" {
