@@ -73,11 +73,11 @@ A rule set determining what tax applies, resolvable down to a single Province. I
 _Avoid_: tax zone, VAT zone
 
 **Service Zone**:
-The geographic area a given set of shipping options serves, resolvable down to a single Province. Independent of both Region and Tax Region.
+The geographic area a given set of shipping options serves, resolvable down to a single Province. Independent of both Region and Tax Region. A Province is in one zone at most, and all Provinces of a zone have the same tax rate.
 _Avoid_: shipping zone, delivery area
 
 **Shipping Option**:
-One way to receive an Order inside a Service Zone, with its price: a carrier brings it, or the Shopper collects it in the shop. An Operator owns the prices.
+One way to receive an Order inside a Service Zone, with its price: a carrier brings it, or the Shopper collects it in the shop. An Operator owns the prices, and types them with the tax inside.
 _Avoid_: shipping method (Medusa's word for the option that one Cart chose), delivery type
 
 **Province**:
