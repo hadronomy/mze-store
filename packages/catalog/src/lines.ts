@@ -1,24 +1,28 @@
-import { HashMap, Option } from "effect";
+import { HashMap, Option, Schema } from "effect";
 import { Product, Variant } from "./listing";
 import type { ListingChange, Price, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
 import * as Relation from "./relation";
 
+export const Kind = Schema.Literals([
+  /** A Product that the shop did not have. `after` counts its Variants. */
+  "draft",
+  "left the shop",
+  "came back",
+  "new Variant",
+  "removed Variant",
+  "options",
+  "SKU",
+  "barcode",
+  "price",
+  /** Odoo asks for the price of the shop again, so nothing waits any more. */
+  "proposal withdrawn",
+]);
+export type Kind = typeof Kind.Type;
+
 /** One thing that changed, as an Operator reads it. */
 export interface Line {
-  readonly kind:
-    /** A Product that the shop did not have. `after` counts its Variants. */
-    | "draft"
-    | "left the shop"
-    | "came back"
-    | "new Variant"
-    | "removed Variant"
-    | "options"
-    | "SKU"
-    | "barcode"
-    | "price"
-    /** Odoo asks for the price of the shop again, so nothing waits any more. */
-    | "proposal withdrawn";
+  readonly kind: Kind;
   /** Absent when the line is about the whole Product. */
   readonly variant?: {
     readonly id: VariantId;
@@ -49,7 +53,7 @@ const values = (
   ...(after === undefined ? null : { after }),
 });
 
-const changed = (kind: Line["kind"], before: string | undefined, after: string | undefined) =>
+const changed = (kind: Kind, before: string | undefined, after: string | undefined) =>
   before === after ? [] : [{ kind, ...values(before, after) }];
 
 const pricesOf = (before: Variant, after: Variant): ReadonlyArray<Line> => {

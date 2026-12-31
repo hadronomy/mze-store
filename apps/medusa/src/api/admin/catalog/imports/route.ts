@@ -1,9 +1,6 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { CATALOG_MODULE } from "~/modules/catalog";
-import type { CatalogModuleService } from "~/modules/catalog";
-import { describeImports } from "~/catalog/log";
+import { readFilter } from "~/catalog/filter";
+import { readLog } from "~/catalog/log";
 import type { LogResponse, StartedImportResponse } from "~/api/admin/catalog/types";
 import type { CatalogLogQuery, StartCatalogImport } from "./schema";
 import { importCatalogWorkflow } from "~/workflows/import-catalog";
@@ -28,37 +25,16 @@ export async function POST(
 }
 
 const MOST_PRODUCTS = 20;
-const MOST_MATCHES = 100;
 
-/** The log: what each import changed, the newest first. `q` finds Products by name. */
+/** The log: what each import changed, the newest first. */
 export async function GET(
   req: AuthenticatedMedusaRequest<never, CatalogLogQuery>,
   res: MedusaResponse<LogResponse>,
 ): Promise<void> {
-  const { q, product_id: productId, limit, offset } = req.validatedQuery;
-  const productIds = q ? await findProducts(req.scope, q) : productId && [productId];
-  const [stored, count] = await req.scope
-    .resolve<CatalogModuleService>(CATALOG_MODULE)
-    .listLog({ ...(productIds ? { productIds } : null), limit, offset });
+  const { limit, offset, ...query } = req.validatedQuery;
+  const filter = await readFilter(req.scope, query);
 
-  res.status(200).json({
-    catalog_imports: await describeImports(req.scope, stored, {
-      ...(productIds ? { productIds } : null),
-      products: MOST_PRODUCTS,
-    }),
-    count,
-    limit,
-    offset,
-  });
-}
-
-async function findProducts(container: MedusaContainer, q: string) {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "product",
-    fields: ["id"],
-    filters: { q },
-    pagination: { take: MOST_MATCHES },
-  });
-
-  return data.map(({ id }) => id);
+  res
+    .status(200)
+    .json(await readLog(req.scope, { filter, limit, offset, products: MOST_PRODUCTS }));
 }

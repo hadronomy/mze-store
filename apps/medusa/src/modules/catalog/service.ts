@@ -3,6 +3,8 @@ import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusaj
 import { ProductId, VariantId } from "@mze-store/catalog";
 import type { History, Import } from "@mze-store/catalog";
 import type { Schema } from "effect";
+import type { Filter } from "~/catalog/filter";
+import { wantsSomeChanges } from "~/catalog/filter";
 import type { OdooConnection } from "~/catalog/odoo";
 import CatalogImport from "~/modules/catalog/models/catalog-import";
 import CatalogMapping from "~/modules/catalog/models/catalog-mapping";
@@ -159,20 +161,24 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
     return latest && latest.state !== "running" && latest.undoes === null ? latest : null;
   }
 
-  /** The log, newest first. An import that changed nothing says nothing. */
-  async listLog({
-    productIds,
-    limit,
-    offset,
-  }: {
-    productIds?: ReadonlyArray<string>;
-    limit: number;
-    offset: number;
-  }): Promise<[Array<StoredImport>, number]> {
-    return this.listAndCountCatalogImports(
-      productIds
-        ? { product_ids: { $overlap: [...productIds] } }
-        : { $or: [{ change: { $ne: null } }, { state: ["running", "failed"] }] },
+  /**
+   * The log, newest first. An import that changed nothing says nothing.
+   *
+   * The database knows the Products of an import, but not the kinds of its
+   * changes, so an import in the result can still have nothing for the filter.
+   */
+  async listLog(filter: Filter, limit: number, offset: number): Promise<Array<StoredImport>> {
+    const { products, importedAt, operators } = filter;
+
+    return this.listCatalogImports(
+      {
+        ...(products ? { product_ids: { $overlap: [...products] } } : null),
+        ...(wantsSomeChanges(filter)
+          ? { change: { $ne: null } }
+          : { $or: [{ change: { $ne: null } }, { state: ["running", "failed"] }] }),
+        ...(importedAt ? { created_at: importedAt } : null),
+        ...(operators ? { started_by: [...operators] } : null),
+      },
       { take: limit, skip: offset, order: { created_at: "DESC" } },
     );
   }

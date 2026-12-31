@@ -3,38 +3,68 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { Lines, Listing } from "@mze-store/catalog";
 import type { ListingChange, Variant } from "@mze-store/catalog";
 import { Schema } from "effect";
-import type { LogEntry, LogLine, LogProduct } from "~/api/admin/catalog/types";
+import type { LogEntry, LogLine, LogProduct, LogResponse } from "~/api/admin/catalog/types";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import type { StoredImport } from "~/modules/catalog/service";
+import { wantsSomeChanges } from "./filter";
+import type { Filter } from "./filter";
 import { findSettings, readRecords } from "./shop";
 
 const decodeChange = Schema.decodeUnknownSync(Listing.Change);
 
 interface Wanted {
-  /** Only what happened to these Products. */
-  readonly productIds?: ReadonlyArray<string>;
+  readonly filter: Filter;
   /** The most Products to show for each import. */
   readonly products: number;
 }
+
+/** The most imports that one request looks through, so a rare filter cannot read the whole log at once. */
+const MOST_IMPORTS = 200;
+
+/** One page of the log. It can be short, or empty, before the end of the log: `next_offset` tells. */
+export async function readLog(
+  container: MedusaContainer,
+  { limit, offset, ...wanted }: Wanted & { limit: number; offset: number },
+): Promise<LogResponse> {
+  const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
+  const entries: Array<LogEntry> = [];
+  // One more than a page, to know whether another page follows.
+  const batch = limit + 1;
+
+  for (let start = offset; ; start += batch) {
+    const stored = await catalog.listLog(wanted.filter, batch, start);
+    for (const entry of await describeImports(container, stored, wanted)) {
+      if (entries.length === limit) {
+        return { catalog_imports: entries, next_offset: start + indexOf(stored, entry) };
+      }
+      entries.push(entry);
+    }
+    if (stored.length < batch) {
+      return { catalog_imports: entries, next_offset: null };
+    }
+    if (start + batch - offset >= MOST_IMPORTS) {
+      return { catalog_imports: entries, next_offset: start + batch };
+    }
+  }
+}
+
+const indexOf = (stored: ReadonlyArray<StoredImport>, { id }: LogEntry) =>
+  stored.findIndex((record) => record.id === id);
 
 /** Turns stored imports into what an Operator reads, with the names of today. */
 export async function describeImports(
   container: MedusaContainer,
   imports: ReadonlyArray<StoredImport>,
-  { productIds, products }: Wanted,
+  { filter, products }: Wanted,
 ): Promise<Array<LogEntry>> {
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
-  const only = productIds && new Set(productIds);
-  const entries = imports.map((record) => {
-    const groups = record.change === null ? [] : Lines.of(decodeChange(record.change));
-    const matching = groups.filter(({ product }) => !only || only.has(product));
-    return { record, count: matching.length, shown: matching.slice(0, products) };
-  });
+  const found = imports.map((record) => ({ record, groups: findGroups(record, filter) }));
   const [names, operators, undoable] = await Promise.all([
     readNames(
       container,
-      entries.flatMap(({ shown }) => shown),
+      // Only the shop knows what became of a proposal, so that filter needs every Product.
+      found.flatMap(({ groups }) => (filter.proposal ? groups : groups.slice(0, products))),
     ),
     readOperators(
       container,
@@ -43,19 +73,57 @@ export async function describeImports(
     catalog.undoableImport(),
   ]);
 
-  return entries.map(({ record, count, shown }) => ({
-    id: record.id,
-    state: record.state,
-    undoes: record.undoes,
-    problems: record.problems,
-    error: record.error,
-    started_at: record.created_at.toISOString(),
-    operator: operators.get(record.started_by) ?? null,
-    can_undo: record.id === undoable?.id,
-    products: named(shown, names),
-    product_count: count,
-  }));
+  return found.flatMap(({ record, groups: all }) => {
+    const groups = filter.proposal
+      ? keepLines(all, (line) => withFate(line, names.variants).proposal === filter.proposal)
+      : all;
+    if (groups.length === 0 && wantsSomeChanges(filter)) {
+      return [];
+    }
+
+    return {
+      id: record.id,
+      state: record.state,
+      undoes: record.undoes,
+      problems: record.problems,
+      error: record.error,
+      started_at: record.created_at.toISOString(),
+      operator: operators.get(record.started_by) ?? null,
+      can_undo: record.id === undoable?.id,
+      products: named(groups.slice(0, products), names),
+      product_count: groups.length,
+    };
+  });
 }
+
+function findGroups(
+  { change }: StoredImport,
+  { products, kinds, proposal }: Filter,
+): ReadonlyArray<Lines.Group> {
+  if (change === null) {
+    return [];
+  }
+  const groups = Lines.of(decodeChange(change)).filter(
+    ({ product }) => products?.has(product) ?? true,
+  );
+
+  return kinds || proposal
+    ? keepLines(
+        groups,
+        ({ kind, waits }) => (kinds?.has(kind) ?? true) && (!proposal || waits === true),
+      )
+    : groups;
+}
+
+const keepLines = (
+  groups: ReadonlyArray<Lines.Group>,
+  isWanted: (line: Lines.Line) => boolean,
+): ReadonlyArray<Lines.Group> =>
+  groups.flatMap((group) => {
+    const lines = group.lines.filter(isWanted);
+
+    return lines.length === 0 ? [] : { ...group, lines };
+  });
 
 /** Turns a change that nobody made yet into the same form. */
 export async function describeChange(
@@ -65,28 +133,30 @@ export async function describeChange(
 ) {
   const groups = Lines.of(change);
   const shown = groups.slice(0, products);
-  const { titles } = await readNames(container, shown);
+  const names = await readNames(container, shown);
 
   return {
-    products: named(shown, { titles, variants: new Map() }),
+    // Nothing waits yet, so there is no proposal to follow.
+    products: named(shown, { ...names, variants: new Map() }),
     product_count: groups.length,
   };
 }
 
 interface Names {
-  readonly titles: ReadonlyMap<string, string>;
+  readonly products: ReadonlyMap<string, Pick<LogProduct, "title" | "thumbnail">>;
   /** The Variants as they are now, to tell what became of a proposal. */
   readonly variants: ReadonlyMap<string, Variant>;
 }
 
 const named = (
   groups: ReadonlyArray<Lines.Group>,
-  { titles, variants }: Names,
+  { products, variants }: Names,
 ): ReadonlyArray<LogProduct> =>
   groups
     .map(({ product, title, lines }) => ({
       id: product,
-      title: titles.get(product) ?? title ?? "Deleted Product",
+      title: products.get(product)?.title ?? title ?? "Deleted Product",
+      thumbnail: products.get(product)?.thumbnail ?? null,
       lines: lines.map((line) => withFate(line, variants)),
     }))
     .toSorted(Lines.byTitle);
@@ -109,12 +179,19 @@ async function readNames(
 ): Promise<Names> {
   const ids = [...new Set(groups.map(({ product }) => product))];
   if (ids.length === 0) {
-    return { titles: new Map(), variants: new Map() };
+    return { products: new Map(), variants: new Map() };
   }
-  const { Product, Variant } = await readRecords(container, await findSettings(container), ids);
+  const [{ Variant }, { data: products }] = await Promise.all([
+    findSettings(container).then((settings) => readRecords(container, settings, ids)),
+    container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product",
+      fields: ["id", "title", "thumbnail"],
+      filters: { id: ids },
+    }),
+  ]);
 
   return {
-    titles: new Map(Product.map(({ id, title }) => [id, title])),
+    products: new Map(products.map((product) => [product.id, product])),
     variants: new Map(Variant.map((variant) => [variant.id, variant])),
   };
 }

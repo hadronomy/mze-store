@@ -39,6 +39,7 @@ export type LogLine = Lines.Line & {
 export interface LogProduct {
   readonly id: string;
   readonly title: string;
+  readonly thumbnail: string | null;
   readonly lines: ReadonlyArray<LogLine>;
 }
 
@@ -52,9 +53,8 @@ export interface LogEntry extends ImportState {
 
 export interface LogResponse {
   readonly catalog_imports: ReadonlyArray<LogEntry>;
-  readonly count: number;
-  readonly limit: number;
-  readonly offset: number;
+  /** Where the next page starts. `null` at the end of the log. */
+  readonly next_offset: number | null;
 }
 
 /** One Price Proposal. `null` means no price. */
@@ -77,11 +77,14 @@ export interface CompleteDraft {
   readonly prices: ReadonlyArray<number>;
 }
 
+/** Each count is about the whole shop, and each list holds only what the filters ask for. */
 export interface OverviewResponse {
   readonly currency_code: string;
   readonly waiting: ReadonlyArray<WaitingPrice>;
+  readonly waiting_count: number;
   readonly drafts: {
     readonly complete: ReadonlyArray<CompleteDraft>;
+    readonly complete_count: number;
     readonly incomplete_count: number;
   };
   readonly problems: Problems;
