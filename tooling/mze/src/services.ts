@@ -68,7 +68,9 @@ export const status = Effect.gen(function* () {
   return names.map((service): Status => {
     const { Healthy, Stopped, Unhealthy } = Condition.cases;
     const container = containers.find(({ Service }) => Service === service);
-    if (container === undefined) return { condition: Stopped.make({}), service };
+    if (container === undefined) {
+      return { condition: Stopped.make({}), service };
+    }
     if (container.Health !== "healthy") {
       return { condition: Unhealthy.make({ health: container.Health }), service };
     }

@@ -20,10 +20,18 @@ const programs = (
   ) => string | Effect.Effect<string, Program.Error> = () => "",
 ) =>
   Fakes.programs(({ command, directory }) => {
-    if (command === "portless --version") return "portless 0.15.5\n";
-    if (command.startsWith("docker compose ps")) return Fakes.containers();
-    if (command.startsWith("varlock")) return contract;
-    if (!command.startsWith("portless")) return "";
+    if (command === "portless --version") {
+      return "portless 0.15.5\n";
+    }
+    if (command.startsWith("docker compose ps")) {
+      return Fakes.containers();
+    }
+    if (command.startsWith("varlock")) {
+      return contract;
+    }
+    if (!command.startsWith("portless")) {
+      return "";
+    }
     return application(directory === "apps/medusa" ? "medusa" : "storefront");
   });
 

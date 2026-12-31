@@ -60,10 +60,10 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
       <h1 className="mb-6 text-center text-3xl font-bold">Create Account</h1>
 
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          await form.handleSubmit();
+          void form.handleSubmit();
         }}
         className="space-y-4"
       >

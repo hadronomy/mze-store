@@ -11,7 +11,7 @@ const executablePath = [
   .filter(Boolean)
   .join(delimiter);
 
-function runVitePlus(arguments_: string[]) {
+function runVitePlus(arguments_: Array<string>) {
   execFileSync(process.execPath, [vitePlusCli, ...arguments_], {
     cwd: workspaceRoot,
     env: { ...process.env, PATH: executablePath },
@@ -21,14 +21,5 @@ function runVitePlus(arguments_: string[]) {
 
 export function setup() {
   process.env.PATH = executablePath;
-  runVitePlus([
-    "run",
-    "--filter",
-    "@mze-store/territory",
-    "--filter",
-    "@mze-store/auth",
-    "--filter",
-    "@mze-store/oxlint",
-    "build",
-  ]);
+  runVitePlus(["run", "--filter", "@mze-store/territory", "--filter", "@mze-store/auth", "build"]);
 }

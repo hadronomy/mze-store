@@ -13,13 +13,10 @@ The catalog pins `typescript@7.1.2` for every workspace.
 - `tooling/mze` runs `effect-tsgo tsc --noEmit`. This command adds the Effect
   diagnostics without a change to `node_modules`, so the package needs no
   install hook.
-- `tooling/oxlint` resolves modules through `typescript/sync`. It uses the native
-  `@oxlint/plugins` API, and the `effect-oxlint` fork is gone.
 - `apps/medusa` installs `@typescript/typescript6` for `ts-node`, which loads the
   backend source and needs the TypeScript 6 library. Its own type checks use 7.1.
 
-Vite+ pins Oxlint, Oxfmt, Vite, Rolldown and Vitest as one set. `@oxlint/plugins`
-must equal the bundled Oxlint. A test compares them.
+Vite+ pins Oxlint, Oxfmt, Vite, Rolldown and Vitest as one set.
 
 ## Effect diagnostics
 

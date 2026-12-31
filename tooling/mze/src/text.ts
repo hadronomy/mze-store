@@ -39,7 +39,9 @@ export const fail = span("fail");
 type Part = string | number | Span | Line;
 
 const spansOf = (part: Part): Line => {
-  if (Predicate.isString(part) || Predicate.isNumber(part)) return [plain(`${part}`)];
+  if (Predicate.isString(part) || Predicate.isNumber(part)) {
+    return [plain(`${part}`)];
+  }
   return "tone" in part ? [part] : part;
 };
 
@@ -91,14 +93,18 @@ export const upTo = (column: number, spans: Line): Line => [
 
 /** Cuts text that is too long for its place, and shows that it did. */
 export const cut = (text: string, size: number): string => {
-  if (size <= 1) return "";
+  if (size <= 1) {
+    return "";
+  }
   return text.length <= size ? text : `${text.slice(0, size - 1)}…`;
 };
 
 /** A duration for a person, such as `47.5s` or `3m 28s`. */
 export const elapsed = (millis: number): string => {
   const tenths = Math.round(millis / 100);
-  if (tenths < 600) return `${(tenths / 10).toFixed(1)}s`;
+  if (tenths < 600) {
+    return `${(tenths / 10).toFixed(1)}s`;
+  }
   const seconds = Math.round(millis / 1000);
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
 };

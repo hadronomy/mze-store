@@ -1,4 +1,5 @@
-import { Chalk, chalkStderr, type ChalkInstance } from "chalk";
+import { Chalk, chalkStderr } from "chalk";
+import type { ChalkInstance } from "chalk";
 import {
   Context,
   Effect,
@@ -13,7 +14,8 @@ import {
 } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
-import { type Line, paint } from "./text.ts";
+import { paint } from "./text.ts";
+import type { Line } from "./text.ts";
 
 export type StreamName = "stderr" | "stdout";
 

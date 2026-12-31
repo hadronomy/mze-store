@@ -13,7 +13,7 @@
   "ignoreBinaries": ["auth", "drizzle-kit", "jest", "medusa", "portless", "tsc", "tsc-alias", "vp"],
   "workspaces": {
     ".": {
-      "entry": ["vite.config.ts", "e2e/**/*.ts"],
+      "entry": ["vite.config.ts", "e2e/**/*.ts", "tooling/lint/**/*.ts"],
       "project": ["e2e/**/*.ts"]
     },
     "apps/medusa": {
@@ -59,10 +59,6 @@
       "entry": ["**/*.ts"],
       "project": ["**/*.ts"],
       "ignoreDependencies": ["@effect/language-service"]
-    },
-    "tooling/oxlint": {
-      "entry": ["vite.config.ts", "src/**/*.ts", "test/**/*.ts"],
-      "project": ["*.{json,ts}", "src/**/*.ts", "test/**/*.ts"]
     }
   }
 }

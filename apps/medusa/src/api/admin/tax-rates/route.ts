@@ -1,12 +1,13 @@
+import { refetchEntities } from "@medusajs/framework/http";
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import type { CreateTaxRateDTO, HttpTypes } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, remoteQueryObjectFromString } from "@medusajs/framework/utils";
+import type { CreateTaxRateDTO, HttpTypes, PaginatedResponse } from "@medusajs/framework/types";
 import { createTaxRateWithAudit } from "~/workflows/tax-rate-audit-operations";
 import { operationIdFromRequest, refetchTaxRate } from "~/api/admin/tax-rate-audit";
+import type { TaxRate } from "~/api/admin/tax-rate-audit";
 
 export async function POST(
   req: AuthenticatedMedusaRequest<HttpTypes.AdminCreateTaxRate, HttpTypes.SelectParams>,
-  res: MedusaResponse<HttpTypes.AdminTaxRateResponse>,
+  res: MedusaResponse<{ tax_rate: TaxRate }>,
 ): Promise<void> {
   const actorId = req.auth_context.actor_id;
   const operationId = operationIdFromRequest(req, "tax-rate:create");
@@ -27,22 +28,18 @@ export async function POST(
 
 export async function GET(
   req: AuthenticatedMedusaRequest<HttpTypes.AdminTaxRateListParams>,
-  res: MedusaResponse<HttpTypes.AdminTaxRateListResponse>,
+  res: MedusaResponse<PaginatedResponse<{ tax_rates: Array<TaxRate> }>>,
 ): Promise<void> {
-  const remoteQuery = req.scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY);
-  const { rows: tax_rates, metadata } = await remoteQuery(
-    remoteQueryObjectFromString({
-      entryPoint: "tax_rate",
-      variables: {
-        filters: req.filterableFields,
-        ...req.queryConfig.pagination,
-      },
-      fields: req.queryConfig.fields,
-    }),
-  );
+  const { data, metadata } = await refetchEntities({
+    entity: "tax_rate",
+    idOrFilter: req.filterableFields,
+    scope: req.scope,
+    fields: req.queryConfig.fields,
+    pagination: req.queryConfig.pagination,
+  });
 
   res.status(200).json({
-    tax_rates,
+    tax_rates: data,
     count: metadata.count,
     offset: metadata.skip,
     limit: metadata.take,

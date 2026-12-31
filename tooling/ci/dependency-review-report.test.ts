@@ -45,7 +45,7 @@ it("reports dependency licenses without turning them into policy", async () => {
   ]);
 
   expect(summary).toContain("License findings are report-only");
-  expect(summary).toContain("example\\|package");
+  expect(summary).toContain(String.raw`example\|package`);
   expect(summary).toContain("development");
   expect(summary).toContain("unknown-license | 4.5.6 | unknown | unknown");
 });

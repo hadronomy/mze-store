@@ -16,7 +16,8 @@ import { parseEnv } from "node:util";
 import { Output } from "./output.ts";
 import { help } from "./problem.ts";
 import { Program } from "./program.ts";
-import { type Application, applications, Repository } from "./repository.ts";
+import { applications, Repository } from "./repository.ts";
+import type { Application } from "./repository.ts";
 import type { Services } from "./services.ts";
 import { View } from "./view.ts";
 
@@ -166,11 +167,19 @@ export const inspect = Effect.fn("Environment.inspect")(function* (application: 
   const sourceOf = (name: string, hasValue: boolean): Source => {
     const { Default, File, Rejected, Services, Shell, Unset } = Source.cases;
     const reason = report.errors?.configItems?.[name];
-    if (reason !== undefined) return Rejected.make({ reason });
-    if (name in SERVICE_VALUES) return Services.make({});
-    if (report.overrideKeys.includes(name)) return Shell.make({});
+    if (reason !== undefined) {
+      return Rejected.make({ reason });
+    }
+    if (name in SERVICE_VALUES) {
+      return Services.make({});
+    }
+    if (report.overrideKeys.includes(name)) {
+      return Shell.make({});
+    }
     const file = files.find(({ names }) => names.has(name));
-    if (file !== undefined) return File.make({ path: file.path });
+    if (file !== undefined) {
+      return File.make({ path: file.path });
+    }
     return hasValue ? Default.make({}) : Unset.make({});
   };
 
@@ -217,7 +226,9 @@ const readValue = Effect.fnUntraced(function* (variable: string) {
       Effect.catchTag("QuitError", () => Effect.interrupt),
     );
   }
-  if (yield* stdio.stdinIsTerminal) return "";
+  if (yield* stdio.stdinIsTerminal) {
+    return "";
+  }
   const text = yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString);
   return text.replace(/\r?\n$/, "");
 });
@@ -226,7 +237,9 @@ const readValue = Effect.fnUntraced(function* (variable: string) {
 export const assign = (text: string, name: string, value: string): string => {
   const line = `${name}='${value}'`;
   const existing = new RegExp(`^(?:export\\s+)?${name}\\s*=.*$`, "m");
-  if (existing.test(text)) return text.replace(existing, () => line);
+  if (existing.test(text)) {
+    return text.replace(existing, () => line);
+  }
   return `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${line}\n`;
 };
 
@@ -249,11 +262,17 @@ export const set = Effect.fn("Environment.set")(function* (variable: string) {
   const repository = yield* Repository.Service;
 
   const owners = (yield* list).filter(({ name }) => name === variable);
-  if (owners.length === 0) return yield* new VariableUnknown({ variable });
-  if (variable in SERVICE_VALUES) return yield* new VariableOwnedByServices({ variable });
+  if (owners.length === 0) {
+    return yield* new VariableUnknown({ variable });
+  }
+  if (variable in SERVICE_VALUES) {
+    return yield* new VariableOwnedByServices({ variable });
+  }
 
   const value = yield* readValue(variable);
-  if (value === "") return yield* new ValueMissing({ variable });
+  if (value === "") {
+    return yield* new ValueMissing({ variable });
+  }
   // Single quotes keep `$` and `#` literal in an env file, but have no escape.
   if (/['\r\n]/.test(value)) {
     return yield* new ValueRejected({
@@ -267,7 +286,9 @@ export const set = Effect.fn("Environment.set")(function* (variable: string) {
     Effect.fnUntraced(function* ({ application }) {
       const report = yield* load(application, { [variable]: value });
       const reason = report.errors?.configItems?.[variable];
-      if (reason !== undefined) return yield* new ValueRejected({ reason, variable });
+      if (reason !== undefined) {
+        return yield* new ValueRejected({ reason, variable });
+      }
     }),
     { concurrency: "unbounded", discard: true },
   );
@@ -279,7 +300,7 @@ export const set = Effect.fn("Environment.set")(function* (variable: string) {
       const file = repository.resolve(path);
       const current = (yield* fs.exists(file)) ? yield* fs.readFileString(file) : "";
       yield* fs.writeFileString(file, assign(current, variable, value), { mode: 0o600 });
-      return { application, isShadowed: source._tag === "Shell", name: variable, path };
+      return { application, isShadowed: Source.guards.Shell(source), name: variable, path };
     }),
     { concurrency: "unbounded" },
   );

@@ -41,8 +41,8 @@ export default function AccountMenu() {
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
-            onClick={async () => {
-              await authClient.signOut({
+            onClick={() => {
+              void authClient.signOut({
                 fetchOptions: {
                   onSuccess: async () => {
                     await navigate({

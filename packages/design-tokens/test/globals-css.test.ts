@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
@@ -14,15 +13,7 @@ import { color } from "~/color";
  * silently. These tests turn that into a failed build. See ADR-0024.
  */
 
-const globalsPath = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "ui",
-  "src",
-  "styles",
-  "globals.css",
-);
+const globalsPath = join(import.meta.dirname, "..", "..", "ui", "src", "styles", "globals.css");
 const globals = readFileSync(globalsPath, "utf8");
 
 /** Declaration bodies only — comments and selectors are not values. */
@@ -81,7 +72,7 @@ describe("globals.css stays a mapping, not a palette", () => {
 });
 
 describe("the generated stylesheet", () => {
-  const themePath = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "theme.css");
+  const themePath = join(import.meta.dirname, "..", "dist", "theme.css");
 
   it("declares every brand primitive", () => {
     const theme = readFileSync(themePath, "utf8");

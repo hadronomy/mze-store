@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
@@ -15,7 +14,7 @@ import { fontFile, fontStack } from "~/type";
  */
 
 const globals = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "..", "..", "ui", "src", "styles", "globals.css"),
+  join(import.meta.dirname, "..", "..", "ui", "src", "styles", "globals.css"),
   "utf8",
 );
 
@@ -35,7 +34,9 @@ const imported = new Set(
 function stylesheetFor(font: (typeof fontFile)[number]): string {
   const [scope, name] = font.source.split("/");
   const packageName = `${scope}/${name}`;
-  if (scope === "@fontsource-variable") return `${packageName}/index.css`;
+  if (scope === "@fontsource-variable") {
+    return `${packageName}/index.css`;
+  }
   return `${packageName}/${font.weight}${font.style === "italic" ? "-italic" : ""}.css`;
 }
 

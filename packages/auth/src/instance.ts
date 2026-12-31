@@ -1,5 +1,6 @@
 import { createDb } from "@mze-store/db";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- Varlock writes this file beside the schema.
 import { ENV } from "../env";
 import { createAuth } from "./index";
 

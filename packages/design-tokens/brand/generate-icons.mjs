@@ -15,10 +15,9 @@
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const source = join(here, "icon.svg");
 
 /** Warm paper, matching --mze-paper. Opaque targets must not be pure white. */

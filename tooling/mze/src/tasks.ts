@@ -11,17 +11,19 @@ import { Services } from "./services.ts";
  */
 export const vp = Program.within`vp run --log grouped`;
 
-const oxlintBuild = Phase.make("oxlint plugin", vp.run`--filter @mze-store/oxlint build`);
-// Vite+ builds the plugin as a prerequisite of its type check.
-const oxlintTypes = Phase.make("oxlint plugin", vp.run`--filter @mze-store/oxlint check-types`);
-
 // The workspace `types` condition points into `dist/`, so `tsc` and type-aware
 // lint read built declarations and never the source of a package.
 const packages = Phase.make("packages", vp.run`--filter './packages/*' build`);
 
 const apps = Phase.make("apps", vp.run`--filter './apps/*' build`).pipe(Phase.after(packages));
 
-const toolingTypes = Phase.make("tooling types", vp.run`--filter @mze-store/mze check-types`);
+const toolingTypes = Phase.make(
+  "tooling types",
+  Effect.all([vp.run`--filter @mze-store/mze check-types`, Program.run`tsc -p tooling/lint`], {
+    concurrency: "unbounded",
+    discard: true,
+  }),
+);
 
 const packageTypes = Phase.make("package types", vp.run`--filter './packages/*' check-types`).pipe(
   Phase.after(packages),
@@ -34,15 +36,14 @@ const appTypes = Phase.make("app types", vp.run`--filter './apps/*' check-types`
 // One run reports every format and lint failure. Type-aware lint reads
 // `.medusa/types` while the Medusa type check replaces it, so it waits.
 const formatAndLint = Phase.make("format and lint", Program.run`vp check --continue-on-error`).pipe(
-  Phase.after(oxlintTypes, appTypes),
+  Phase.after(appTypes),
 );
 
-const linting = Phase.make("lint", Program.run`vp lint`).pipe(Phase.after(oxlintBuild, packages));
+const linting = Phase.make("lint", Program.run`vp lint`).pipe(Phase.after(packages));
 
-export const build = Plan.empty.pipe(Plan.add(oxlintBuild), Plan.add(packages), Plan.add(apps));
+export const build = Plan.empty.pipe(Plan.add(packages), Plan.add(apps));
 
 export const check = Plan.empty.pipe(
-  Plan.add(oxlintTypes),
   Plan.add(packages),
   Plan.add(toolingTypes),
   Plan.add(packageTypes),
@@ -50,7 +51,7 @@ export const check = Plan.empty.pipe(
   Plan.add(formatAndLint),
 );
 
-export const lint = Plan.empty.pipe(Plan.add(oxlintBuild), Plan.add(packages), Plan.add(linting));
+export const lint = Plan.empty.pipe(Plan.add(packages), Plan.add(linting));
 
 export const format = Program.run`vp fmt`;
 

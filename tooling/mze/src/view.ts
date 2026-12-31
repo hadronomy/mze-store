@@ -1,4 +1,4 @@
-import { Array, Data, Effect, Option, Runtime, Schema } from "effect";
+import { Array, Data, Effect, Match, Option, Runtime, Schema } from "effect";
 
 import {
   bad as badSpan,
@@ -6,17 +6,16 @@ import {
   elapsed,
   empty,
   fail,
-  type Line,
   line,
   ok as okSpan,
   pass,
   prose,
   quiet,
-  type Span,
   strong,
   upTo,
   warn,
 } from "./text.ts";
+import type { Line, Span } from "./text.ts";
 
 /** What is true of one thing. Only `Ok` can omit the reason, so nobody sees a mark without one. */
 export type State = Data.TaggedEnum<{
@@ -146,14 +145,18 @@ const GUTTER = 2;
 
 /** Splits text between its words. A word that is longer than the size stays complete. */
 const wrap = (text: string, size: number): ReadonlyArray<string> =>
-  text.split("\n").flatMap((source) =>
-    source.split(" ").reduce<ReadonlyArray<string>>((lines, word) => {
+  text.split("\n").flatMap((source) => {
+    const lines: Array<string> = [];
+    for (const word of source.split(" ")) {
       const last = lines.at(-1);
-      return last === undefined || `${last} ${word}`.length > size
-        ? [...lines, word]
-        : [...lines.slice(0, -1), `${last} ${word}`];
-    }, []),
-  );
+      if (last === undefined || `${last} ${word}`.length > size) {
+        lines.push(word);
+      } else {
+        lines[lines.length - 1] = `${last} ${word}`;
+      }
+    }
+    return lines;
+  });
 
 /** The answer for a person: one strip for each group, then what needs attention, then the facts. Things with one reason are one remark. */
 const picture = (self: Outcome, columns: number): ReadonlyArray<Line> => {
@@ -163,15 +166,19 @@ const picture = (self: Outcome, columns: number): ReadonlyArray<Line> => {
 
   const board = self.groups.flatMap((group) => {
     const all = inGroup(group);
-    if (all.length === 0) return [];
+    if (all.length === 0) {
+      return [];
+    }
     const head = line`  ${strong(group.padEnd(names))}  ${quiet(String(all.length).padStart(3))}  `;
     return [line`${head}${all.map(({ state }) => cells[state._tag])}`];
   });
 
   const remark = (things: Array.NonEmptyReadonlyArray<Remarkable>): ReadonlyArray<Line> => {
     const { group, state } = things[0];
-    const tone = state._tag === "Bad" ? badSpan : warn;
-    const help = state._tag === "Bad" ? Option.toArray(state.help) : [];
+    const { help, tone } = Match.valueTags(state, {
+      Bad: (bad) => ({ help: Option.toArray(bad.help), tone: badSpan }),
+      Notice: () => ({ help: [], tone: warn }),
+    });
     return [
       ...wrap(things.map(({ name }) => name).join(", "), columns - start).map((text) => [
         strong(text),
@@ -195,7 +202,7 @@ const picture = (self: Outcome, columns: number): ReadonlyArray<Line> => {
 
   const facts = self.groups.flatMap((group) => {
     const known = inGroup(group).flatMap(({ name, state }) =>
-      state._tag === "Ok" && Option.isSome(state.fact) ? [{ name, text: state.fact.value }] : [],
+      State.$is("Ok")(state) && Option.isSome(state.fact) ? [{ name, text: state.fact.value }] : [],
     );
     const column = Math.max(0, ...known.map(({ name }) => name.length)) + GUTTER;
     return known.map(({ name, text }, index) => {

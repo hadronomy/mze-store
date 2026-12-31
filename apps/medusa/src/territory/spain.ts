@@ -1,4 +1,5 @@
-import { country as SPAIN, type ProvinceCode } from "@mze-store/territory/spain";
+import { country as SPAIN } from "@mze-store/territory/spain";
+import type { ProvinceCode } from "@mze-store/territory/spain";
 import type { ProvinceTaxRegime, TaxRegime, TerritoryDeclaration } from "./declaration";
 
 /**
@@ -36,7 +37,7 @@ export const PENINSULAR_VAT: TaxRegime = {
 };
 
 /** The two Canarian Provinces. IGIC applies to both. */
-export const CANARIAS_PROVINCES = ["es-gc", "es-tf"] as const satisfies readonly ProvinceCode[];
+export const CANARIAS_PROVINCES = ["es-gc", "es-tf"] as const satisfies ReadonlyArray<ProvinceCode>;
 
 export const CANARIAS_IGIC = {
   name: "IGIC tipo general",
@@ -57,9 +58,9 @@ export const CANARIAS_IGIC = {
  * adds the same Provinces to a Service Zone in the admin, under
  * Settings → Locations & Shipping. The seed never edits a zone that exists.
  */
-export const PROVINCE_TAX_REGIMES = [
-  CANARIAS_IGIC,
-] as const satisfies readonly ProvinceTaxRegime<ProvinceCode>[];
+export const PROVINCE_TAX_REGIMES = [CANARIAS_IGIC] as const satisfies ReadonlyArray<
+  ProvinceTaxRegime<ProvinceCode>
+>;
 
 /**
  * Ceuta and Melilla, which use IPSI. This is a third regime, and the seed
@@ -67,7 +68,7 @@ export const PROVINCE_TAX_REGIMES = [
  * not ship there yet. Until a regime exists, both Provinces use the
  * country-level Tax Region and pay peninsular VAT.
  */
-export const IPSI_PROVINCES = ["es-ce", "es-ml"] as const satisfies readonly ProvinceCode[];
+export const IPSI_PROVINCES = ["es-ce", "es-ml"] as const satisfies ReadonlyArray<ProvinceCode>;
 
 /**
  * Every Spanish Province under peninsular VAT, by ISO 3166-2 code.
@@ -129,7 +130,7 @@ export const PENINSULAR_PROVINCES = [
   "es-vi",
   "es-z",
   "es-za",
-] as const satisfies readonly ProvinceCode[];
+] as const satisfies ReadonlyArray<ProvinceCode>;
 
 /** The starting state for the Spanish Region, Tax Regions, and Service Zones. */
 export const SPAIN_DECLARATION = {

@@ -1,8 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { ProvinceCode } from "@mze-store/territory/spain";
 import { z } from "@medusajs/framework/zod";
-import { seedTerritoryProbe, type SeededProbe } from "~/territory/probe";
-import { seedTerritory, type SeededTerritory } from "~/territory/seed";
+import { seedTerritoryProbe } from "~/territory/probe";
+import type { SeededProbe } from "~/territory/probe";
+import { seedTerritory } from "~/territory/seed";
+import type { SeededTerritory } from "~/territory/seed";
 import { CURRENCY, SPAIN, SPAIN_DECLARATION } from "~/territory/spain";
 
 jest.setTimeout(120 * 1000);
@@ -60,6 +62,8 @@ const startStripeEmulator = async () => {
   return createEmulator({ service: "stripe", port: 0 });
 };
 
+const loadNock = async () => (await import("nock")).default;
+
 type StripeEmulator = Awaited<ReturnType<typeof startStripeEmulator>>;
 
 medusaIntegrationTestRunner({
@@ -67,11 +71,11 @@ medusaIntegrationTestRunner({
     let seeded: SeededTerritory;
     let probe: SeededProbe;
     let stripeEmulator: StripeEmulator;
-    let nock: typeof import("nock", { with: { "resolution-mode": "import" } }).default;
+    let nock: Awaited<ReturnType<typeof loadNock>>;
     let capturedPaymentSessionId: string | undefined;
 
     beforeAll(async () => {
-      nock = (await import("nock")).default;
+      nock = await loadNock();
       stripeEmulator = await startStripeEmulator();
       seeded = await seedTerritory(getContainer(), SPAIN_DECLARATION);
       probe = await seedTerritoryProbe(getContainer(), seeded);

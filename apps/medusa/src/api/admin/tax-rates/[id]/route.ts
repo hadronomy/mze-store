@@ -1,17 +1,14 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { HttpTypes, UpdateTaxRateDTO } from "@medusajs/framework/types";
-import {
-  ContainerRegistrationKeys,
-  MedusaError,
-  remoteQueryObjectFromString,
-} from "@medusajs/framework/utils";
+import { MedusaError } from "@medusajs/framework/utils";
 import { deleteTaxRatesWorkflow } from "@medusajs/medusa/core-flows";
 import { operationIdFromRequest, refetchTaxRate } from "~/api/admin/tax-rate-audit";
 import { updateTaxRateWithAudit } from "~/workflows/tax-rate-audit-operations";
+import type { TaxRate } from "~/api/admin/tax-rate-audit";
 
 export async function POST(
   req: AuthenticatedMedusaRequest<HttpTypes.AdminUpdateTaxRate, HttpTypes.SelectParams>,
-  res: MedusaResponse<HttpTypes.AdminTaxRateResponse>,
+  res: MedusaResponse<{ tax_rate: TaxRate }>,
 ): Promise<void> {
   const id = req.params.id;
   if (!id) {
@@ -35,21 +32,14 @@ export async function POST(
 
 export async function GET(
   req: AuthenticatedMedusaRequest<HttpTypes.AdminGetTaxRateParams>,
-  res: MedusaResponse<HttpTypes.AdminTaxRateResponse>,
+  res: MedusaResponse<{ tax_rate: TaxRate }>,
 ): Promise<void> {
   const id = req.params.id;
   if (!id) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Tax Rate ID is required.");
   }
 
-  const remoteQuery = req.scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY);
-  const [taxRate] = await remoteQuery(
-    remoteQueryObjectFromString({
-      entryPoint: "tax_rate",
-      variables: { id },
-      fields: req.queryConfig.fields,
-    }),
-  );
+  const taxRate = await refetchTaxRate(id, req.scope, req.queryConfig.fields);
 
   res.status(200).json({ tax_rate: taxRate });
 }

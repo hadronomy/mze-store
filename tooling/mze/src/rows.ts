@@ -1,10 +1,12 @@
 import ansiEscapes from "ansi-escapes";
-import { Data, Effect, Fiber, Option, Ref, type Scope } from "effect";
+import { Data, Effect, Fiber, Match, Option, Ref } from "effect";
+import type { Scope } from "effect";
 
 import type { Plan } from "./plan.ts";
 import { TaskLog } from "./task-log.ts";
 import { Terminal } from "./terminal.ts";
-import { bad, cut, elapsed, hint, type Line, line, ok, quiet, strong } from "./text.ts";
+import { bad, cut, elapsed, hint, line, ok, quiet, strong } from "./text.ts";
+import type { Line } from "./text.ts";
 
 /**
  * One Vite+ task that runs inside a phase.
@@ -66,7 +68,9 @@ export const applyMarkers = (
 ): ReadonlyArray<Subtask> =>
   lines.reduce<ReadonlyArray<Subtask>>((current, each) => {
     const found = TaskLog.marker(each);
-    if (found === undefined) return current;
+    if (found === undefined) {
+      return current;
+    }
     const others = current.filter(({ task }) => task !== found.task);
     return found.kind === "started"
       ? [...others, { command: found.command, task: found.task }]
@@ -169,9 +173,15 @@ export const open = Effect.fnUntraced(function* (options: {
 
   /** The new row, for the modes that write a line instead of a frame. */
   const announce = Effect.fnUntraced(function* (row: Row) {
-    if (isAnimated) return yield* draw;
-    if (row._tag !== "Running") return yield* print(frame([row], { columns: yield* columns }));
-    if (!options.verbose) return yield* print([line`  ${hint("→")} ${row.name}`]);
+    if (isAnimated) {
+      return yield* draw;
+    }
+    if (!Row.$is("Running")(row)) {
+      return yield* print(frame([row], { columns: yield* columns }));
+    }
+    if (!options.verbose) {
+      return yield* print([line`  ${hint("→")} ${row.name}`]);
+    }
     const rule = "─".repeat(Math.max(0, (yield* columns) - row.name.length - 5));
     return yield* print([line``, line`${quiet("──")} ${strong(row.name)} ${quiet(rule)}`]);
   });
@@ -185,7 +195,7 @@ export const open = Effect.fnUntraced(function* (options: {
   const logOf = (name: string) =>
     Effect.map(Ref.get(rows), (all) => {
       const row = all.find((each) => each.name === name);
-      return row?._tag === "Running" ? row.log : "";
+      return row !== undefined && Row.$is("Running")(row) ? row.log : "";
     });
 
   if (isAnimated) {
@@ -205,13 +215,20 @@ export const open = Effect.fnUntraced(function* (options: {
   // Finalizers run in reverse, so the rows settle while the cursor is hidden.
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
-      if (painter !== undefined) yield* Fiber.interrupt(painter);
+      if (painter !== undefined) {
+        yield* Fiber.interrupt(painter);
+      }
       // After an interruption, some rows never got their last event.
       const waiting = (yield* Ref.get(rows)).filter(Row.$is("Waiting"));
       const skipped = waiting.map(({ name }) => Row.Skipped({ name }));
-      for (const row of skipped) yield* replace(row.name, () => row);
-      if (isAnimated) yield* draw;
-      else yield* print(frame(skipped, { columns: yield* columns }));
+      for (const row of skipped) {
+        yield* replace(row.name, () => row);
+      }
+      if (isAnimated) {
+        yield* draw;
+      } else {
+        yield* print(frame(skipped, { columns: yield* columns }));
+      }
 
       const failed = (yield* Ref.get(rows)).find(Row.$is("Failed"));
       // Verbose printed this text as it arrived.
@@ -222,37 +239,30 @@ export const open = Effect.fnUntraced(function* (options: {
   );
 
   return {
-    report: (progress) =>
-      Effect.gen(function* () {
-        switch (progress._tag) {
-          case "Planned":
-            yield* Ref.set(
-              rows,
-              progress.phases.map((name) => Row.Waiting({ name })),
-            );
-            return isAnimated ? yield* draw : undefined;
-          case "Started":
-            return yield* become(started(progress.phase));
-          case "Skipped":
-            return yield* become(Row.Skipped({ name: progress.phase }));
-          case "Succeeded":
-            return yield* become(
-              Row.Succeeded({ elapsedMillis: progress.elapsedMillis, name: progress.phase }),
-            );
-          case "Failed":
-            return yield* become(
-              Row.Failed({
-                elapsedMillis: progress.elapsedMillis,
-                log: yield* logOf(progress.phase),
-                name: progress.phase,
-              }),
-            );
-        }
-      }),
+    report: Match.valueTags({
+      Failed: ({ elapsedMillis, phase }) =>
+        Effect.flatMap(logOf(phase), (log) =>
+          become(Row.Failed({ elapsedMillis, log, name: phase })),
+        ),
+      Planned: ({ phases }) =>
+        Effect.andThen(
+          Ref.set(
+            rows,
+            phases.map((name) => Row.Waiting({ name })),
+          ),
+          isAnimated ? draw : Effect.void,
+        ),
+      Skipped: ({ phase }) => become(Row.Skipped({ name: phase })),
+      Started: ({ phase }) => become(started(phase)),
+      Succeeded: ({ elapsedMillis, phase }) =>
+        become(Row.Succeeded({ elapsedMillis, name: phase })),
+    }),
     child: (phase, text) =>
       Effect.gen(function* () {
         const row = (yield* Ref.get(rows)).find(({ name }) => name === phase);
-        if (row?._tag !== "Running") return;
+        if (row === undefined || !Row.$is("Running")(row)) {
+          return;
+        }
         const { lines, pending } = TaskLog.takeLines(row.pending, text);
         yield* replace(row.name, () =>
           Row.Running({
@@ -263,7 +273,9 @@ export const open = Effect.fnUntraced(function* (options: {
             tail: lastLine(text) ?? row.tail,
           }),
         );
-        if (options.verbose) yield* lane.write(text);
+        if (options.verbose) {
+          yield* lane.write(text);
+        }
       }),
   };
 });

@@ -21,7 +21,7 @@ mze-store/
 │   ├── env/                   validated environment
 │   └── config/                shared tsconfig base
 └── tooling/
-    └── oxlint/                private Effect-based Oxlint plugin package
+    └── lint/                  the lint rules that the shared preset lacks
 ```
 
 **The two apps cannot share a tsconfig.** Medusa needs CJS, `Node16` resolution, and decorators; the storefront needs ESM and `Bundler`. `packages/config` carries only the strictness flags they agree on; each app overrides module resolution. Unifying these is the most likely way to break the workspace — and it has been tested, not assumed. See ADR-0012.
@@ -36,7 +36,6 @@ Three surfaces use Vite+ / rolldown. Medusa admin and backend use separate toolc
 | ------------------------- | ---------------------------------- | --------------------------------------- |
 | Storefront                | Vite+ / rolldown                   | bundled ESM                             |
 | `packages/*`              | Vite+ / rolldown                   | ESM, plus CJS if the backend imports it |
-| Oxlint plugin             | Vite+ / rolldown                   | ESM plugin with declarations            |
 | Medusa admin + extensions | `@medusajs/admin-bundler` (Vite 5) | bundled                                 |
 | Medusa backend            | TypeScript compiler API            | **unbundled, file-per-file CJS**        |
 

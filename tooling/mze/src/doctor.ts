@@ -5,7 +5,8 @@ import { checkPlatform } from "./host.ts";
 import { Portless } from "./portless.ts";
 import { help, Problem } from "./problem.ts";
 import { Program } from "./program.ts";
-import { type Application, Repository } from "./repository.ts";
+import { Repository } from "./repository.ts";
+import type { Application } from "./repository.ts";
 import { Services } from "./services.ts";
 import { Toolchain } from "./toolchain.ts";
 import { View } from "./view.ts";
@@ -64,7 +65,9 @@ const gitHooks = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const repository = yield* Repository.Service;
   const path = yield* Program.read`git rev-parse --git-path hooks/pre-commit`;
-  if (yield* fs.exists(repository.resolve(path))) return "installed";
+  if (yield* fs.exists(repository.resolve(path))) {
+    return "installed";
+  }
   return yield* new Unready({
     reason: "Git runs no pre-commit hook here",
     remedy: "Run `bun run mze setup`.",
@@ -74,9 +77,11 @@ const gitHooks = Effect.gen(function* () {
 const contract = Effect.fnUntraced(function* (application: Application) {
   const variables = yield* Environment.inspect(application);
   const problems = variables.flatMap(({ name, source }) =>
-    source._tag === "Rejected" ? [`${name}: ${source.reason}`] : [],
+    Environment.Source.guards.Rejected(source) ? [`${name}: ${source.reason}`] : [],
   );
-  if (problems.length === 0) return `${variables.length} variables`;
+  if (problems.length === 0) {
+    return `${variables.length} variables`;
+  }
   return yield* new Unready({
     reason: problems.join("\n"),
     remedy: "Run `bun run mze env` to see where each value comes from.",
@@ -86,7 +91,9 @@ const contract = Effect.fnUntraced(function* (application: Application) {
 const services = Effect.gen(function* () {
   const all = yield* Services.status;
   const text = all.map((each) => `${each.service}: ${Services.describe(each)}`).join(", ");
-  if (all.every(({ condition }) => condition._tag === "Healthy")) return text;
+  if (all.every(({ condition }) => Services.Condition.guards.Healthy(condition))) {
+    return text;
+  }
   return yield* new Unready({ reason: text, remedy: "Run `bun run mze services start`." });
 });
 

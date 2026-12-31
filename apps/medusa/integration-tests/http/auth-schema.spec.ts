@@ -35,7 +35,7 @@ medusaIntegrationTestRunner({
             AND namespace.nspname IN ('auth', 'public')
           ORDER BY namespace.nspname
         `);
-        const accountAndOperatorTables = rows as AccountOrOperatorTable[];
+        const accountAndOperatorTables = rows as Array<AccountOrOperatorTable>;
 
         expect(accountAndOperatorTables).toEqual([
           { schema_name: "auth", table_oid: expect.any(String) },

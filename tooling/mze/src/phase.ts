@@ -1,4 +1,5 @@
-import { Context, Effect, Option, Pipeable } from "effect";
+import type { Effect } from "effect";
+import { Context, Option, Pipeable } from "effect";
 
 /** Child output inherits its phase through the fiber, even when siblings run concurrently. */
 export const Current = Context.Reference<Option.Option<string>>("mze/Phase/Current", {

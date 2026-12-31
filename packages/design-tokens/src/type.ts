@@ -86,7 +86,7 @@ export const fontFile = [
     style: "normal",
     source: "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
   },
-] as const satisfies readonly FontFile[];
+] as const satisfies ReadonlyArray<FontFile>;
 
 /** A type step: the size and the line height that goes with it. */
 export type TextSize = Readonly<{ size: string; leading: string }>;

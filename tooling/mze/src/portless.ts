@@ -34,11 +34,12 @@ export const checkMedusaRoute = Effect.gen(function* () {
 
 export const medusa = (env: Services.Environment) =>
   Program.at({ directory: "apps/medusa", env }).run`portless medusa.mze-store medusa develop`.pipe(
-    Effect.mapError((error) =>
-      error._tag === "CommandFailed" &&
-      `${error.stdout}\n${error.stderr}`.includes(`"${MEDUSA_HOST}" is already registered`)
-        ? new MedusaRouteTaken({ owner: "Another process" })
-        : error,
+    Effect.catchTag("CommandFailed", (error) =>
+      Effect.fail(
+        `${error.stdout}\n${error.stderr}`.includes(`"${MEDUSA_HOST}" is already registered`)
+          ? new MedusaRouteTaken({ owner: "Another process" })
+          : error,
+      ),
     ),
   );
 

@@ -66,7 +66,9 @@ it("keeps pull-request and merge-group validation read-only behind ci-gate", asy
 
   for (const job of Object.values(workflow.jobs ?? {})) {
     for (const [permission, value] of Object.entries(job.permissions ?? {})) {
-      if (writePermissions.has(permission)) expect(value).not.toBe("write");
+      if (writePermissions.has(permission)) {
+        expect(value).not.toBe("write");
+      }
     }
 
     for (const step of job.steps ?? []) {
@@ -105,18 +107,6 @@ it("gives release writes only to trusted main jobs and never cancels an active r
       }
     }
   }
-});
-
-it("preserves informational Oxlint benchmark results as JSON", async () => {
-  const workflow = await readWorkflow("ci.yml");
-  const benchmark = workflow.jobs?.["oxlint-benchmark"];
-  const source = JSON.stringify(benchmark);
-
-  expect(benchmark?.["continue-on-error"]).toBe(true);
-  expect(source).toContain("--reporter=json --outputFile");
-  expect(source).toContain("oxlint-benchmark-${{ github.run_id }}-${{ github.run_attempt }}");
-  expect(source).toContain("oxlint-benchmark.json");
-  expect(source).toContain('"retention-days":90');
 });
 
 it("keys application caches by trusted inputs and reports their results", async () => {

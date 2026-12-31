@@ -6,6 +6,7 @@ import {
   createShippingProfilesWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { onlyCreated } from "./created";
 import {
   findProductByHandle,
   findPublishableKeyByTitle,
@@ -74,7 +75,7 @@ async function ensureShippingProfile(container: MedusaContainer): Promise<string
     input: { data: [{ name: SHIPPING_PROFILE_NAME, type: "default" }] },
   });
 
-  return result[0]!.id;
+  return onlyCreated(result, "Shipping Profile").id;
 }
 
 async function ensureProbeProduct(
@@ -120,7 +121,7 @@ async function ensureProbeProduct(
     },
   });
 
-  return result[0]!.id;
+  return onlyCreated(result, "Product").id;
 }
 
 async function ensurePublishableKey(
@@ -150,11 +151,10 @@ async function ensurePublishableKey(
             ],
           },
         })
-        .then(({ result }) => ({
-          id: result[0]!.id,
-          token: result[0]!.token,
-          salesChannels: [] as (string | undefined)[],
-        }));
+        .then(({ result }) => {
+          const { id, token } = onlyCreated(result, "publishable key");
+          return { id, token, salesChannels: [] as Array<string | undefined> };
+        });
 
   if (!key.salesChannels.includes(salesChannelId)) {
     await linkSalesChannelsToApiKeyWorkflow(container).run({

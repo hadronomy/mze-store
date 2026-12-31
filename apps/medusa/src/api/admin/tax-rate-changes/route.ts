@@ -33,8 +33,8 @@ export async function GET(
   });
 }
 
-function toResponse(changes: TaxRateChangeRecord[]): TaxRateChangeResponse[] {
-  const response: TaxRateChangeResponse[] = [];
+function toResponse(changes: Array<TaxRateChangeRecord>): Array<TaxRateChangeResponse> {
+  const response: Array<TaxRateChangeResponse> = [];
 
   for (const change of changes) {
     response.push({

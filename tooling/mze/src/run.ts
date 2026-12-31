@@ -54,7 +54,9 @@ export const reported = <A, E, R>(self: Effect.Effect<A, E, R>) =>
     self,
     Effect.fnUntraced(function* (cause) {
       const problems = Problem.all(cause);
-      if (problems.length === 0) return;
+      if (problems.length === 0) {
+        return;
+      }
       const output = yield* Output.Service;
       const exitCode = Runtime.getErrorExitCode(Cause.squash(cause));
       // Without a reader there is nobody to tell.

@@ -14,12 +14,14 @@ import type {
   TaxRateAuditOperationRecord,
 } from "~/modules/tax-rate-audit/service";
 import {
-  type AuditedCreateTaxRateInput,
-  type AuditedCreateTaxRegionInput,
-  type AuditedUpdateTaxRateInput,
   createAuditedTaxRateWorkflow,
   createAuditedTaxRegionWorkflow,
   updateAuditedTaxRateWorkflow,
+} from "./tax-rate-audit";
+import type {
+  AuditedCreateTaxRateInput,
+  AuditedCreateTaxRegionInput,
+  AuditedUpdateTaxRateInput,
 } from "./tax-rate-audit";
 
 interface AsyncOperation<Result> {
@@ -147,7 +149,7 @@ function fingerprintRequest(operation: string, input: AuditedMutationInput): str
   return createHash("sha256").update(stringify({ operation, input })).digest("hex");
 }
 
-function requireTaxRate(rates: TaxRateDTO[], mutation: "create" | "update"): TaxRateDTO {
+function requireTaxRate(rates: Array<TaxRateDTO>, mutation: "create" | "update"): TaxRateDTO {
   const [rate] = rates;
   if (!rate) {
     throw new MedusaError(
@@ -159,7 +161,7 @@ function requireTaxRate(rates: TaxRateDTO[], mutation: "create" | "update"): Tax
   return rate;
 }
 
-function requireTaxRegion(regions: TaxRegionDTO[]): TaxRegionDTO {
+function requireTaxRegion(regions: Array<TaxRegionDTO>): TaxRegionDTO {
   const [region] = regions;
   if (!region) {
     throw new MedusaError(

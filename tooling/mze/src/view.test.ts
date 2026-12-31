@@ -90,7 +90,9 @@ it("has one complete line for each thing in a pipe", () => {
 it("keeps each line inside a narrow terminal", () => {
   const reason = "a reason with many words ".repeat(8).trim();
   const lines = show([{ group: "tools", name: "node", state: View.bad(reason) }], Option.some(50));
-  for (const line of lines) expect(line.length).toBeLessThanOrEqual(50);
+  for (const line of lines) {
+    expect(line.length).toBeLessThanOrEqual(50);
+  }
 });
 
 it.effect("fails only when something is bad, and names it", () =>

@@ -63,9 +63,9 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@cloudflare/oxlint-config": "0.4.0",
     "@effect/vitest": "catalog:",
     "@mze-store/config": "workspace:*",
-    "@mze-store/oxlint": "workspace:*",
     "@playwright/test": "1.66.1",
     "@types/node": "catalog:",
     "effect": "catalog:",

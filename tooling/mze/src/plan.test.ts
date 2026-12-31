@@ -13,9 +13,9 @@ const record = (events: Array<Plan.Progress>) => (event: Plan.Progress) =>
 const tags = (events: ReadonlyArray<Plan.Progress>) => events.map(({ _tag }) => _tag);
 
 it("collects the names, errors and services of its phases", () => {
-  class Compiler extends Context.Service<Compiler, {}>()("Compiler") {}
-  class Registry extends Context.Service<Registry, {}>()("Registry") {}
-  class Log extends Context.Service<Log, {}>()("Log") {}
+  class Compiler extends Context.Service<Compiler, { readonly compile: void }>()("Compiler") {}
+  class Registry extends Context.Service<Registry, { readonly publish: void }>()("Registry") {}
+  class Log extends Context.Service<Log, { readonly write: void }>()("Log") {}
   const build = Phase.make("build", Compiler.pipe(Effect.andThen(Effect.fail("compile" as const))));
   const publish = Phase.make(
     "publish",
@@ -103,7 +103,9 @@ it.effect("stops admission before a blocked failure report and drains running si
           yield* Deferred.succeed(failed, undefined);
           yield* Deferred.await(skipped);
         }
-        if (progress._tag === "Skipped") yield* Deferred.succeed(skipped, undefined);
+        if (progress._tag === "Skipped") {
+          yield* Deferred.succeed(skipped, undefined);
+        }
       }),
     ).pipe(Effect.flip);
     expect(result).toBe(original);
@@ -133,7 +135,9 @@ it.effect("returns the first failure even when its report finishes last", () =>
     );
     const result = yield* Plan.run(plan, (progress) =>
       Effect.gen(function* () {
-        if (progress._tag !== "Failed") return;
+        if (progress._tag !== "Failed") {
+          return;
+        }
         if (progress.phase === "first") {
           yield* Deferred.succeed(firstFailed, undefined);
           yield* Deferred.await(secondReported);

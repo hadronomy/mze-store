@@ -6,7 +6,7 @@ export const Host = Context.Reference<{ readonly node: string; readonly platform
   { defaultValue: () => ({ node: process.versions.node, platform: process.platform }) },
 );
 
-const supported: ReadonlyArray<string> = ["darwin", "linux"];
+const supported: ReadonlySet<string> = new Set(["darwin", "linux"]);
 
 export class PlatformUnsupported extends Schema.TaggedError<
   PlatformUnsupported,
@@ -20,7 +20,7 @@ export class PlatformUnsupported extends Schema.TaggedError<
 
 /** The name of the platform, if `mze` supports it. */
 export const checkPlatform = Effect.flatMap(Host, ({ platform }) =>
-  supported.includes(platform)
+  supported.has(platform)
     ? Effect.succeed(platform)
     : Effect.fail(new PlatformUnsupported({ platform })),
 );

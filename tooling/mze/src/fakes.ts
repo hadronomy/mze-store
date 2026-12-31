@@ -2,7 +2,7 @@ import { ConfigProvider, Effect, Layer, Predicate, Ref } from "effect";
 
 import { Output } from "./output.ts";
 import { Program } from "./program.ts";
-import { Repository } from "./repository.ts";
+import type { Repository } from "./repository.ts";
 
 export interface Call {
   readonly command: string;
@@ -71,8 +71,8 @@ const container = (service: string, health: string, target: number, published: n
 
 export const containers = (health: { readonly redis?: string } = {}) =>
   [
-    container("postgres", "healthy", 5432, 41001),
-    container("redis", health.redis ?? "healthy", 6379, 41002),
+    container("postgres", "healthy", 5432, 41_001),
+    container("redis", health.redis ?? "healthy", 6379, 41_002),
   ].join("\n");
 
 /** What `Services.environment` gives for `containers()` and an empty environment. */

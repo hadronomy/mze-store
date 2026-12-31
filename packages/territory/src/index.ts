@@ -40,11 +40,11 @@ export type Province<Country extends CountryCode = CountryCode> = Readonly<{
 /** A non-empty set of Provinces for one country. */
 export type ProvinceList<Country extends CountryCode> = readonly [
   Province<Country>,
-  ...Province<Country>[],
+  ...Array<Province<Country>>,
 ];
 
 /** The exact union of codes in a Province list. */
-export type ProvinceCodeOf<Provinces extends readonly Readonly<{ code: string }>[]> =
+export type ProvinceCodeOf<Provinces extends ReadonlyArray<Readonly<{ code: string }>>> =
   Provinces[number]["code"];
 
 type ProvinceCodeEnum<Code extends string> = Readonly<Record<Code, Code>>;
@@ -86,6 +86,7 @@ export function createProvinceCodeSchema<
     codes.add(province.code);
   }
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `Object.fromEntries` forgets the keys.
   const values = Object.fromEntries(provinces.map(({ code }) => [code, code])) as ProvinceCodeEnum<
     ProvinceCodeOf<Provinces>
   >;

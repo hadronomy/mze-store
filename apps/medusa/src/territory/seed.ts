@@ -12,6 +12,7 @@ import {
 import { STRIPE_PAYMENT_PROVIDER_ID } from "~/payment/stripe";
 import { createTaxRegionWithAudit } from "~/workflows/tax-rate-audit-operations";
 import type { TaxRateAuditActor } from "~/modules/tax-rate-audit";
+import { onlyCreated } from "./created";
 import type { TerritoryDeclaration } from "./declaration";
 import {
   findDeclaredStockLocation,
@@ -99,7 +100,7 @@ async function ensureSalesChannel(container: MedusaContainer): Promise<string> {
     input: { salesChannelsData: [{ name: SALES_CHANNEL_NAME }] },
   });
 
-  return result[0]!.id;
+  return onlyCreated(result, "Sales Channel").id;
 }
 
 async function ensureRegion(
@@ -131,7 +132,7 @@ async function ensureRegion(
     },
   });
 
-  return result[0]!.id;
+  return onlyCreated(result, "Region").id;
 }
 
 async function ensureTaxRegions(
@@ -248,6 +249,10 @@ async function ensureStockLocation(
   return location.id;
 }
 
+function isDeclaredSet(candidate: { name?: string | null } | null): boolean {
+  return candidate?.name === FULFILLMENT_SET_NAME;
+}
+
 async function ensureServiceZones(
   container: MedusaContainer,
   stockLocationId: string,
@@ -258,10 +263,7 @@ async function ensureServiceZones(
     declaration,
   );
 
-  const setNamed = (candidate: { name?: string | null } | null) =>
-    candidate?.name === FULFILLMENT_SET_NAME;
-
-  let fulfillmentSet = location.fulfillment_sets?.find(setNamed);
+  let fulfillmentSet = location.fulfillment_sets?.find(isDeclaredSet);
 
   // A Service Zone belongs to a fulfillment set, and a fulfillment set belongs
   // to a stock location. Neither one is interesting on its own. Both exist so
@@ -278,7 +280,7 @@ async function ensureServiceZones(
       await findStockLocationById(container, stockLocationId),
       declaration,
     );
-    fulfillmentSet = location.fulfillment_sets?.find(setNamed);
+    fulfillmentSet = location.fulfillment_sets?.find(isDeclaredSet);
   }
 
   if (!fulfillmentSet) {

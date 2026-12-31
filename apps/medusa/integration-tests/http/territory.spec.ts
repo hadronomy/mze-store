@@ -1,13 +1,9 @@
 import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import type { MedusaContainer } from "@medusajs/framework/types";
 import { updateServiceZonesWorkflow } from "@medusajs/medusa/core-flows";
-import {
-  provinceCodeSchema,
-  provinces as spanishProvinces,
-  type ProvinceCode,
-} from "@mze-store/territory/spain";
+import { provinceCodeSchema, provinces as spanishProvinces } from "@mze-store/territory/spain";
+import type { ProvinceCode } from "@mze-store/territory/spain";
 import {
   CANARIAS_IGIC,
   CANARIAS_PROVINCES,
@@ -18,8 +14,10 @@ import {
   SPAIN,
   SPAIN_DECLARATION,
 } from "~/territory/spain";
-import { seedTerritory, type SeededTerritory } from "~/territory/seed";
-import { PROBE_OPTION, PROBE_PRICE, seedTerritoryProbe, type SeededProbe } from "~/territory/probe";
+import { seedTerritory } from "~/territory/seed";
+import type { SeededTerritory } from "~/territory/seed";
+import { PROBE_OPTION, PROBE_PRICE, seedTerritoryProbe } from "~/territory/probe";
+import type { SeededProbe } from "~/territory/probe";
 import { signInAsOperator } from "../utils/operator";
 
 jest.setTimeout(120 * 1000);
@@ -90,20 +88,26 @@ medusaIntegrationTestRunner({
       probe = await seedTerritoryProbe(getContainer(), seeded);
     });
 
-    async function graph(entity: "region", fields: string[]): Promise<RegionQueryRow[]>;
+    async function graph(entity: "region", fields: Array<string>): Promise<Array<RegionQueryRow>>;
     async function graph(
       entity: "tax_region",
-      fields: string[],
+      fields: Array<string>,
       filters?: TerritoryQueryFilters,
-    ): Promise<TaxRegionQueryRow[]>;
-    async function graph(entity: "service_zone", fields: string[]): Promise<ServiceZoneQueryRow[]>;
-    async function graph(entity: CountQueryEntity, fields: string[]): Promise<CountQueryRow[]>;
+    ): Promise<Array<TaxRegionQueryRow>>;
+    async function graph(
+      entity: "service_zone",
+      fields: Array<string>,
+    ): Promise<Array<ServiceZoneQueryRow>>;
+    async function graph(
+      entity: CountQueryEntity,
+      fields: Array<string>,
+    ): Promise<Array<CountQueryRow>>;
     async function graph(
       entity: TerritoryEntity | CountQueryEntity,
-      fields: string[],
+      fields: Array<string>,
       filters?: TerritoryQueryFilters,
-    ): Promise<AnyQueryRow[]> {
-      const query = (getContainer() as MedusaContainer).resolve(ContainerRegistrationKeys.QUERY);
+    ): Promise<Array<AnyQueryRow>> {
+      const query = getContainer().resolve(ContainerRegistrationKeys.QUERY);
 
       switch (entity) {
         case "region":

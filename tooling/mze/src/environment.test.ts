@@ -4,7 +4,8 @@ import { Effect, FileSystem, Layer, Runtime, Stdio, Stream } from "effect";
 
 import { Environment } from "./environment.ts";
 import { Fakes } from "./fakes.ts";
-import { type Application, applications, Repository } from "./repository.ts";
+import { applications, Repository } from "./repository.ts";
+import type { Application } from "./repository.ts";
 
 interface Contract {
   readonly names: ReadonlyArray<string>;
@@ -160,12 +161,11 @@ it.effect.each([
   { name: "LOG_LEVEL", stdin: "it's", tag: "ValueRejected" },
   { name: "LOG_LEVEL", stdin: "two\nlines", tag: "ValueRejected" },
 ])("fails with $tag for $name", ({ name, stdin, tag }) =>
-  inCheckout(Effect.flip(Environment.set(name)), { stdin }).pipe(
-    Effect.map((error) => {
-      expect(error).toMatchObject({ _tag: tag });
-      expect(Runtime.getErrorExitCode(error)).toBe(2);
-    }),
-  ),
+  Effect.gen(function* () {
+    const error = yield* inCheckout(Effect.flip(Environment.set(name)), { stdin });
+    expect(error).toMatchObject({ _tag: tag });
+    expect(Runtime.getErrorExitCode(error)).toBe(2);
+  }),
 );
 
 it.effect("does not wait for stdin in a terminal where the output cannot ask", () =>

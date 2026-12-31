@@ -1,10 +1,11 @@
+import type { PlatformError } from "effect";
 import {
   Array,
   Context,
   Effect,
   Layer,
+  Match,
   Option,
-  PlatformError,
   Predicate,
   Ref,
   Result,
@@ -190,7 +191,7 @@ export const layer = Layer.effect(
       yield* Effect.annotateCurrentSpan("process.command_line", command);
 
       const notRun = (error: PlatformError.PlatformError) =>
-        error.reason._tag === "NotFound"
+        Predicate.isTagged(error.reason, "NotFound")
           ? new ExecutableMissing({ executable })
           : new CommandNotRun({ command, reason: error.message });
 
@@ -227,8 +228,10 @@ export const layer = Layer.effect(
         [Effect.mapError(handle.exitStatus, notRun), drain("stderr"), drain("stdout")],
         { concurrency: "unbounded" },
       );
-      const exitCode =
-        status._tag === "Exited" ? status.code : 128 + (signalNumbers[status.signal] ?? 0);
+      const exitCode = Match.valueTags(status, {
+        Exited: ({ code }) => Number(code),
+        Signaled: ({ signal }) => 128 + (signalNumbers[signal] ?? 0),
+      });
 
       return exitCode === 0
         ? stdout

@@ -11,27 +11,17 @@ import type { CoercedEnvSchema } from "./env";
 // its value would break every integration test — Node bridges that with
 // `require(esm)` and jest's own module system does not. `import type` erases,
 // so this file never loads the ESM half. See ADR-0012.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Varlock validated the values against the schema that generates this type.
 const ENV = RESOLVED as Readonly<CoercedEnvSchema>;
 
 const redisUrl = ENV.REDIS_URL;
 
 export default defineConfig({
   admin: {
-    vite: (config) => ({
-      ...config,
-      plugins: [...(config.plugins ?? []), adminFavicon()],
-      resolve: {
-        ...config.resolve,
-        alias: [
-          { find: "~", replacement: resolve(process.cwd(), "src/admin") },
-          ...(Array.isArray(config.resolve?.alias)
-            ? config.resolve.alias
-            : Object.entries(config.resolve?.alias ?? {}).map(([find, replacement]) => ({
-                find,
-                replacement,
-              }))),
-        ],
-      },
+    // Medusa merges this into its own Vite config, and our alias comes first.
+    vite: () => ({
+      plugins: [adminFavicon()],
+      resolve: { alias: { "~": resolve(process.cwd(), "src/admin") } },
     }),
   },
   projectConfig: {

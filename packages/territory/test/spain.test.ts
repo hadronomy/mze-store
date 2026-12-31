@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
-import { createProvinceCodeSchema, type ProvinceCodeOf, type ProvinceList } from "~/index";
+import { createProvinceCodeSchema } from "~/index";
+import type { ProvinceCodeOf, ProvinceList } from "~/index";
 import * as Spain from "~/spain";
 
 describe("Spain Province reference data", () => {
@@ -29,10 +30,8 @@ describe("Spain Province reference data", () => {
     ).toThrow("Duplicate Province code");
 
     expect(() =>
-      Reflect.apply(createProvinceCodeSchema, undefined, [
-        "es",
-        [{ code: "pt-30", name: "Madeira" }],
-      ]),
+      // @ts-expect-error The Province belongs to another country.
+      createProvinceCodeSchema("es", [{ code: "pt-30", name: "Madeira" }]),
     ).toThrow("Invalid Province code for es");
 
     expect(() => createProvinceCodeSchema("es", [{ code: "es-gc", name: " " }])).toThrow(
@@ -40,29 +39,23 @@ describe("Spain Province reference data", () => {
     );
 
     expect(() =>
-      Reflect.apply(createProvinceCodeSchema, undefined, [
-        "ES",
-        [{ code: "ES-TF", name: "Santa Cruz de Tenerife" }],
-      ]),
+      // @ts-expect-error A country code is lowercase.
+      createProvinceCodeSchema("ES", [{ code: "ES-TF", name: "Santa Cruz de Tenerife" }]),
     ).toThrow("Invalid country code: ES");
 
     expect(() =>
-      Reflect.apply(createProvinceCodeSchema, undefined, [
-        "es",
-        [{ code: "es-TF", name: "Santa Cruz de Tenerife" }],
-      ]),
+      // @ts-expect-error A Province code is lowercase.
+      createProvinceCodeSchema("es", [{ code: "es-TF", name: "Santa Cruz de Tenerife" }]),
     ).toThrow("Invalid Province code for es");
+
+    expect(() => createProvinceCodeSchema("es", [{ code: "es-", name: "Missing suffix" }])).toThrow(
+      "Invalid Province code for es",
+    );
 
     expect(() =>
-      Reflect.apply(createProvinceCodeSchema, undefined, [
-        "es",
-        [{ code: "es-", name: "Missing suffix" }],
-      ]),
-    ).toThrow("Invalid Province code for es");
-
-    expect(() => Reflect.apply(createProvinceCodeSchema, undefined, ["es", []])).toThrow(
-      "must not be empty",
-    );
+      // @ts-expect-error A country needs at least one Province.
+      createProvinceCodeSchema("es", []),
+    ).toThrow("must not be empty");
   });
 });
 

@@ -1,11 +1,7 @@
-import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import {
-  createProvinceCodeSchema,
-  type ProvinceCodeOf,
-  type ProvinceList,
-} from "@mze-store/territory";
+import { createProvinceCodeSchema } from "@mze-store/territory";
+import type { ProvinceCodeOf, ProvinceList } from "@mze-store/territory";
 import type { TerritoryDeclaration } from "~/territory/declaration";
 import { seedTerritory } from "~/territory/seed";
 
@@ -59,19 +55,22 @@ medusaIntegrationTestRunner({
       await seedTerritory(getContainer(), TOY_DECLARATION);
     });
 
-    async function graph(entity: "region", fields: string[]): Promise<RegionQueryRow[]>;
+    async function graph(entity: "region", fields: Array<string>): Promise<Array<RegionQueryRow>>;
     async function graph(
       entity: "tax_region",
-      fields: string[],
+      fields: Array<string>,
       filters?: TerritoryQueryFilters,
-    ): Promise<TaxRegionQueryRow[]>;
-    async function graph(entity: "service_zone", fields: string[]): Promise<ServiceZoneQueryRow[]>;
+    ): Promise<Array<TaxRegionQueryRow>>;
+    async function graph(
+      entity: "service_zone",
+      fields: Array<string>,
+    ): Promise<Array<ServiceZoneQueryRow>>;
     async function graph(
       entity: "region" | "tax_region" | "service_zone",
-      fields: string[],
+      fields: Array<string>,
       filters?: TerritoryQueryFilters,
-    ): Promise<TerritoryQueryRow[]> {
-      const query = (getContainer() as MedusaContainer).resolve(ContainerRegistrationKeys.QUERY);
+    ): Promise<Array<TerritoryQueryRow>> {
+      const query = getContainer().resolve(ContainerRegistrationKeys.QUERY);
 
       switch (entity) {
         case "region":
@@ -110,7 +109,7 @@ medusaIntegrationTestRunner({
       });
 
       expect(new Set(taxRegions.map(({ province_code }) => province_code))).toEqual(
-        new Set([null, ...TOY_DECLARATION.provinceRegimes[0]!.provinces]),
+        new Set([null, ...TOY_DECLARATION.provinceRegimes[0].provinces]),
       );
 
       const serviceZones = await graph("service_zone", [
@@ -120,15 +119,15 @@ medusaIntegrationTestRunner({
       ]);
 
       const serviceZone = serviceZones.find(
-        ({ name }) => name === TOY_DECLARATION.serviceZones[0]!.name,
+        ({ name }) => name === TOY_DECLARATION.serviceZones[0].name,
       );
 
       expect(serviceZone).toMatchObject({
-        name: TOY_DECLARATION.serviceZones[0]!.name,
+        name: TOY_DECLARATION.serviceZones[0].name,
         geo_zones: [
           {
             country_code: TOY_DECLARATION.country,
-            province_code: TOY_DECLARATION.serviceZones[0]!.provinces[0],
+            province_code: TOY_DECLARATION.serviceZones[0].provinces[0],
           },
         ],
       });
