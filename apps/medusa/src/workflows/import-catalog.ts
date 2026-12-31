@@ -8,7 +8,7 @@ import {
   when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { Import, Listing, Price, VariantId } from "@mze-store/catalog";
+import { Import, Listing, Price, ProductId, VariantId } from "@mze-store/catalog";
 import { OdooBridge } from "@mze-store/odoo-bridge";
 import { Cause, Data, Effect, Layer, Schedule, Schema } from "effect";
 import type { StartCatalogImport } from "~/api/admin/catalog/imports/schema";
@@ -103,10 +103,19 @@ const importProducts = (container: MedusaContainer, { importId, approve, undoes 
 
 const read = (catalog: CatalogModuleService, approve: Task["approve"]) =>
   Import.run({
-    approved: approve.map(({ variant_id, price }) => [
-      VariantId.make(variant_id),
-      price === null ? "none" : Price.make(price),
-    ]),
+    approved: approve.flatMap((approval) =>
+      "variant_id" in approval
+        ? [
+            [
+              VariantId.make(approval.variant_id),
+              approval.price === null ? "none" : Price.make(approval.price),
+            ] as const,
+          ]
+        : [],
+    ),
+    takenOut: approve.flatMap((approval) =>
+      "product_id" in approval ? ProductId.make(approval.product_id) : [],
+    ),
   }).pipe(Effect.provide(OdooBridge.patient.pipe(Layer.provide(MedusaOdoo.layer(catalog.odoo)))));
 
 const takeBack = Effect.fnUntraced(function* (catalog: CatalogModuleService, undoes: string) {

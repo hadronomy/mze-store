@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { Lines, Listing } from "@mze-store/catalog";
-import type { ListingChange, Variant } from "@mze-store/catalog";
+import type { ListingChange, Product, ProductId, Variant } from "@mze-store/catalog";
 import { Schema } from "effect";
 import type { LogEntry, LogLine, LogProduct, LogResponse } from "~/api/admin/catalog/types";
 import { CATALOG_MODULE } from "~/modules/catalog";
@@ -75,7 +75,10 @@ export async function describeImports(
 
   return found.flatMap(({ record, groups: all }) => {
     const groups = filter.proposal
-      ? keepLines(all, (line) => withFate(line, names.variants).proposal === filter.proposal)
+      ? keepLines(
+          all,
+          (line, product) => withFate(line, product, names).proposal === filter.proposal,
+        )
       : all;
     if (groups.length === 0 && wantsSomeChanges(filter)) {
       return [];
@@ -117,10 +120,10 @@ function findGroups(
 
 const keepLines = (
   groups: ReadonlyArray<Lines.Group>,
-  isWanted: (line: Lines.Line) => boolean,
+  isWanted: (line: Lines.Line, product: ProductId) => boolean,
 ): ReadonlyArray<Lines.Group> =>
   groups.flatMap((group) => {
-    const lines = group.lines.filter(isWanted);
+    const lines = group.lines.filter((line) => isWanted(line, group.product));
 
     return lines.length === 0 ? [] : { ...group, lines };
   });
@@ -137,33 +140,43 @@ export async function describeChange(
 
   return {
     // Nothing waits yet, so there is no proposal to follow.
-    products: named(shown, { ...names, variants: new Map() }),
+    products: named(shown, { titles: names.titles, listing: NOTHING }),
     product_count: groups.length,
   };
 }
 
 interface Names {
-  readonly products: ReadonlyMap<string, Pick<LogProduct, "title" | "thumbnail">>;
-  /** The Variants as they are now, to tell what became of a proposal. */
-  readonly variants: ReadonlyMap<string, Variant>;
+  readonly titles: ReadonlyMap<string, Pick<LogProduct, "title" | "thumbnail">>;
+  /** The shop as it is now, to tell what became of a proposal. */
+  readonly listing: {
+    readonly products: ReadonlyMap<string, Product>;
+    readonly variants: ReadonlyMap<string, Variant>;
+  };
 }
+const NOTHING: Names["listing"] = { products: new Map(), variants: new Map() };
 
-const named = (
-  groups: ReadonlyArray<Lines.Group>,
-  { products, variants }: Names,
-): ReadonlyArray<LogProduct> =>
+const named = (groups: ReadonlyArray<Lines.Group>, names: Names): ReadonlyArray<LogProduct> =>
   groups
     .map(({ product, title, lines }) => ({
       id: product,
-      title: products.get(product)?.title ?? title ?? "Deleted Product",
-      thumbnail: products.get(product)?.thumbnail ?? null,
-      exists: products.has(product),
-      lines: lines.map((line) => withFate(line, variants)),
+      title: names.titles.get(product)?.title ?? title ?? "Deleted Product",
+      thumbnail: names.titles.get(product)?.thumbnail ?? null,
+      exists: names.titles.has(product),
+      lines: lines.map((line) => withFate(line, product, names)),
     }))
     .toSorted(Lines.byTitle);
 
-const withFate = (line: Lines.Line, variants: Names["variants"]): LogLine => {
-  const now = line.waits && line.variant ? variants.get(line.variant.id) : undefined;
+const withFate = (line: Lines.Line, product: ProductId, { listing }: Names): LogLine => {
+  if (!line.waits) {
+    return line;
+  }
+  if (!line.variant) {
+    const { channel, proposal } = listing.products.get(product) ?? {};
+    return proposal === "leave"
+      ? { ...line, proposal: "waits" }
+      : { ...line, ...(channel === undefined ? { proposal: "approved" } : null) };
+  }
+  const now = listing.variants.get(line.variant.id);
   if (now === undefined) {
     return line;
   }
@@ -180,9 +193,9 @@ async function readNames(
 ): Promise<Names> {
   const ids = [...new Set(groups.map(({ product }) => product))];
   if (ids.length === 0) {
-    return { products: new Map(), variants: new Map() };
+    return { titles: new Map(), listing: NOTHING };
   }
-  const [{ Variant }, { data: products }] = await Promise.all([
+  const [{ Product, Variant }, { data: products }] = await Promise.all([
     findSettings(container).then((settings) => readRecords(container, settings, ids)),
     container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product",
@@ -192,8 +205,11 @@ async function readNames(
   ]);
 
   return {
-    products: new Map(products.map((product) => [product.id, product])),
-    variants: new Map(Variant.map((variant) => [variant.id, variant])),
+    titles: new Map(products.map((product) => [product.id, product])),
+    listing: {
+      products: new Map(Product.map((product) => [product.id, product])),
+      variants: new Map(Variant.map((variant) => [variant.id, variant])),
+    },
   };
 }
 

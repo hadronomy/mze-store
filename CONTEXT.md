@@ -136,6 +136,10 @@ _Avoid_: sync, synchronization, job
 A price from Odoo that the shop does not use until an Operator approves it. Every new Variant of a Published Product starts with one. So does a price that changes by 30 % or more, or goes away, while its Product is published.
 _Avoid_: pending price, waiting price, override
 
+**Exit Proposal**:
+A Product that Odoo does not sell any more, and that Shoppers can still buy until an Operator agrees that it leaves. It exists only when more than 10 Published Products would leave the shop in one Catalog Import, because so many at once can be a mistake.
+_Avoid_: pending removal, soft delete, orphan
+
 **Catalog Mapping**:
 The pair of one Odoo record and the one Medusa record that stands for it.
 _Avoid_: link, external ID, reference

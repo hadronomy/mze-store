@@ -34,10 +34,15 @@ export interface Report {
 export interface Options {
   /** The proposals to approve, each as the Operator saw it. */
   readonly approved?: Iterable<readonly [VariantId, Proposal]>;
+  /** The Products that wait to leave the shop, and now go. */
+  readonly takenOut?: Iterable<ProductId>;
 }
 
 /** Everything that an import will do. It writes nothing. */
-export const plan = Effect.fn("Import.plan")(function* ({ approved = [] }: Options = {}) {
+export const plan = Effect.fn("Import.plan")(function* ({
+  approved = [],
+  takenOut = [],
+}: Options = {}) {
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
   const { items, live, ordered, mappings } = yield* Effect.all(
     {
@@ -59,6 +64,7 @@ export const plan = Effect.fn("Import.plan")(function* ({ approved = [] }: Optio
     sold,
     ordered,
     approved: new Map(approved),
+    takenOut: new Set(takenOut),
     imported: HashSet.fromIterable(known.values()),
   });
   const change = Listing.diff(live, wanted);

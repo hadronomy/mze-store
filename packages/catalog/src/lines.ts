@@ -15,7 +15,7 @@ export const Kind = Schema.Literals([
   "SKU",
   "barcode",
   "price",
-  /** Odoo asks for the price of the shop again, so nothing waits any more. */
+  /** Odoo asks for what the shop has, so nothing waits any more. Without a Variant, the Product itself stays. */
   "proposal withdrawn",
 ]);
 export type Kind = typeof Kind.Type;
@@ -31,7 +31,7 @@ export interface Line {
   };
   readonly before?: string | number;
   readonly after?: string | number;
-  /** `after` is a Price Proposal: the shop does not use it. */
+  /** Odoo asks for this, and the shop does it when an Operator approves. */
   readonly waits?: true;
 }
 
@@ -97,17 +97,36 @@ export const variantOf = Relation.Edit(Variant).match({
   Removed: ({ before }) => before,
 });
 
-type Fate = "draft" | "left the shop" | "came back" | "stayed";
+type Fate = "draft" | "left the shop" | "came back" | "stayed" | "waits to leave" | "stays now";
 const fateOf = Relation.Edit(Product).match({
   Added: (): Fate => "draft",
   Changed: ({ before, after }): Fate => {
-    if ((before.channel === undefined) === (after.channel === undefined)) {
+    if (after.channel === undefined) {
+      return before.channel === undefined ? "stayed" : "left the shop";
+    }
+    if (before.channel === undefined) {
+      return "came back";
+    }
+    if (after.proposal === before.proposal) {
       return "stayed";
     }
-    return after.channel === undefined ? "left the shop" : "came back";
+    return after.proposal === undefined ? "stays now" : "waits to leave";
   },
   Removed: (): Fate => "left the shop",
 });
+
+const linesOfFate = (fate: Fate): ReadonlyArray<Line> => {
+  switch (fate) {
+    case "came back":
+      return [{ kind: "came back" }];
+    case "waits to leave":
+      return [{ kind: "left the shop", waits: true }];
+    case "stays now":
+      return [{ kind: "proposal withdrawn" }];
+    default:
+      return [];
+  }
+};
 
 const titleOf = Relation.Edit(Product).match({
   Added: ({ after }) => after.title,
@@ -156,7 +175,7 @@ export const of = (change: ListingChange): ReadonlyArray<Group> => {
     }
 
     const lines = [
-      ...(fate === "came back" ? [{ kind: fate }] : []),
+      ...linesOfFate(fate),
       ...edits
         .map((edit) => ({ edit, variant: nameOf(variantOf(edit)) }))
         .toSorted((one, other) => byTitle(one.variant, other.variant))

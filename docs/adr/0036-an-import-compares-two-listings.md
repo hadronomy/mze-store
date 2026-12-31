@@ -78,6 +78,11 @@ others go on.
   until the Order ships.
 - A Product that Odoo stops selling leaves the Sales Channel. It keeps its status
   and comes back complete.
+- When more than 10 Published Products would leave in one import, each of them
+  becomes an Exit Proposal and stays for sale. Somebody can archive the wrong
+  category in Odoo, and that must not empty the shop. Everything else in the
+  import goes on. An Operator approves them one by one or together, and one that
+  Odoo sells again needs nobody.
 - An import does not touch a Product that an Operator made by hand.
 
 ### What a Published Product has

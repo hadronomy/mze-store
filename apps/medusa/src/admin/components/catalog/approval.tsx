@@ -1,21 +1,20 @@
 import { Text, clx } from "@medusajs/ui";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { CatalogImports } from "../../lib/catalog";
+import { subjectOf } from "../../lib/catalog";
+import type { Approval as Approved, CatalogImports } from "../../lib/catalog";
 import { PRESS, SWAP, SWAPPED_OUT } from "./motion";
 
 interface ApprovalProps {
-  readonly variantId: string;
-  readonly price: number | null;
+  readonly approval: Approved;
   readonly name: string;
   readonly imports: CatalogImports;
   readonly isApproved?: boolean;
 }
 
-/** Approves one price. The button turns into “Approved” in its own place, so the Operator sees that it worked. */
+/** Agrees with one thing that waits. The button turns into “Approved” in its own place, so the Operator sees that it worked. */
 export function Approval({
-  variantId,
-  price,
+  approval,
   name,
   imports,
   isApproved = false,
@@ -34,7 +33,7 @@ export function Approval({
           aria-label={`Approve ${name}`}
           inert={isApproved}
           disabled={imports.isBusy}
-          onClick={() => imports.approve([{ variant_id: variantId, price }])}
+          onClick={() => imports.approve([approval])}
           className={clx("block rounded-sm outline-hidden", PRESS, "group/approve")}
         >
           <span
@@ -44,7 +43,7 @@ export function Approval({
               isApproved && SWAPPED_OUT,
             )}
           >
-            {isApproved || imports.isApproving(variantId) ? "Approving…" : "Approve"}
+            {isApproved || imports.isApproving(subjectOf(approval)) ? "Approving…" : "Approve"}
           </span>
         </button>
       )}

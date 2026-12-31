@@ -3,6 +3,7 @@ import { ProductStatus } from "@medusajs/framework/utils";
 import { Lines, Offer } from "@mze-store/catalog";
 import type {
   CatalogProductResponse,
+  LeavingProduct,
   OverviewResponse,
   WaitingPrice,
 } from "~/api/admin/catalog/types";
@@ -13,7 +14,7 @@ import type { Filter } from "./filter";
 import { findNeeds } from "./publishing";
 import { findSettings, readRecords } from "./shop";
 
-/** What waits for an Operator: prices, complete drafts, and Products to correct in Odoo. */
+/** What waits for an Operator: prices, Products that leave, complete drafts, and Products to correct in Odoo. */
 export async function readOverview(
   container: MedusaContainer,
   filter: Filter,
@@ -31,7 +32,10 @@ export async function readOverview(
   const sellable = drafts.filter(({ id, isInOdoo }) => isInOdoo && inShop.has(id));
   const complete = sellable.filter(({ missing }) => missing.length === 0);
   const prices = Map.groupBy(records.Variant, ({ product }): string => product);
-  const waiting = await describeWaiting(container, records);
+  const [waiting, leaving] = await Promise.all([
+    describeWaiting(container, records),
+    describeLeaving(container, records),
+  ]);
   const isWanted = (product: string, ...kinds: ReadonlyArray<Lines.Kind>) =>
     !isAboutImports(filter) &&
     (filter.products?.has(product) ?? true) &&
@@ -47,6 +51,10 @@ export async function readOverview(
         (before === null ? isWanted(product, "price", "new Variant") : isWanted(product, "price")),
     ),
     waiting_count: waiting.length,
+    leaving: leaving.filter(
+      ({ id }) => filter.proposal !== "approved" && isWanted(id, "left the shop"),
+    ),
+    leaving_count: leaving.length,
     drafts: {
       complete: complete
         .filter(({ id }) => filter.proposal === undefined && isWanted(id, "draft"))
@@ -83,6 +91,7 @@ export async function readCatalogProduct(
     is_in_odoo: needs.isInOdoo,
     missing: needs.missing,
     waiting: await describeWaiting(container, records),
+    waits_to_leave: records.Product.some(({ proposal }) => proposal === "leave"),
   };
 }
 
@@ -118,4 +127,24 @@ async function describeWaiting(
         { title: `${other.product_title} ${other.variant_title ?? ""}` },
       ),
     );
+}
+
+async function describeLeaving(
+  container: MedusaContainer,
+  { Product, Variant }: Records,
+): Promise<Array<LeavingProduct>> {
+  const ids = Product.flatMap(({ id, proposal }) => (proposal === "leave" ? id : []));
+  if (ids.length === 0) {
+    return [];
+  }
+  const products = await findNeeds(container, { id: ids });
+
+  return products
+    .map(({ id, title, thumbnail }) => ({
+      id,
+      title,
+      thumbnail,
+      variant_count: Variant.filter(({ product }) => product === id).length,
+    }))
+    .toSorted(Lines.byTitle);
 }

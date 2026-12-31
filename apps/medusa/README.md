@@ -184,7 +184,7 @@ knows only countries, so the server refuses what it saves. See
 ## The Catalog page
 
 **Products > Catalog** in the admin brings Odoo into the shop. The top of the
-page has what waits for an Operator: prices to approve, drafts to publish, and
+page has what waits for an Operator: prices to approve, Products that would leave, drafts to publish, and
 Products to correct in Odoo. Below is the log of every import. A card on each
 Product shows the same for that Product.
 

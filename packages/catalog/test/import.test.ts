@@ -13,6 +13,8 @@ const world = Effect.gen(function* () {
   const all = yield* makeWorld;
   const approve = (...approved: ReadonlyArray<readonly [VariantId, Proposal]>) =>
     Import.run({ approved }).pipe(Effect.provide(all.layer));
+  const takeOut = (...takenOut: ReadonlyArray<ProductId>) =>
+    Import.run({ takenOut }).pipe(Effect.provide(all.layer));
   const importFrom = (...products: ReadonlyArray<ProductSketch>) =>
     Effect.andThen(Ref.set(all.items, products.map(itemOf)), approve());
   /** What an Operator does in the admin panel. */
@@ -57,7 +59,7 @@ const world = Effect.gen(function* () {
     Effect.provide(all.layer),
   );
 
-  return { ...all, importFrom, approve, proposals, publish, log, undo };
+  return { ...all, importFrom, approve, takeOut, proposals, publish, log, undo };
 });
 
 describe("Import", () => {
@@ -173,6 +175,81 @@ describe("Import", () => {
         expect(Equal.equals(yield* store.read, before)).toBe(true);
       }),
   );
+
+  describe("when many Products would leave at once", () => {
+    const catalog = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 1,
+      variants: [{ id: (index + 1) * 10 }] as const,
+    }));
+    const [kept, ...others] = catalog;
+    const publishAll = Effect.fnUntraced(function* (
+      { importFrom, publish }: Effect.Success<typeof world>,
+      products: typeof catalog,
+    ) {
+      yield* importFrom(...catalog);
+      yield* Effect.forEach(products, ({ id }) => publish(`Product ${id}`));
+    });
+    const count = (titles: ReadonlyArray<string>, form: RegExp) =>
+      titles.filter((title) => form.test(title)).length;
+    const WAITS = /\?$/;
+    const OUT = /^\(/;
+
+    it.effect("holds them, and still does everything else", () =>
+      Effect.gen(function* () {
+        const all = yield* world;
+        const { importFrom, shelf, log } = all;
+        yield* publishAll(all, catalog);
+
+        const cheaper = { id: 1, variants: [{ id: 10, price: "9.00" }] } as const;
+        yield* importFrom(cheaper);
+        expect(count(Object.keys(yield* shelf), WAITS)).toBe(11);
+        expect(yield* shelf).toMatchObject({
+          "Product 1!": { "SKU-10": 9 },
+          "Product 2!?": { "SKU-20": 10 },
+        });
+        expect((yield* log).toSorted().slice(0, 2)).toEqual([
+          "Product 1! price 10 → 9",
+          "Product 10! left the shop → waits",
+        ]);
+        expect(yield* importFrom(cheaper)).toMatchObject({ updated: 0 });
+      }),
+    );
+
+    it.effect("takes out those that an Operator chose, and keeps those that Odoo sells again", () =>
+      Effect.gen(function* () {
+        const all = yield* world;
+        const { importFrom, shelf, store, takeOut, log } = all;
+        yield* publishAll(all, catalog);
+        yield* importFrom(kept!);
+
+        const second = HashMap.toValues((yield* store.read).Product).find(
+          ({ title }) => title === "Product 2!",
+        )!;
+        yield* takeOut(second.id);
+        expect(count(Object.keys(yield* shelf), OUT)).toBe(1);
+        expect(count(Object.keys(yield* shelf), WAITS)).toBe(10);
+        expect(yield* log).toEqual(["Product 2! left the shop →"]);
+
+        yield* importFrom(kept!, catalog[2]!);
+        expect(count(Object.keys(yield* shelf), WAITS)).toBe(9);
+        expect(yield* log).toEqual(["Product 3! proposal withdrawn →"]);
+        yield* importFrom(...catalog);
+        expect(count(Object.keys(yield* shelf), WAITS)).toBe(0);
+        expect(count(Object.keys(yield* shelf), OUT)).toBe(0);
+      }),
+    );
+
+    it.effect("holds nothing for ten Products, or for drafts", () =>
+      Effect.gen(function* () {
+        const all = yield* world;
+        yield* publishAll(all, others.slice(1));
+
+        yield* all.importFrom(kept!);
+        expect(count(Object.keys(yield* all.shelf), WAITS)).toBe(0);
+        expect(count(Object.keys(yield* all.shelf), OUT)).toBe(11);
+      }),
+    );
+  });
 
   it.effect("gives the SKU of a retired Product to the Product that sells it now", () =>
     Effect.gen(function* () {
