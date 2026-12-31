@@ -70,7 +70,13 @@ type ServiceZoneQueryRow = {
   readonly name?: string;
 };
 type TerritoryQueryRow = RegionQueryRow | TaxRegionQueryRow | ServiceZoneQueryRow;
-type CountQueryEntity = "api_key" | "geo_zone" | "product" | "sales_channel" | "stock_location";
+type CountQueryEntity =
+  | "api_key"
+  | "geo_zone"
+  | "product"
+  | "sales_channel"
+  | "shipping_option"
+  | "stock_location";
 type CountQueryRow = { readonly id?: string };
 type AnyQueryRow = TerritoryQueryRow | CountQueryRow;
 
@@ -211,16 +217,18 @@ medusaIntegrationTestRunner({
             zone.geo_zones.map((geoZone) => geoZone.province_code);
           const types = zones.flatMap((zone) => zone.geo_zones.map((geoZone) => geoZone.type));
 
-          expect(zones).toHaveLength(2);
+          expect(zones).toHaveLength(3);
           // A country geo zone covers Canarias too, and that removes the split
           // that this model exists to make.
           expect(new Set(types)).toEqual(new Set(["province"]));
 
-          const canarian = zones.find((zone) => provincesOf(zone).includes(CANARIAN_PROVINCE))!;
-          const peninsular = zones.find((zone) => zone !== canarian)!;
-
-          expect(new Set(provincesOf(canarian))).toEqual(new Set(CANARIAS_PROVINCES));
-          expect(new Set(provincesOf(peninsular))).toEqual(new Set(PENINSULAR_PROVINCES));
+          expect(
+            Object.fromEntries(zones.map((zone) => [zone.name, new Set(provincesOf(zone))])),
+          ).toEqual({
+            "Peninsula and Baleares": new Set(PENINSULAR_PROVINCES),
+            Canarias: new Set(CANARIAS_PROVINCES),
+            Shop: new Set(CANARIAS_PROVINCES),
+          });
         });
       });
 
@@ -325,6 +333,7 @@ medusaIntegrationTestRunner({
             taxRegions: (await graph("tax_region", ["id"])).length,
             serviceZones: (await graph("service_zone", ["id"])).length,
             geoZones: (await graph("geo_zone", ["id"])).length,
+            shippingOptions: (await graph("shipping_option", ["id"])).length,
             salesChannels: (await graph("sales_channel", ["id"])).length,
             stockLocations: (await graph("stock_location", ["id"])).length,
             products: (await graph("product", ["id"])).length,
@@ -348,12 +357,15 @@ medusaIntegrationTestRunner({
           const zoneWith = async (province: ProvinceCode) => {
             const zones = await graph("service_zone", [
               "id",
+              "name",
               "geo_zones.id",
               "geo_zones.province_code",
             ]);
 
-            return zones.find((zone) =>
-              zone.geo_zones.some((geoZone) => geoZone.province_code === province),
+            return zones.find(
+              (zone) =>
+                zone.name === "Canarias" &&
+                zone.geo_zones.some((geoZone) => geoZone.province_code === province),
             );
           };
 

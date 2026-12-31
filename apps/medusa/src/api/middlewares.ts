@@ -7,11 +7,17 @@ import {
   CatalogLogQuerySchema,
   StartCatalogImportSchema,
 } from "~/api/admin/catalog/imports/schema";
+import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
 import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
 import { TaxRateChangeListQuerySchema } from "~/modules/tax-rate-audit/schema";
 
 export default defineMiddlewares({
   routes: [
+    {
+      matcher: "/store/payment-collections/:id/payment-sessions",
+      methods: ["POST"],
+      middlewares: [refuseUnreadyCart],
+    },
     ...["/admin/catalog", "/admin/catalog/imports/:id"].map((matcher) => ({
       matcher,
       methods: ["GET" as const],

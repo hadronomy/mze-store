@@ -21,6 +21,25 @@ describe("Spain Province reference data", () => {
     expect(Spain.provinceCodeSchema.safeParse(35)).toMatchObject({ success: false });
   });
 
+  it("finds the Province of a postal code", () => {
+    const codeOf = (postalCode: string) => Spain.provinceOfPostalCode(postalCode)?.code;
+
+    expect(codeOf("35001")).toBe("es-gc");
+    expect(codeOf("38700")).toBe("es-tf");
+    expect(codeOf("28001")).toBe("es-m");
+    expect(codeOf("07800")).toBe("es-pm");
+    expect(codeOf("01001")).toBe("es-vi");
+    expect(codeOf("52006")).toBe("es-ml");
+    for (const wrong of ["", "3800", "380011", "00100", "53000", "38 01", "D-10115"]) {
+      expect(codeOf(wrong)).toBeUndefined();
+    }
+
+    const prefixes = Array.from({ length: 52 }, (_, index) => String(index + 1).padStart(2, "0"));
+    expect(new Set(prefixes.map((prefix) => codeOf(`${prefix}001`)))).toEqual(
+      new Set(Spain.provinces.map(({ code }) => code)),
+    );
+  });
+
   it("fails when country reference data is invalid", () => {
     expect(() =>
       createProvinceCodeSchema("es", [

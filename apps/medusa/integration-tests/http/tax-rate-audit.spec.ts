@@ -44,7 +44,9 @@ const TOY_DECLARATION = {
       provinces: ["pt-30"],
     },
   ],
-  serviceZones: [{ name: "Audit Madeira", provinces: ["pt-30"] }],
+  serviceZones: [
+    { name: "Audit Madeira", provinces: ["pt-30"], shipping: { name: "Delivery", price: 5 } },
+  ],
 } as const satisfies TerritoryDeclaration<"pt", "pt-30">;
 
 medusaIntegrationTestRunner({

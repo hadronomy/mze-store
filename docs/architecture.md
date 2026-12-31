@@ -92,6 +92,13 @@ Region, Tax Region, and Service Zone vary independently. Resolution order on fir
 2. **Province** from geo-IP, defaulting to Canarias → selects the Tax Region → the tax-inclusive price shown, and the Service Zone → available shipping.
 3. Both are held in cookies and surfaced as visible controls.
 
+Each Service Zone has a Shipping Option for delivery, free from an amount that an
+Operator sets. The pickup zone lets a Shopper in Canarias collect an Order in the
+shop. A Cart can start a payment only when it is ready: an email, a name, an
+address whose postal code is in its Province, and a Shipping Option. The rule is
+in `apps/medusa/src/checkout/readiness.ts`, and it runs again when the Cart
+becomes an Order.
+
 Province must be resolved _before first paint_, because displayed prices include tax and IGIC differs from VAT. See ADR-0005.
 
 ## Stock

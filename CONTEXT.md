@@ -71,6 +71,10 @@ _Avoid_: tax zone, VAT zone
 The geographic area a given set of shipping options serves, resolvable down to a single Province. Independent of both Region and Tax Region.
 _Avoid_: shipping zone, delivery area
 
+**Shipping Option**:
+One way to receive an Order inside a Service Zone, with its price: a carrier brings it, or the Shopper collects it in the shop. An Operator owns the prices.
+_Avoid_: shipping method (Medusa's word for the option that one Cart chose), delivery type
+
 **Province**:
 An ISO 3166-2 subdivision. The finest granularity at which tax and shipping differ, and the reason Canarias cannot be modelled as its own Region — it shares country code `ES` with the peninsula.
 Application interfaces use the full lower-case form, such as `es-tf`.
