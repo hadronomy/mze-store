@@ -5,7 +5,7 @@ import {
   createProductsWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { MAY_BE_INCOMPLETE } from "~/catalog/publishing";
+import { allowIncomplete } from "~/catalog/publishing";
 import { onlyCreated } from "./created";
 import { findProductByHandle, findPublishableKeyByTitle } from "./queries";
 import type { SeededTerritory } from "./seed";
@@ -62,39 +62,40 @@ async function ensureProbeProduct(
     return product.id;
   }
 
-  const { result } = await createProductsWorkflow(container).run({
-    input: {
-      additional_data: MAY_BE_INCOMPLETE,
-      products: [
-        {
-          title: "Tax model probe",
-          handle: PROBE_PRODUCT_HANDLE,
-          description:
-            "A stand-in the territory model is asserted against, priced at a round hundred so " +
-            "the two regimes are legible at a glance.",
-          // Published on purpose: an unpublished Product returns no price from
-          // the Store API, and the price is the whole point of this Product.
-          status: ProductStatus.PUBLISHED,
-          shipping_profile_id: territory.shippingProfileId,
-          sales_channels: [{ id: territory.salesChannelId }],
-          options: [{ title: PROBE_OPTION.title, values: [PROBE_OPTION.value] }],
-          variants: [
-            {
-              title: PROBE_OPTION.value,
-              sku: "TAX-MODEL-PROBE",
-              // Nobody sells this Variant, and stock comes from the ERP and not
-              // from a seed.
-              manage_inventory: false,
-              options: { [PROBE_OPTION.title]: PROBE_OPTION.value },
-              // Stored without tax. There is one price, and the Province
-              // decides the tax that a Shopper sees on top of it.
-              prices: [{ amount: PROBE_PRICE, currency_code: territory.currency }],
-            },
-          ],
-        },
-      ],
-    },
-  });
+  const { result } = await allowIncomplete(() =>
+    createProductsWorkflow(container).run({
+      input: {
+        products: [
+          {
+            title: "Tax model probe",
+            handle: PROBE_PRODUCT_HANDLE,
+            description:
+              "A stand-in the territory model is asserted against, priced at a round hundred so " +
+              "the two regimes are legible at a glance.",
+            // Published on purpose: an unpublished Product returns no price from
+            // the Store API, and the price is the whole point of this Product.
+            status: ProductStatus.PUBLISHED,
+            shipping_profile_id: territory.shippingProfileId,
+            sales_channels: [{ id: territory.salesChannelId }],
+            options: [{ title: PROBE_OPTION.title, values: [PROBE_OPTION.value] }],
+            variants: [
+              {
+                title: PROBE_OPTION.value,
+                sku: "TAX-MODEL-PROBE",
+                // Nobody sells this Variant, and stock comes from the ERP and not
+                // from a seed.
+                manage_inventory: false,
+                options: { [PROBE_OPTION.title]: PROBE_OPTION.value },
+                // Stored without tax. There is one price, and the Province
+                // decides the tax that a Shopper sees on top of it.
+                prices: [{ amount: PROBE_PRICE, currency_code: territory.currency }],
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
 
   return onlyCreated(result, "Product").id;
 }

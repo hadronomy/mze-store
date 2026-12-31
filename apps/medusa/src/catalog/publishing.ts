@@ -1,14 +1,19 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, ProductStatus } from "@medusajs/framework/utils";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 
+const incompleteAllowed = new AsyncLocalStorage<true>();
+
 /**
- * Goes in the `additional_data` of a workflow that may leave a Published
- * Product incomplete. Medusa's own routes refuse a field that they do not
- * know, so nobody can send it over HTTP.
+ * Runs workflows that may leave a Published Product incomplete.
+ *
+ * The permission lives in the call and not in the workflow input, because an
+ * Operator can send any `additional_data` over HTTP.
  */
-export const MAY_BE_INCOMPLETE = { may_be_incomplete: true };
+export const allowIncomplete = <A>(run: () => Promise<A>): Promise<A> =>
+  incompleteAllowed.run(true, run);
 
 interface Candidate {
   readonly isInOdoo: boolean;
@@ -34,34 +39,26 @@ const NEEDS = [
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
-interface Written {
-  readonly products: ReadonlyArray<{ readonly id: string; readonly status: string }>;
-  readonly additional_data?: Partial<typeof MAY_BE_INCOMPLETE>;
-}
-
-/** Refuses a Published Product that a Shopper could not read about, see, or buy. */
+/** Refuses the Published ones among these Products that a Shopper could not read about, see, or buy. */
 export async function refuseIncomplete(
-  { products, additional_data }: Written,
-  { container }: { readonly container: MedusaContainer },
+  container: MedusaContainer,
+  productIds: ReadonlyArray<string>,
 ): Promise<void> {
-  if (additional_data?.may_be_incomplete) {
+  if (incompleteAllowed.getStore()) {
     return;
   }
-  const ids = products.flatMap(({ id, status }) => (status === ProductStatus.PUBLISHED ? id : []));
-  if (ids.length === 0) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: ["id", "title", "description", "images.id", "variants.price_set.prices.id"],
+    filters: { id: [...new Set(productIds)], status: ProductStatus.PUBLISHED },
+  });
+  if (data.length === 0) {
     return;
   }
 
-  const [{ data }, mappings] = await Promise.all([
-    container.resolve(ContainerRegistrationKeys.QUERY).graph({
-      entity: "product",
-      fields: ["id", "title", "description", "images.id", "variants.price_set.prices.id"],
-      filters: { id: ids },
-    }),
-    container
-      .resolve<CatalogModuleService>(CATALOG_MODULE)
-      .listCatalogMappings({ medusa_id: ids }, { select: ["medusa_id"] }),
-  ]);
+  const mappings = await container
+    .resolve<CatalogModuleService>(CATALOG_MODULE)
+    .listCatalogMappings({ medusa_id: data.map(({ id }) => id) }, { select: ["medusa_id"] });
   const inOdoo = new Set(mappings.map(({ medusa_id }) => medusa_id));
 
   const refusals = data.flatMap((product) => {

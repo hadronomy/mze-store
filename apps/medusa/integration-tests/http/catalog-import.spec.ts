@@ -364,6 +364,13 @@ medusaIntegrationTestRunner({
         },
       });
       expect(await productOf(117)).toEqual(before);
+      await expect(
+        api.post(
+          `/admin/products/${before.id}`,
+          { status: "published", additional_data: { may_be_incomplete: true } },
+          operator,
+        ),
+      ).rejects.toMatchObject({ response: { status: 400 } });
 
       await api.post(
         "/admin/products/batch",
@@ -389,6 +396,15 @@ medusaIntegrationTestRunner({
       ).rejects.toMatchObject({
         response: { data: { message: expect.stringContaining("needs a description.") } },
       });
+
+      const before = await productOf(118);
+      const variant = `/admin/products/${id}/variants/${before.variants["SKU-1180"]?.id}`;
+      const withoutPrice = {
+        response: { data: { message: expect.stringContaining("needs a Variant with a price.") } },
+      };
+      await expect(api.post(variant, { prices: [] }, operator)).rejects.toMatchObject(withoutPrice);
+      await expect(api.delete(variant, operator)).rejects.toMatchObject(withoutPrice);
+      expect(await productOf(118)).toEqual(before);
 
       await expect(
         api.post(
