@@ -15,8 +15,8 @@ shop:
 
 ## Decision
 
-**Settings → Shipping & checkout** is the page for zones, delivery prices and the
-pickup in the shop. It has one route, `/admin/checkout`, which reads and replaces all
+**Settings → Shipping & checkout** is the page for zones, delivery prices, the pickup
+in the shop, and a Pause for new Orders. It has one route, `/admin/checkout`, which reads and replaces all
 of these settings together.
 
 - **An Operator types what a Shopper pays.** The server takes the tax out, with the
@@ -27,7 +27,7 @@ of these settings together.
   each other. The server writes only what changed, and undoes all of it when a part
   fails.
 - **Medusa keeps the data.** The settings are its own Service Zones, Shipping Options,
-  prices and stock location. The checkout, the Orders and every other page of the
+  prices, stock location and Store. The checkout, the Orders and every other page of the
   admin continue to work with them.
 - **The server refuses a Service Zone that covers a whole country**, from any page.
 

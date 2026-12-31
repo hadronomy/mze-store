@@ -272,6 +272,29 @@ medusaIntegrationTestRunner({
       expect(await shop.offers(IN_TENERIFE, 1)).toHaveLength(2);
     });
 
+    it("takes no new payment during a pause, and finishes one that already started", async () => {
+      const paused = (until: string | null) =>
+        save((settings) => ({ ...settings, pause: { until } }));
+      const started = await shop.startBuying(
+        "before@example.com",
+        IN_TENERIFE,
+        "Envío a domicilio",
+      );
+
+      await paused("2999-01-07");
+      expect(await shop.checkout()).toEqual({ is_open: false, reopens_on: "2999-01-07" });
+      await expect(
+        shop.startBuying("during@example.com", IN_TENERIFE, "Envío a domicilio"),
+      ).rejects.toMatchObject({
+        message: "The shop takes no new Orders until January 7, 2999.",
+      });
+      expect((await started.pay()).display_id).toEqual(expect.any(Number));
+
+      const { settings } = await paused("2020-01-07");
+      expect(settings.pause).toBeNull();
+      expect(await shop.checkout()).toEqual({ is_open: true, reopens_on: null });
+    });
+
     it("refuses the page of Medusa that turns each Province into the whole country", async () => {
       const { data } = await api.get(
         "/admin/stock-locations?fields=*fulfillment_sets,*fulfillment_sets.service_zones",

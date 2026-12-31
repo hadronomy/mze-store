@@ -114,6 +114,10 @@ The email a Shopper receives when their Cart becomes an Order, one for each Orde
 What an Operator prepared for a Shopper: a whole Order or a part of it. Medusa calls it a fulfillment. It leaves with a carrier, or waits in the shop.
 _Avoid_: fulfillment (outside code), shipment, package
 
+**Pause**:
+A time when the shop takes no new Orders, such as a holiday. It ends on a day that an Operator chose, or when they end it. A Shopper still sees the shop, and a payment that already started can still end in an Order.
+_Avoid_: closed, maintenance, vacation mode
+
 **Handover**:
 The moment when an Operator gives a Parcel to the Shopper in the shop. The Shopper shows the code of their email, and the Operator scans it.
 _Avoid_: delivery, collection

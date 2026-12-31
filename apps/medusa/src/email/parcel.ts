@@ -1,7 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
-import { readOrder, readShop } from "./order";
+import { readShop } from "~/checkout/shop";
+import { readOrder } from "./order";
 import type { Order } from "./order";
 
 /** What an Operator prepared for a Shopper: a whole Order, or a part of it. */

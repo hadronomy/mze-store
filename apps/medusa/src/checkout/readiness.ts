@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { provinceCodeSchema, provinceOfPostalCode } from "@mze-store/territory/spain";
+import { readShop } from "./shop";
 
 /** The part of a Cart that decides if a Shopper can pay for it. */
 interface Candidate {
@@ -12,8 +13,11 @@ interface Candidate {
     readonly city?: string | null;
     readonly postal_code?: string | null;
     readonly province?: string | null;
+    readonly phone?: string | null;
   } | null;
   readonly shipping_methods?: ReadonlyArray<unknown> | null;
+  /** A carrier brings the Order. */
+  readonly isDelivery: boolean;
 }
 
 const isWritten = (value: string | null | undefined) => Boolean(value?.trim());
@@ -44,6 +48,12 @@ const NEEDS = [
       provinceOfPostalCode(address?.postal_code ?? "")?.code === address?.province,
   },
   {
+    need: "a phone number for the carrier",
+    isMet: ({ isDelivery, shipping_address: address }) =>
+      // The carrier calls when nobody opens the door. Nine digits, or more with a prefix.
+      !isDelivery || (address?.phone?.replaceAll(/\D/gu, "").length ?? 0) >= 9,
+  },
+  {
     need: "a way to receive the Order",
     isMet: ({ shipping_methods: methods }) => Boolean(methods?.length),
   },
@@ -55,12 +65,17 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
 export async function refuseUnready(container: MedusaContainer, cartId: string): Promise<void> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
-    fields: ["email", "shipping_address.*", "shipping_methods.id"],
+    fields: ["email", "shipping_address.*", "shipping_methods.shipping_option_id"],
     filters: { id: cartId },
   });
-  const missing = data.flatMap((cart) =>
-    NEEDS.flatMap(({ need, isMet }) => (isMet(cart) ? [] : need)),
-  );
+  const missing: Array<string> = [];
+  for (const cart of data) {
+    const optionId = cart.shipping_methods?.[0]?.shipping_option_id;
+    const isDelivery = Boolean(optionId) && !(await readShop(container, optionId ?? ""));
+    missing.push(
+      ...NEEDS.flatMap(({ need, isMet }) => (isMet({ ...cart, isDelivery }) ? [] : need)),
+    );
+  }
   if (missing.length > 0) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,

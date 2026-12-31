@@ -4,7 +4,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { z } from "@medusajs/framework/zod";
 import { MAIL_KINDS, newsOf, sentAbout } from "~/email/mail";
 import type { MailKind } from "~/email/mail";
-import { readShop } from "~/email/order";
+import { readShop } from "~/checkout/shop";
 import { sendOrderEmailWorkflow } from "~/workflows/send-order-email";
 import type { SendOrderEmail } from "./schema";
 import type { OrderEmail, OrderEmailsResponse } from "./types";
