@@ -30,9 +30,9 @@ x-medusa-env: &medusa-env
   # tokens.
   JWT_SECRET: ${JWT_SECRET:-local-development-only}
   COOKIE_SECRET: ${COOKIE_SECRET:-local-development-only}
-  # Supply this through the shell or the root .env file. The backend rejects an
-  # empty value before it starts.
-  STRIPE_API_KEY: ${STRIPE_API_KEY:-}
+  # Stripe rejects this default, so payments stay off until you supply a test key
+  # through the shell or the root .env file.
+  STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_no_account}
 
 services:
   storefront:

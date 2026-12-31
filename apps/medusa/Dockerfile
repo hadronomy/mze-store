@@ -66,7 +66,10 @@ RUN rm -rf \
   && find /app/node_modules/.bin -xtype l -delete
 
 FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
+# APP_ENV removes the development values from the contract, so a container that
+# lacks a secret stops instead of signing with a public one.
 ENV NODE_ENV=production \
+  APP_ENV=production \
   HOST=0.0.0.0 \
   PORT=9000 \
   VARLOCK_TELEMETRY_DISABLED=1

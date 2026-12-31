@@ -1,8 +1,18 @@
 import { expect, it } from "@effect/vitest";
-import { ConfigProvider, Deferred, Effect, Layer, Path, Ref } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { ConfigProvider, Deferred, Effect, Layer, Ref } from "effect";
 
 import { ChildCommand } from "./child-command.ts";
 import { Dev } from "./dev.ts";
+import { Output } from "./output.ts";
+
+const contract = JSON.stringify({
+  config: { STRIPE_API_KEY: { isSensitive: true } },
+  overrideKeys: [],
+  sources: [],
+});
+
+const silent = Output.Service.of({ write: () => Effect.void });
 
 it.effect("starts a Storefront with discovered service ports", () =>
   Effect.gen(function* () {
@@ -28,7 +38,8 @@ it.effect("starts a Storefront with discovered service ports", () =>
     );
 
     yield* Dev.run({ cwd: "/repo", platform: "darwin", target: "storefront" }).pipe(
-      Effect.provide(Layer.mergeAll(commands, Path.layer)),
+      Effect.provide(Layer.mergeAll(commands, NodeServices.layer)),
+      Effect.provideService(Output.Service, silent),
       Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: {} })),
       Effect.ignore,
     );
@@ -65,13 +76,13 @@ it.effect("rejects Windows before it starts a process", () =>
             run: () => Effect.die("run was not expected"),
           }),
         ),
-        Path.layer,
+        NodeServices.layer,
+        Layer.succeed(Output.Service, silent),
       ),
     ),
     Effect.flip,
     Effect.map((error) => {
-      expect(error._tag).toBe("UnsupportedPlatform");
-      expect(error.exitCode).toBe(1);
+      expect(error).toMatchObject({ _tag: "UnsupportedPlatform", exitCode: 1 });
     }),
   ),
 );
@@ -99,7 +110,8 @@ it.effect("maps a failed Storefront command to its development process", () =>
     });
     const error = yield* Dev.run({ cwd: "/repo", platform: "darwin", target: "storefront" }).pipe(
       Effect.provideService(ChildCommand.Service, commands),
-      Effect.provide(Path.layer),
+      Effect.provideService(Output.Service, silent),
+      Effect.provide(NodeServices.layer),
       Effect.flip,
     );
 
@@ -116,12 +128,18 @@ it.effect("interrupts the sibling when a development process exits", () =>
     const bothStarted = yield* Deferred.make<void>();
     const medusaInterrupted = yield* Deferred.make<void>();
     const started = yield* Ref.make(0);
+    const messages = yield* Ref.make<ReadonlyArray<Output.Event>>([]);
     const commands = ChildCommand.Service.of({
       capture: (spec) =>
         Effect.succeed({
           exitCode: 0,
           stderr: "",
-          stdout: spec.executable === "portless" ? "0.15.5\n" : "127.0.0.1:41001\n",
+          stdout:
+            spec.executable === "varlock"
+              ? contract
+              : spec.executable === "portless"
+                ? "0.15.5\n"
+                : "127.0.0.1:41001\n",
         }),
       run: (spec) => {
         if (spec.executable !== "portless") {
@@ -156,7 +174,11 @@ it.effect("interrupts the sibling when a development process exits", () =>
 
     const error = yield* Dev.run({ cwd: "/repo", platform: "darwin", target: "all" }).pipe(
       Effect.provideService(ChildCommand.Service, commands),
-      Effect.provide(Path.layer),
+      Effect.provideService(
+        Output.Service,
+        Output.Service.of({ write: (event) => Ref.update(messages, (all) => [...all, event]) }),
+      ),
+      Effect.provide(NodeServices.layer),
       Effect.flip,
     );
 
@@ -166,5 +188,8 @@ it.effect("interrupts the sibling when a development process exits", () =>
       expect(error.process).toBe("Storefront");
     }
     expect(yield* Deferred.isDone(medusaInterrupted)).toBe(true);
+    expect(yield* Ref.get(messages)).toMatchObject([
+      { data: { message: expect.stringContaining("mze env set STRIPE_API_KEY") } },
+    ]);
   }),
 );

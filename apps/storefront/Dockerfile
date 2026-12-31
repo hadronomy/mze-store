@@ -46,7 +46,10 @@ RUN rm -rf /usr/local/bin/npm /usr/local/bin/npx /usr/local/include /usr/local/l
 FROM scratch AS runtime
 COPY --from=node / /
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# APP_ENV removes the development values from the contract, so a container that
+# lacks a secret stops instead of signing with a public one.
 ENV NODE_ENV=production \
+  APP_ENV=production \
   HOST=0.0.0.0 \
   PORT=3001 \
   VARLOCK_TELEMETRY_DISABLED=1

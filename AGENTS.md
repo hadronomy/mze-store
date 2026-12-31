@@ -52,9 +52,12 @@ or `--json` for the NDJSON event stream. See
 While you work, `vp test --changed` runs only the Vitest tests that your changes
 affect. Run `bun run test` before you finish.
 
-`bun run test` and direct Medusa development need PostgreSQL and Redis. Copy
-`apps/storefront/.env.template` and `apps/medusa/.env.template` before you run
-the applications. Use a Stripe test secret in the Medusa environment file.
+`bun run test` and direct Medusa development need PostgreSQL and Redis. Each
+`.env.schema` carries its development values, so a new checkout needs no env file.
+Production treats the same items as secret and stops without them. `mze env` lists
+each item and its source, never its value. Payments stay off until you save a
+Stripe test key with `mze env set STRIPE_API_KEY`. The command asks with hidden
+input in a terminal, and reads stdin everywhere else.
 
 ## Invariants
 

@@ -1,6 +1,7 @@
-import { Cause, Effect, FileSystem, Path, Schema } from "effect";
+import { Cause, Effect, Schema } from "effect";
 
 import { ChildCommand } from "./child-command.ts";
+import { Environment } from "./environment.ts";
 import { Output } from "./output.ts";
 import { Portless } from "./portless.ts";
 import { ServicePortInvalid } from "./services.ts";
@@ -108,6 +109,9 @@ const inspect = <A, E, R>(
 const requireValue = (condition: boolean, detail: string) =>
   condition ? Effect.void : Effect.fail(new DoctorCheckFailed({ detail }));
 
+const formatProblem = ({ name, problem }: Environment.Item) =>
+  problem === undefined ? [] : [`${name}: ${problem}.`];
+
 const SHARED_MEDUSA_HOST = "medusa.mze-store.localhost";
 
 const servicesHealthy = (output: string): boolean => {
@@ -155,9 +159,7 @@ export const run = (options: {
 }) =>
   Effect.gen(function* () {
     const commands = yield* ChildCommand.Service;
-    const fs = yield* FileSystem.FileSystem;
     const output = yield* Output.Service;
-    const path = yield* Path.Path;
 
     const bunVersion = commands
       .capture({ executable: "bun", arguments: ["--version"] })
@@ -188,6 +190,11 @@ export const run = (options: {
           ),
         ),
       );
+    const contract = (application: Environment.Application) =>
+      Environment.inspect(options.cwd, application).pipe(
+        Effect.map((items) => items.flatMap(formatProblem)),
+        Effect.flatMap((problems) => requireValue(problems.length === 0, problems.join("\n"))),
+      );
     const checks = yield* Effect.all(
       [
         inspect(
@@ -209,20 +216,8 @@ export const run = (options: {
         inspect("portless", Portless.checkVersion),
         inspect("portless health", portlessRoutes),
         inspect("Medusa route ownership", routeOwnership),
-        inspect(
-          "storefront environment",
-          fs
-            .exists(path.join(options.cwd, "apps/storefront/.env"))
-            .pipe(
-              Effect.flatMap((exists) => requireValue(exists, "apps/storefront/.env is missing.")),
-            ),
-        ),
-        inspect(
-          "medusa environment",
-          fs
-            .exists(path.join(options.cwd, "apps/medusa/.env"))
-            .pipe(Effect.flatMap((exists) => requireValue(exists, "apps/medusa/.env is missing."))),
-        ),
+        inspect("storefront environment", contract("storefront")),
+        inspect("medusa environment", contract("medusa")),
         inspect("services", serviceHealth),
       ],
       { concurrency: "unbounded" },

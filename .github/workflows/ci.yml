@@ -84,6 +84,7 @@ jobs:
           DB_PORT: "5432"
           DB_PASSWORD: ci-placeholder
           REDIS_PORT: "6379"
+          BETTER_AUTH_SECRET: ci-placeholder-secret-32-characters-x
         run: |
           for directory in . apps/medusa apps/storefront packages/auth packages/db; do
             echo "::group::$directory/.env.schema"

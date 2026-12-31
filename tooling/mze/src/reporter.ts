@@ -4,10 +4,17 @@ import { ChildCommand } from "./child-command.ts";
 import { DataLossConfirmationRequired } from "./database.ts";
 import { DevelopmentProcessExited, UnsupportedPlatform } from "./dev.ts";
 import { DoctorFailed } from "./doctor.ts";
+import {
+  ItemOwnedByServices,
+  PromptCancelled,
+  UnknownItem,
+  ValueRejected,
+  ValueRequired,
+} from "./environment.ts";
 import { Output } from "./output.ts";
 import { PortlessRouteConflict, PortlessUnavailable, PortlessVersionMismatch } from "./portless.ts";
 import { ServicesStartFailed, ServicePortInvalid } from "./services.ts";
-import { SetupRequiresInteractiveTerminal, ToolVersionMismatch } from "./setup.ts";
+import { ToolVersionMismatch } from "./setup.ts";
 
 export class ReportedError extends Error {
   readonly _tag = "ReportedError";
@@ -29,14 +36,18 @@ const OperationalCauseSchema = Schema.Union([
   DataLossConfirmationRequired,
   DevelopmentProcessExited,
   DoctorFailed,
+  ItemOwnedByServices,
   PortlessRouteConflict,
   PortlessUnavailable,
   PortlessVersionMismatch,
+  PromptCancelled,
   ServicePortInvalid,
   ServicesStartFailed,
-  SetupRequiresInteractiveTerminal,
   ToolVersionMismatch,
+  UnknownItem,
   UnsupportedPlatform,
+  ValueRejected,
+  ValueRequired,
 ]);
 
 const operationalCause = (cause: unknown) =>
@@ -74,8 +85,16 @@ export const message = (cause: unknown): string => {
       return `The mze tooling supports macOS and Linux. Found ${error.platform}.`;
     case "DevelopmentProcessExited":
       return `${error.process} exited unexpectedly.`;
-    case "SetupRequiresInteractiveTerminal":
-      return "Setup requires an interactive terminal. JSON mode is read-only.";
+    case "UnknownItem":
+      return `No application declares ${error.item}. Run \`bun run mze env\` to list the names.`;
+    case "ItemOwnedByServices":
+      return `Compose assigns ${error.item} when the services start, so a saved value has no effect.`;
+    case "ValueRejected":
+      return `${error.item} was not saved. ${error.reason}.`;
+    case "ValueRequired":
+      return `No value for ${error.item}. Pipe it in: \`bun run mze env set ${error.item} < file\`.`;
+    case "PromptCancelled":
+      return "Cancelled. Nothing changed.";
     case "ToolVersionMismatch":
       return `${error.tool} ${error.required} is required; found ${error.found}.`;
     case "DoctorFailed":

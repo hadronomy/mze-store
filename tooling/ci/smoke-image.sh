@@ -28,8 +28,25 @@ wait_for_url() {
 docker image inspect "$image_ref" >/dev/null
 test "$(docker image inspect --format '{{.Config.User}}' "$image_ref")" = "node"
 
+# The schemas carry public development values. An image must never start with one.
+refuse_without() {
+  local secret="$1"
+  local output
+
+  if output="$(docker run --rm --env "DB_PORT=5432" --env "DB_PASSWORD=password" \
+    --env "REDIS_PORT=6379" "$image_ref" true 2>&1)"; then
+    echo "$image_name started without $secret" >&2
+    return 1
+  fi
+  grep --quiet "Invalid env vars:.*$secret" <<<"$output"
+}
+
 case "$image_name" in
   medusa)
+    refuse_without JWT_SECRET
+    refuse_without COOKIE_SECRET
+    refuse_without STRIPE_API_KEY
+
     medusa_environment=(
       --env "DB_HOST=127.0.0.1"
       --env "DB_PORT=5432"
@@ -53,6 +70,8 @@ case "$image_name" in
     wait_for_url "http://127.0.0.1:9000/app"
     ;;
   storefront)
+    refuse_without BETTER_AUTH_SECRET
+
     docker run --detach --name "$container_name" --network host \
       --env "BETTER_AUTH_SECRET=ci-storefront-auth-secret-32-characters" \
       --env "BETTER_AUTH_URL=http://127.0.0.1:3001" \

@@ -1,38 +1,38 @@
 import { expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Stdio } from "effect";
+import { Effect, Ref } from "effect";
 
 import { ChildCommand } from "./child-command.ts";
 import { Setup } from "./setup.ts";
 
-// The CI branch returns before setup runs anything, so reaching this layer is
-// itself the failure the test would be hiding.
-const noCommands = ChildCommand.Service.of({
-  capture: () => Effect.die("capture was not expected"),
-  run: () => Effect.die("run was not expected"),
-});
+const runSetup = (nodeVersion: string) =>
+  Effect.gen(function* () {
+    const ran = yield* Ref.make<ReadonlyArray<string>>([]);
+    const error = yield* Setup.run({ cwd: "/repo", nodeVersion }).pipe(
+      Effect.provideService(
+        ChildCommand.Service,
+        ChildCommand.Service.of({
+          capture: () => Effect.succeed({ exitCode: 0, stderr: "", stdout: "1.5.0\n" }),
+          run: (spec) =>
+            Ref.update(ran, (all) => [...all, [spec.executable, ...spec.arguments].join(" ")]),
+        }),
+      ),
+      Effect.as(undefined),
+      Effect.catch(Effect.succeed),
+    );
+    return { error, ran: yield* Ref.get(ran) };
+  });
 
-it.effect("keeps JSON setup mode read-only", () =>
-  Setup.requireWritableMode("json").pipe(
-    Effect.flip,
-    Effect.map((error) => {
-      expect(error._tag).toBe("SetupRequiresInteractiveTerminal");
-      expect(error.exitCode).toBe(1);
-    }),
-  ),
+// The type of `Setup.run` requires no terminal, so an agent can always call it.
+it.effect("installs the Git hooks without a terminal", () =>
+  Effect.gen(function* () {
+    expect(yield* runSetup("26.15.1")).toEqual({ error: undefined, ran: ["vp hooks enable"] });
+  }),
 );
 
-it.effect("rejects setup in CI even when stdin is a terminal", () =>
-  Setup.run({ cwd: "/repo", mode: "human", nodeVersion: "26.15.1" }).pipe(
-    Effect.provideService(ChildCommand.Service, noCommands),
-    Effect.provide(Stdio.layerTest({ stdinIsTerminal: Effect.succeed(true) })),
-    Effect.provideService(
-      ConfigProvider.ConfigProvider,
-      ConfigProvider.fromEnv({ env: { CI: "1" } }),
-    ),
-    Effect.flip,
-    Effect.map((error) => {
-      expect(error._tag).toBe("SetupRequiresInteractiveTerminal");
-      expect(error.exitCode).toBe(1);
-    }),
-  ),
+it.effect("changes nothing when a tool has the wrong version", () =>
+  Effect.gen(function* () {
+    const { error, ran } = yield* runSetup("24.0.0");
+    expect(error).toMatchObject({ _tag: "ToolVersionMismatch", tool: "Node" });
+    expect(ran).toEqual([]);
+  }),
 );
