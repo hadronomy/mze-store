@@ -1,12 +1,13 @@
+import { refetchEntities } from "@medusajs/framework/http";
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import type { CreateTaxRegionDTO, HttpTypes } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, remoteQueryObjectFromString } from "@medusajs/framework/utils";
+import type { CreateTaxRegionDTO, HttpTypes, PaginatedResponse } from "@medusajs/framework/types";
 import { operationIdFromRequest, refetchTaxRegion } from "~/api/admin/tax-rate-audit";
 import { createTaxRegionWithAudit } from "~/workflows/tax-rate-audit-operations";
+import type { TaxRegion } from "~/api/admin/tax-rate-audit";
 
 export async function POST(
   req: AuthenticatedMedusaRequest<HttpTypes.AdminCreateTaxRegion, HttpTypes.AdminTaxRegionParams>,
-  res: MedusaResponse<HttpTypes.AdminTaxRegionResponse>,
+  res: MedusaResponse<{ tax_region: TaxRegion }>,
 ): Promise<void> {
   const actorId = req.auth_context.actor_id;
   const operationId = operationIdFromRequest(req, "tax-region:create");
@@ -27,22 +28,18 @@ export async function POST(
 
 export async function GET(
   req: AuthenticatedMedusaRequest<HttpTypes.AdminTaxRegionListParams>,
-  res: MedusaResponse<HttpTypes.AdminTaxRegionListResponse>,
+  res: MedusaResponse<PaginatedResponse<{ tax_regions: Array<TaxRegion> }>>,
 ): Promise<void> {
-  const remoteQuery = req.scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY);
-  const { rows: tax_regions, metadata } = await remoteQuery(
-    remoteQueryObjectFromString({
-      entryPoint: "tax_regions",
-      variables: {
-        filters: req.filterableFields,
-        ...req.queryConfig.pagination,
-      },
-      fields: req.queryConfig.fields,
-    }),
-  );
+  const { data, metadata } = await refetchEntities({
+    entity: "tax_regions",
+    idOrFilter: req.filterableFields,
+    scope: req.scope,
+    fields: req.queryConfig.fields,
+    pagination: req.queryConfig.pagination,
+  });
 
   res.status(200).json({
-    tax_regions,
+    tax_regions: data,
     count: metadata.count,
     offset: metadata.skip,
     limit: metadata.take,

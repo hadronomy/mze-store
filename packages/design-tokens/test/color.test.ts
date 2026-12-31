@@ -1,7 +1,8 @@
 import { converter, formatHex, wcagContrast } from "culori";
 import { describe, expect, it } from "vite-plus/test";
 
-import { bodyTextColor, color, groundColor, type BrandColor } from "~/color";
+import { bodyTextColor, color, groundColor } from "~/color";
+import type { BrandColor } from "~/color";
 import { fontFile, fontStack, textSize } from "~/type";
 
 const toRgb = converter("rgb");
@@ -14,7 +15,7 @@ const textOnGround = bodyTextColor.flatMap((text) =>
 describe("brand colours", () => {
   // The two forms of a colour are authored by hand, because only email needs
   // the resolved one. This is what stops them drifting apart.
-  it.each(Object.entries(color) as [string, BrandColor][])(
+  it.each(Object.entries(color) as Array<[string, BrandColor]>)(
     "%s resolves to its own hex",
     (_name, value) => {
       expect(formatHex(toRgb(value.oklch))?.toUpperCase()).toBe(value.hex);

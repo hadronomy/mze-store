@@ -8,7 +8,7 @@ export interface AuthOptions {
   database?: Db;
   secret: string;
   baseURL: string;
-  trustedOrigins: string[];
+  trustedOrigins: Array<string>;
 }
 
 export function createAuth({ database, secret, baseURL, trustedOrigins }: AuthOptions) {

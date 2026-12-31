@@ -1,11 +1,13 @@
-import type { HttpTypes, MedusaContainer } from "@medusajs/framework/types";
+import type { MedusaContainer, RemoteQueryEntryPoints } from "@medusajs/framework/types";
 import { z } from "@medusajs/framework/zod";
-import {
-  ContainerRegistrationKeys,
-  MedusaError,
-  remoteQueryObjectFromString,
-} from "@medusajs/framework/utils";
+import { refetchEntity } from "@medusajs/framework/http";
+import { MedusaError } from "@medusajs/framework/utils";
 import { randomUUID } from "node:crypto";
+
+// A query gives dates as `Date`, and JSON writes them as strings. `HttpTypes`
+// describes only the second, so the routes use the type of the query.
+export type TaxRate = RemoteQueryEntryPoints["tax_rate"];
+export type TaxRegion = RemoteQueryEntryPoints["tax_region"];
 
 const IdempotencyKeySchema = z.string().trim().min(1).max(200);
 
@@ -30,36 +32,18 @@ export function operationIdFromRequest(
   return `${encodeURIComponent(scope)}--${encodeURIComponent(requestKey)}`;
 }
 
-export async function refetchTaxRate(
+export function refetchTaxRate(
   id: string,
   scope: MedusaContainer,
-  fields: string[],
-): Promise<HttpTypes.AdminTaxRate> {
-  const remoteQuery = scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY);
-  const [taxRate] = await remoteQuery(
-    remoteQueryObjectFromString({
-      entryPoint: "tax_rate",
-      variables: { filters: { id } },
-      fields,
-    }),
-  );
-
-  return taxRate;
+  fields: Array<string>,
+): Promise<TaxRate> {
+  return refetchEntity({ entity: "tax_rate", idOrFilter: id, scope, fields });
 }
 
-export async function refetchTaxRegion(
+export function refetchTaxRegion(
   id: string,
   scope: MedusaContainer,
-  fields: string[],
-): Promise<HttpTypes.AdminTaxRegion> {
-  const remoteQuery = scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY);
-  const [taxRegion] = await remoteQuery(
-    remoteQueryObjectFromString({
-      entryPoint: "tax_region",
-      variables: { filters: { id } },
-      fields,
-    }),
-  );
-
-  return taxRegion;
+  fields: Array<string>,
+): Promise<TaxRegion> {
+  return refetchEntity({ entity: "tax_region", idOrFilter: id, scope, fields });
 }

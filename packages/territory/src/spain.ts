@@ -1,5 +1,6 @@
 import type { z } from "zod";
-import { createProvinceCodeSchema, type ProvinceList } from "./index";
+import { createProvinceCodeSchema } from "./index";
+import type { ProvinceList } from "./index";
 
 /** ISO 3166-1 alpha-2 in the application's canonical form. */
 export const country = "es";

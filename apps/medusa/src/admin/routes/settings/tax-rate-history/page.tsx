@@ -3,10 +3,8 @@ import { z } from "@medusajs/framework/zod";
 import { Button, Container, Heading, Input, Table, Text } from "@medusajs/ui";
 import { useEffect, useState } from "react";
 import type { EffectCallback, FormEvent, ReactNode } from "react";
-import {
-  TaxRateChangesResponseSchema,
-  type TaxRateChangeResponse,
-} from "../../../../modules/tax-rate-audit/schema";
+import { TaxRateChangesResponseSchema } from "../../../../modules/tax-rate-audit/schema";
+import type { TaxRateChangeResponse } from "../../../../modules/tax-rate-audit/schema";
 
 const PAGE_SIZE = 50;
 
@@ -39,7 +37,7 @@ export const config = defineRouteConfig({
 
 function TaxRateHistoryPage(): ReactNode {
   const [query, setQuery] = useState<TaxRateHistoryQuery>(INITIAL_QUERY);
-  const [changes, setChanges] = useState<TaxRateChangeResponse[]>([]);
+  const [changes, setChanges] = useState<Array<TaxRateChangeResponse>>([]);
   const [count, setCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

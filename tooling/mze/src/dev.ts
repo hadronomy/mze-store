@@ -23,9 +23,11 @@ export class DevelopmentStopped extends Schema.TaggedError<
 const announcePayments = Effect.gen(function* () {
   const variables = yield* Environment.inspect("medusa");
   const isOff = variables.some(
-    ({ name, source }) => name === "STRIPE_API_KEY" && source._tag === "Unset",
+    ({ name, source }) => name === "STRIPE_API_KEY" && Environment.Source.guards.Unset(source),
   );
-  if (!isOff) return;
+  if (!isOff) {
+    return;
+  }
   const output = yield* Output.Service;
   yield* output.emit(
     Output.Note.make({
@@ -55,7 +57,9 @@ export const run = Effect.fn("Dev.run")(function* (target: Target) {
   const storefront = forever("Storefront", Portless.storefront(environment)).pipe(
     Effect.catchTag("CommandFailed", named("Storefront")),
   );
-  if (target === "storefront") return yield* storefront;
+  if (target === "storefront") {
+    return yield* storefront;
+  }
 
   yield* announcePayments;
   const medusa = forever("Medusa", Portless.medusa(environment)).pipe(

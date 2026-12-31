@@ -1,10 +1,12 @@
-import { Context, DateTime, Effect, Layer, Option, Ref, Schema, type Scope, Stdio } from "effect";
+import { Context, DateTime, Effect, Layer, Option, Ref, Schema, Stdio } from "effect";
+import type { Scope } from "effect";
 
 import { Plan } from "./plan.ts";
-import { Problem } from "./problem.ts";
+import type { Problem } from "./problem.ts";
 import { Rows } from "./rows.ts";
 import { Terminal } from "./terminal.ts";
-import { elapsed, hint, type Line, line, ok, prose, quiet, strong, Text } from "./text.ts";
+import { elapsed, hint, line, ok, prose, quiet, strong, Text } from "./text.ts";
+import type { Line } from "./text.ts";
 import { View } from "./view.ts";
 
 /** What happens while a command works. */
@@ -69,7 +71,7 @@ export const json = Layer.effect(
     const terminal = yield* Terminal.Service;
 
     const emit = Effect.fnUntraced(function* (event: Event) {
-      const isAside = event._tag === "Failed" || (yield* HasAnswer);
+      const isAside = Event.guards.Failed(event) || (yield* HasAnswer);
       const time = DateTime.formatIso(yield* DateTime.now);
       const text = yield* Effect.orDie(encode({ version: 4, time, event }));
       yield* terminal[isAside ? "stderr" : "stdout"].write(`${text}\n`);
@@ -95,7 +97,9 @@ export const human = Layer.effect(
 
     const child = Effect.fnUntraced(function* (event: typeof Child.Type) {
       const current = yield* Ref.get(region);
-      if (Option.isSome(current)) return yield* current.value.child(event.phase, event.text);
+      if (Option.isSome(current)) {
+        return yield* current.value.child(event.phase, event.text);
+      }
       const stream = (yield* HasAnswer) ? "stderr" : event.stream;
       return yield* terminal[stream].write(event.text);
     });

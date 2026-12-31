@@ -49,7 +49,7 @@ const TOY_DECLARATION = {
 
 medusaIntegrationTestRunner({
   testSuite: function taxRateAuditTestSuite({ api, getContainer }) {
-    it("records Province changes from two Operators once per idempotency key", async function () {
+    it("records Province changes from two Operators once per idempotency key", async () => {
       const firstOperator = await signInAsOperator(getContainer(), api, {
         email: "first-audit-operator@mze.store",
         password: "supersecret",
@@ -114,6 +114,17 @@ medusaIntegrationTestRunner({
       const provinceResponse = await api.post("/admin/tax-regions", provinceBody, provinceRequest);
       await api.post("/admin/tax-regions", provinceBody, provinceRequest);
       const provinceRegionId = TaxRegionResponseSchema.parse(provinceResponse.data).tax_region.id;
+
+      const listedRegionsResponse = await api.get(
+        "/admin/tax-regions?province_code=es-tf&limit=1",
+        firstOperator,
+      );
+      expect(listedRegionsResponse.data).toMatchObject({
+        count: 1,
+        limit: 1,
+        offset: 0,
+        tax_regions: [{ id: provinceRegionId, province_code: "es-tf" }],
+      });
 
       const directRateRequest = {
         headers: { ...firstOperator.headers, "Idempotency-Key": "province-direct-rate" },
@@ -220,7 +231,7 @@ medusaIntegrationTestRunner({
       );
     });
 
-    it("records seed-created Province rates with the system actor", async function () {
+    it("records seed-created Province rates with the system actor", async () => {
       await seedTerritory(getContainer(), TOY_DECLARATION);
       await seedTerritory(getContainer(), TOY_DECLARATION);
 

@@ -1,4 +1,5 @@
-import { color, type ColorName } from "./color";
+import { color } from "./color";
+import type { ColorName } from "./color";
 import { fontStack, textSize } from "./type";
 
 /**
@@ -10,6 +11,7 @@ import { fontStack, textSize } from "./type";
  */
 
 /** Every brand colour as an sRGB hex string. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `Object.fromEntries` forgets the keys.
 export const emailColor = Object.fromEntries(
   Object.entries(color).map(([name, value]) => [name, value.hex]),
 ) as Readonly<Record<ColorName, string>>;

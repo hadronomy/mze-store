@@ -1,10 +1,17 @@
-import { defineRule } from "@oxlint/plugins";
-import type { ESTree } from "@oxlint/plugins";
+import { defineRule } from "vite-plus/lint/plugins";
+import type { ESTree } from "vite-plus/lint/plugins";
 
 const FORBIDDEN_SYMBOL_NAME = "shape";
 
 function containsForbiddenSymbolName(name: string): boolean {
   return name.toLowerCase().includes(FORBIDDEN_SYMBOL_NAME);
+}
+
+/** Return whether an identifier names a statically accessed member owned by another value. */
+function isBorrowedMemberName(node: ESTree.Node): boolean {
+  const parent = node.parent;
+  if (parent === null || parent.type !== "MemberExpression") return false;
+  return parent.property === node && parent.computed === false;
 }
 
 /** Ban the case-insensitive substring "shape" in every JavaScript and TypeScript symbol name. */
@@ -17,12 +24,12 @@ export const noForbiddenTermInSymbolNamesRule = defineRule({
     },
     messages: {
       forbiddenSymbolName:
-        'Do not use the case-insensitive substring "shape" in symbol names (found "{{name}}").',
+        'Rename symbol "{{name}}" for its domain role; "shape" describes structure rather than ownership.',
     },
   },
-  create(context) {
+  createOnce(context) {
     const reportForbiddenSymbolName = (node: ESTree.Node & { name: string }) => {
-      if (!containsForbiddenSymbolName(node.name)) return;
+      if (!containsForbiddenSymbolName(node.name) || isBorrowedMemberName(node)) return;
       context.report({
         node,
         messageId: "forbiddenSymbolName",

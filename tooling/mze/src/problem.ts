@@ -50,10 +50,14 @@ export const of = (error: Error): Problem => {
 /** Every failure to show. An error with `Runtime.errorReported` as `false` is on the screen already. */
 export const all = (cause: Cause.Cause<unknown>): ReadonlyArray<Problem> =>
   cause.reasons.flatMap((reason) => {
-    if (Cause.isInterruptReason(reason)) return [];
+    if (Cause.isInterruptReason(reason)) {
+      return [];
+    }
     const only = Cause.fromReasons([reason]);
     const error = Cause.squash(only);
-    if (!Runtime.getErrorReported(error)) return [];
+    if (!Runtime.getErrorReported(error)) {
+      return [];
+    }
     // A defect is a fault in this program, and only its stack says where.
     return Cause.isDieReason(reason) || !Predicate.isError(error)
       ? [{ reasons: [Cause.pretty(only)], help: [] }]

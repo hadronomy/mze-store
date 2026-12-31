@@ -4,7 +4,7 @@ import { TaskLog } from "./task-log.ts";
 
 // Captured verbatim from `vp run --log grouped` against this workspace.
 const STARTED = "[@mze-store/db#build] ~/packages/db$ vp pack ⊘ cache disabled";
-const CACHE_HIT = "[@mze-store/oxlint#build] ~/tooling/oxlint$ vp pack ◉ cache hit, replaying";
+const CACHE_HIT = "[@mze-store/db#build] ~/packages/db$ vp pack ◉ cache hit, replaying";
 const CACHE_MISS =
   "[@mze-store/db#build] ~/packages/db$ vp pack ○ cache miss: 'bun.lock' modified, executing";
 const COMPOUND = "[@mze-store/auth#build] ~/packages/auth$ varlock codegen ⊘ cache disabled";

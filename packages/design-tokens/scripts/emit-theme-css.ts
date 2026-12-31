@@ -12,7 +12,6 @@
 // Relative specifiers, not the `~` alias: node runs this file directly with
 // native type stripping and resolves no tsconfig paths, so an alias here fails
 // at run time rather than at build time.
-/* oxlint-disable hadronomy/prefer-tilde-imports */
 
 import { GenMapping, addMapping, toEncodedMap } from "@jridgewell/gen-mapping";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
@@ -139,7 +138,9 @@ const render = Effect.fn("DesignTokens.render")(function* (withSourceMap: boolea
     const generatedLine = lines.length;
     lines.push(`  ${property}: ${value};`);
     const source = sources.get(owner);
-    if (source === undefined) continue;
+    if (source === undefined) {
+      continue;
+    }
     addMapping(map, {
       generated: { line: generatedLine + 1, column: 2 },
       source: `../src/${owner}`,

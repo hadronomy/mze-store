@@ -41,8 +41,12 @@ TypeScript 6 library. See
 [ADR-0031](docs/adr/0031-one-compiler-for-the-workspace.md).
 
 Vite+ pins Oxlint, Oxfmt, Vite, Rolldown and Vitest as one set. Read the bundled
-versions with `vp toolchain`, and update them together with `vite-plus`. Keep
-`@oxlint/plugins` equal to the bundled Oxlint. A test enforces this.
+versions with `vp toolchain`, and update them together with `vite-plus`.
+
+Lint rules come from `@cloudflare/oxlint-config`. `tooling/lint` holds the rules
+that it lacks, and loads from source. Each of them needs one wrong example in
+`tooling/lint/refused.ts`. When you turn a rule off, say why beside it. See
+[ADR-0034](docs/adr/0034-lint-rules-come-from-a-shared-preset.md).
 
 `bun run build`, `bun run check`, and `mze lint` report one row per phase and
 keep each task's output unless it fails. Pass `--verbose` for the full output,
@@ -86,7 +90,6 @@ Do not edit generated output. The root Vite+ config ignores these paths:
 - `apps/storefront/src/routeTree.gen.ts`
 - `apps/medusa/.medusa/`
 - `packages/*/dist/`
-- `tooling/oxlint/dist/`
 - `node_modules/` and `.cache/`
 - `.vite-hooks/_/`
 - `test-results/` and `playwright-report/`

@@ -73,7 +73,9 @@ export const run = Effect.fn("Plan.run")(function* <E, R, E2, R2>(
     yield* Effect.annotateCurrentSpan("phase", phase);
     for (const { name } of needs) {
       const gate = ended.get(name);
-      if (gate !== undefined) yield* Deferred.await(gate);
+      if (gate !== undefined) {
+        yield* Deferred.await(gate);
+      }
     }
 
     if (yield* Deferred.isDone(failure)) {
@@ -97,11 +99,15 @@ export const run = Effect.fn("Plan.run")(function* <E, R, E2, R2>(
 
     // A dependent's first event must follow its dependency's final event.
     const gate = ended.get(phase);
-    if (gate !== undefined) yield* Deferred.succeed(gate, undefined);
+    if (gate !== undefined) {
+      yield* Deferred.succeed(gate, undefined);
+    }
   });
 
   yield* Effect.forEach(plan.phases, runPhase, { concurrency: "unbounded", discard: true });
-  if (yield* Deferred.isDone(failure)) return yield* Deferred.await(failure);
+  if (yield* Deferred.isDone(failure)) {
+    return yield* Deferred.await(failure);
+  }
 });
 
 export * as Plan from "./plan.ts";

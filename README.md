@@ -194,7 +194,6 @@ Add `--verbose` to see the output of every task:
 
 ```text
 → build
-  ✔ oxlint plugin  0.3s
   ⠙ packages
       ⠙ @mze-store/ui#build  vp pack
   ○ apps

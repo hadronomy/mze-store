@@ -9,7 +9,7 @@ if (!outputDirectory || !sourceDateEpoch || !/^[0-9]+$/u.test(sourceDateEpoch)) 
 }
 
 const epochSeconds = Number(sourceDateEpoch);
-const buildDate = new Date(epochSeconds * 1_000);
+const buildDate = new Date(epochSeconds * 1000);
 
 if (!Number.isSafeInteger(epochSeconds) || Number.isNaN(buildDate.getTime())) {
   throw new Error("SOURCE_DATE_EPOCH must be a safe Unix timestamp.");

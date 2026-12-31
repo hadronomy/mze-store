@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Runtime, Schema } from "effect";
+import { Effect, Layer, Match, Option, Runtime, Schema } from "effect";
 import { Argument, CliOutput, Command, Flag } from "effect/cli";
 
 import { Database } from "./database.ts";
@@ -190,19 +190,27 @@ const presenter = (options: { readonly json: boolean }) =>
       const note = (message: string) => Effect.ignore(output.emit(Output.Note.make({ message })));
 
       return {
-        present: (event) => {
-          if (event._tag === "InvalidInvocation") {
-            const problem = {
-              help: [`Run \`bun run ${event.commandPath.join(" ")} --help\`.`],
-              reasons: event.errors.map(({ message }) => message),
-            };
-            return Effect.ignore(output.emit(Output.failed(2, [problem])));
-          }
-          if (!options.json) return CliOutput.defaultPresenter.present(event);
-          return event._tag === "Help"
-            ? note(plain.formatHelpDoc(event.helpDoc))
-            : note(plain.formatVersion(event.name, event.version));
-        },
+        present: Match.valueTags({
+          Help: (event) =>
+            options.json
+              ? note(plain.formatHelpDoc(event.helpDoc))
+              : CliOutput.defaultPresenter.present(event),
+          InvalidInvocation: ({ commandPath, errors }) =>
+            Effect.ignore(
+              output.emit(
+                Output.failed(2, [
+                  {
+                    help: [`Run \`bun run ${commandPath.join(" ")} --help\`.`],
+                    reasons: errors.map(({ message }) => message),
+                  },
+                ]),
+              ),
+            ),
+          Version: (event) =>
+            options.json
+              ? note(plain.formatVersion(event.name, event.version))
+              : CliOutput.defaultPresenter.present(event),
+        }),
       };
     }),
   );

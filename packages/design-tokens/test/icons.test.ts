@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
@@ -12,7 +11,7 @@ import { color } from "~/color";
  * inspects them, so these checks stand in for that.
  */
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const brand = join(here, "..", "brand");
 const publicDir = join(here, "..", "..", "..", "apps", "storefront", "public");
 

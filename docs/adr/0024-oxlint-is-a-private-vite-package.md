@@ -1,7 +1,6 @@
 # The Oxlint plugin is a private Vite+ package
 
-[ADR-0031](0031-one-compiler-for-the-workspace.md) removes the `effect-oxlint` fork.
-The package boundary in this record still applies.
+[ADR-0034](0034-lint-rules-come-from-a-shared-preset.md) replaces this decision.
 
 The repository has one project-specific Effect-based Oxlint rule. It needs the
 forked `effect-oxlint` runtime and TypeScript at runtime. A loose file under

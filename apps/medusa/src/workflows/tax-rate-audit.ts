@@ -8,10 +8,9 @@ import type {
   IUserModuleService,
 } from "@medusajs/framework/types";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
-import type { StepExecutionContext } from "@medusajs/framework/workflows-sdk";
+import type { StepExecutionContext, WorkflowData } from "@medusajs/framework/workflows-sdk";
 import {
   StepResponse,
-  WorkflowData,
   WorkflowResponse,
   createStep,
   createWorkflow,
@@ -24,7 +23,8 @@ import {
   releaseLockStep,
   updateTaxRatesWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { TAX_RATE_AUDIT_MODULE, type TaxRateAuditActor } from "~/modules/tax-rate-audit";
+import { TAX_RATE_AUDIT_MODULE } from "~/modules/tax-rate-audit";
+import type { TaxRateAuditActor } from "~/modules/tax-rate-audit";
 import type { TaxRateAuditModule } from "~/modules/tax-rate-audit/service";
 import type {
   TaxRateAuditAction,
@@ -67,7 +67,7 @@ type PreparedAuditedCreateTaxRegionInput = {
 };
 
 type RecordCreatedTaxRatesInput = {
-  rates: TaxRateDTO[];
+  rates: Array<TaxRateDTO>;
   operationId: string;
   requestFingerprint: string;
   actor: TaxRateAuditActor;
@@ -80,7 +80,7 @@ type TaxRateSnapshot = {
 };
 
 type RecordUpdatedTaxRateInput = {
-  updatedRates: TaxRateDTO[];
+  updatedRates: Array<TaxRateDTO>;
   snapshot: TaxRateSnapshot;
   operationId: string;
   requestFingerprint: string;
@@ -89,15 +89,15 @@ type RecordUpdatedTaxRateInput = {
 };
 
 type RecordTaxRateOperationInput = {
-  rates: TaxRateDTO[];
+  rates: Array<TaxRateDTO>;
   mutation: "create" | "update";
   operationId: string;
   requestFingerprint: string;
 };
 
 type RecordTaxRegionOperationInput = {
-  regions: TaxRegionDTO[];
-  recordedRates: TaxRateDTO[];
+  regions: Array<TaxRegionDTO>;
+  recordedRates: Array<TaxRateDTO>;
   operationId: string;
   requestFingerprint: string;
 };
@@ -115,11 +115,11 @@ type ChangeDetails = {
 };
 
 interface TaxRateAuditWorkflowModule extends TaxRateAuditModule {
-  deleteTaxRateAuditOperations(ids: string[]): Promise<void>;
-  deleteTaxRateChanges(ids: string[]): Promise<void>;
+  deleteTaxRateAuditOperations(ids: Array<string>): Promise<void>;
+  deleteTaxRateChanges(ids: Array<string>): Promise<void>;
 }
 
-function requireTaxRate(rates: TaxRateDTO[], operation: "create" | "update"): TaxRateDTO {
+function requireTaxRate(rates: Array<TaxRateDTO>, operation: "create" | "update"): TaxRateDTO {
   const [rate] = rates;
   if (!rate) {
     throw new MedusaError(
@@ -131,7 +131,7 @@ function requireTaxRate(rates: TaxRateDTO[], operation: "create" | "update"): Ta
   return rate;
 }
 
-function requireTaxRegion(regions: TaxRegionDTO[]): TaxRegionDTO {
+function requireTaxRegion(regions: Array<TaxRegionDTO>): TaxRegionDTO {
   const [region] = regions;
   if (!region || regions.length !== 1) {
     throw new MedusaError(
@@ -174,7 +174,7 @@ async function loadTaxRateSnapshot(
 async function recordCreatedTaxRates(
   { rates, operationId, requestFingerprint, actor, actorEmail }: RecordCreatedTaxRatesInput,
   { container }: StepExecutionContext,
-): Promise<StepResponse<TaxRateDTO[], string[]>> {
+): Promise<StepResponse<Array<TaxRateDTO>, Array<string>>> {
   const [rate] = rates;
   if (!rate) {
     return new StepResponse(rates, []);
@@ -204,7 +204,7 @@ async function recordCreatedTaxRates(
       beforeRate: null,
       actor,
       actorEmail,
-      occurredAt: asDate(rate.created_at),
+      occurredAt: new Date(rate.created_at),
     }),
   );
 
@@ -221,7 +221,7 @@ async function recordUpdatedTaxRate(
     actorEmail,
   }: RecordUpdatedTaxRateInput,
   { container }: StepExecutionContext,
-): Promise<StepResponse<TaxRateDTO[], string[]>> {
+): Promise<StepResponse<Array<TaxRateDTO>, Array<string>>> {
   const rate = requireTaxRate(updatedRates, "update");
   const auditService = container.resolve<TaxRateAuditModule>(TAX_RATE_AUDIT_MODULE);
   const result = await auditService.recordChange(
@@ -234,7 +234,7 @@ async function recordUpdatedTaxRate(
       beforeRate: snapshot.rate.rate,
       actor,
       actorEmail,
-      occurredAt: asDate(rate.updated_at),
+      occurredAt: new Date(rate.updated_at),
     }),
   );
 
@@ -242,7 +242,7 @@ async function recordUpdatedTaxRate(
 }
 
 async function compensateRecordedChanges(
-  createdRecordIds: string[] | undefined,
+  createdRecordIds: Array<string> | undefined,
   { container }: StepExecutionContext,
 ): Promise<void> {
   if (!createdRecordIds?.length) {
@@ -256,7 +256,7 @@ async function compensateRecordedChanges(
 async function recordTaxRateOperation(
   { rates, mutation, operationId, requestFingerprint }: RecordTaxRateOperationInput,
   { container }: StepExecutionContext,
-): Promise<StepResponse<TaxRateDTO[], string | null>> {
+): Promise<StepResponse<Array<TaxRateDTO>, string | null>> {
   const rate = requireTaxRate(rates, mutation);
   const auditService = container.resolve<TaxRateAuditModule>(TAX_RATE_AUDIT_MODULE);
   const operation: TaxRateAuditOperationInput = {
@@ -273,7 +273,7 @@ async function recordTaxRateOperation(
 async function recordTaxRegionOperation(
   { regions, recordedRates, operationId, requestFingerprint }: RecordTaxRegionOperationInput,
   { container }: StepExecutionContext,
-): Promise<StepResponse<TaxRegionDTO[], string | null>> {
+): Promise<StepResponse<Array<TaxRegionDTO>, string | null>> {
   const region = requireTaxRegion(regions);
   for (const rate of recordedRates) {
     if (rate.tax_region_id !== region.id) {
@@ -309,22 +309,22 @@ async function compensateRecordedOperation(
 }
 
 async function listTaxRatesForRegions(
-  regionIds: string[],
+  regionIds: Array<string>,
   { container }: StepExecutionContext,
-): Promise<StepResponse<TaxRateDTO[]>> {
+): Promise<StepResponse<Array<TaxRateDTO>>> {
   const taxService = container.resolve<ITaxModuleService>(Modules.TAX);
   return new StepResponse(await taxService.listTaxRates({ tax_region_id: regionIds }));
 }
 
 function toCreateTaxRateInput(value: {
   input: PreparedAuditedCreateTaxRateInput;
-}): CreateTaxRateDTO[] {
+}): Array<CreateTaxRateDTO> {
   return [value.input.data];
 }
 
 function toCreateTaxRegionInput(value: {
   input: PreparedAuditedCreateTaxRegionInput;
-}): CreateTaxRegionDTO[] {
+}): Array<CreateTaxRegionDTO> {
   return [value.input.data];
 }
 
@@ -342,8 +342,8 @@ function toUpdateTaxRateInput(value: {
   };
 }
 
-function toTaxRegionIds(regions: TaxRegionDTO[]): string[] {
-  const ids: string[] = [];
+function toTaxRegionIds(regions: Array<TaxRegionDTO>): Array<string> {
+  const ids: Array<string> = [];
 
   for (const region of regions) {
     ids.push(region.id);
@@ -446,10 +446,6 @@ function toChangeInput(details: ChangeDetails): TaxRateChangeInput {
   };
 }
 
-function asDate(value: string | Date): Date {
-  return value instanceof Date ? value : new Date(value);
-}
-
 const resolveActorEmailStep = createStep("resolve-tax-rate-audit-actor-email", resolveActorEmail);
 const loadTaxRateSnapshotStep = createStep("load-tax-rate-audit-snapshot", loadTaxRateSnapshot);
 const recordCreatedTaxRatesStep = createStep(
@@ -464,12 +460,12 @@ const recordUpdatedTaxRateStep = createStep(
 );
 const recordTaxRateOperationStep = createStep<
   RecordTaxRateOperationInput,
-  TaxRateDTO[],
+  Array<TaxRateDTO>,
   string | null
 >("record-tax-rate-audit-operation", recordTaxRateOperation, compensateRecordedOperation);
 const recordTaxRegionOperationStep = createStep<
   RecordTaxRegionOperationInput,
-  TaxRegionDTO[],
+  Array<TaxRegionDTO>,
   string | null
 >("record-tax-region-audit-operation", recordTaxRegionOperation, compensateRecordedOperation);
 const listTaxRatesForRegionsStep = createStep(

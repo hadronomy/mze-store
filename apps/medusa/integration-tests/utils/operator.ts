@@ -1,6 +1,7 @@
 import { Modules } from "@medusajs/framework/utils";
 import type { IAuthModuleService, MedusaContainer } from "@medusajs/framework/types";
 import { createUsersWorkflow } from "@medusajs/medusa/core-flows";
+import { onlyCreated } from "~/territory/created";
 
 type Api = {
   post: (
@@ -39,7 +40,7 @@ export async function signInAsOperator(
 
   await auth.updateAuthIdentities({
     id: authIdentity.id,
-    app_metadata: { user_id: users[0]!.id },
+    app_metadata: { user_id: onlyCreated(users, "Operator").id },
   });
 
   const response = await api.post("/auth/user/emailpass", credentials);

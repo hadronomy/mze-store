@@ -68,7 +68,7 @@ it.effect("adds to the environment, and does not change the programs it came fro
 
 it.live("reads stdout without its last line break", () =>
   Effect.gen(function* () {
-    const script = 'process.stdout.write("ready\\n"); process.stderr.write("warning\\n")';
+    const script = String.raw`process.stdout.write("ready\n"); process.stderr.write("warning\n")`;
     expect(yield* node.read`-e ${script}`).toBe("ready");
   }).pipe(Effect.provide(live())),
 );
@@ -76,8 +76,7 @@ it.live("reads stdout without its last line break", () =>
 it.live("shows output as it arrives, and keeps the exact exit code", () => {
   const output = Fakes.output();
   return Effect.gen(function* () {
-    const script =
-      'process.stdout.write("before failure\\n"); process.stderr.write("bad input\\n"); process.exit(23)';
+    const script = String.raw`process.stdout.write("before failure\n"); process.stderr.write("bad input\n"); process.exit(23)`;
     const error = yield* Effect.flip(node.run`-e ${script}`);
 
     expect(error).toMatchObject({

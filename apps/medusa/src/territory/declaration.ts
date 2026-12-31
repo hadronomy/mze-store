@@ -8,7 +8,7 @@ export type TaxRegime = {
 
 /** A regime that applies to selected Provinces rather than to the whole country. */
 export type ProvinceTaxRegime<ProvinceCode extends string> = TaxRegime & {
-  readonly provinces: readonly ProvinceCode[];
+  readonly provinces: ReadonlyArray<ProvinceCode>;
 };
 
 export type TerritoryDeclaration<
@@ -22,9 +22,9 @@ export type TerritoryDeclaration<
   /** Applies at country level. */
   readonly defaultRegime: TaxRegime;
   /** One Tax Region per selected Province. */
-  readonly provinceRegimes: readonly ProvinceTaxRegime<ProvinceCode>[];
-  readonly serviceZones: readonly {
+  readonly provinceRegimes: ReadonlyArray<ProvinceTaxRegime<ProvinceCode>>;
+  readonly serviceZones: ReadonlyArray<{
     readonly name: string;
-    readonly provinces: readonly ProvinceCode[];
-  }[];
+    readonly provinces: ReadonlyArray<ProvinceCode>;
+  }>;
 };

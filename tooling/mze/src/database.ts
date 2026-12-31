@@ -31,7 +31,9 @@ export const run = (operation: Operation) => drizzle(operation);
 export const push = Effect.fn("Database.push")(function* (options: {
   readonly acceptDataLoss: boolean;
 }) {
-  if (!options.acceptDataLoss) return yield* new DataLossNotAccepted();
+  if (!options.acceptDataLoss) {
+    return yield* new DataLossNotAccepted();
+  }
   return yield* drizzle("push", ["--force"]);
 });
 

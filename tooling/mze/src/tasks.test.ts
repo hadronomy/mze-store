@@ -9,16 +9,15 @@ const names = (plan: { readonly phases: ReadonlyArray<{ readonly name: string }>
   plan.phases.map(({ name }) => name);
 
 it("shows the rows in the order of the work", () => {
-  expect(names(Tasks.build)).toEqual(["oxlint plugin", "packages", "apps"]);
+  expect(names(Tasks.build)).toEqual(["packages", "apps"]);
   expect(names(Tasks.check)).toEqual([
-    "oxlint plugin",
     "packages",
     "tooling types",
     "package types",
     "app types",
     "format and lint",
   ]);
-  expect(names(Tasks.lint)).toEqual(["oxlint plugin", "packages", "lint"]);
+  expect(names(Tasks.lint)).toEqual(["packages", "lint"]);
 });
 
 it("makes each phase wait only for what it reads", () => {
@@ -31,7 +30,7 @@ it("makes each phase wait only for what it reads", () => {
   expect(needs).toMatchObject({
     apps: ["packages"],
     // Medusa replaces its generated declarations during its type check.
-    "format and lint": ["oxlint plugin", "app types"],
+    "format and lint": ["app types"],
     packages: [],
   });
 });
@@ -44,7 +43,6 @@ it.effect("asks Vite+ for one block of output for each task", () => {
     expect((yield* programs.commands).toSorted()).toEqual([
       "vp run --log grouped --filter './apps/*' build",
       "vp run --log grouped --filter './packages/*' build",
-      "vp run --log grouped --filter @mze-store/oxlint build",
     ]);
   }).pipe(Effect.provide(Layer.mergeAll(programs.layer, output.layer)));
 });

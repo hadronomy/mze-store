@@ -20,7 +20,9 @@ const diagnose = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "mze-doctor-test-" });
-    if (options.hook !== false) yield* fs.writeFileString(`${root}/pre-commit`, "vp staged\n");
+    if (options.hook !== false) {
+      yield* fs.writeFileString(`${root}/pre-commit`, "vp staged\n");
+    }
 
     const healthy = {
       "bun --version": "1.5.0\n",

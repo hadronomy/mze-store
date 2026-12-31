@@ -13,7 +13,7 @@ function packageSelector(packagePath: string) {
   return `@mze-store/${packagePath.slice("packages/".length)}#build`;
 }
 
-function packageInputs(dependencies: string[] = []) {
+function packageInputs(dependencies: Array<string> = []) {
   return [
     { auto: true },
     "src/**",
@@ -35,7 +35,7 @@ function packageInputs(dependencies: string[] = []) {
 // A dependency has to be built before this package can read it: the `types`
 // condition in every workspace `exports` map points into dist/, so tsc reads a
 // dependency's declarations, never its source.
-export function packageBuildTask(command: string, dependencies: string[] = []) {
+export function packageBuildTask(command: string, dependencies: Array<string> = []) {
   return {
     command,
     dependsOn: dependencies.map(packageSelector),
@@ -43,7 +43,7 @@ export function packageBuildTask(command: string, dependencies: string[] = []) {
   };
 }
 
-export function packageTypecheckTask(dependencies: string[] = []) {
+export function packageTypecheckTask(dependencies: Array<string> = []) {
   return {
     command: "tsc --noEmit",
     dependsOn: dependencies.map(packageSelector),
