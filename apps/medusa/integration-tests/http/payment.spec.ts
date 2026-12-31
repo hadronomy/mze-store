@@ -4,6 +4,7 @@ import { seedTerritoryProbe } from "~/territory/probe";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { createSoap, IN_TENERIFE, shopperOf } from "../utils/shopper";
+import { signInAsOperator } from "../utils/operator";
 import { startResend } from "../utils/resend";
 import { startStripe } from "../utils/stripe";
 import { until } from "../utils/until";
@@ -114,6 +115,28 @@ medusaIntegrationTestRunner({
 
       expect(refunds()).toMatchObject([{ form: { amount: "1565", payment_intent: intentId } }]);
       expect(await ordersOf(cartId)).toEqual([]);
+    });
+
+    it("tells an Operator how Shoppers pay, and that they get their emails", async () => {
+      const { cartId, intentId } = await atPayment();
+      await stripe.pay(intentId);
+      await stripe.report(intentId);
+      const operator = await signInAsOperator(getContainer(), api, {
+        email: "operator@example.com",
+        password: "supersecret",
+      });
+      const statusOf = async () => (await api.get("/admin/checkout/status", operator)).data;
+      await until(async () => (await ordersOf(cartId)).length > 0);
+      await until(async () => (await statusOf()).emails.latest?.state === "sent");
+
+      expect(await statusOf()).toEqual({
+        payment: { mode: "test", methods: ["card", "bizum"] },
+        emails: {
+          is_on: true,
+          from: "MIZONA ECOLÓGICA <pedidos@example.com>",
+          latest: { kind: "order-confirmation", state: "sent", at: expect.any(String) },
+        },
+      });
     });
   },
 });

@@ -9,6 +9,13 @@ import { writeReadyInShop } from "./ready-in-shop";
 export const MAIL_KINDS = ["order-confirmation", "on-its-way", "ready-in-shop"] as const;
 export type MailKind = (typeof MAIL_KINDS)[number];
 
+/** How far an email got. “sending” also covers the time between two tries. */
+export const MAIL_STATE = {
+  pending: "sending",
+  success: "sent",
+  failure: "failed",
+} as const satisfies Record<NotificationDTO["status"], string>;
+
 /** What an email is about: a whole Order, or one parcel of it. */
 export type Subject =
   | { readonly type: "order"; readonly id: string }
@@ -78,3 +85,15 @@ export const sentAbout = (
   container
     .resolve(Modules.NOTIFICATION)
     .listNotifications({ resource_id: [...ids] }, { order: { created_at: "DESC" } });
+
+/** The email that the shop wrote last, for any Order. */
+export async function latestMail(container: MedusaContainer): Promise<NotificationDTO | undefined> {
+  const [latest] = await container
+    .resolve(Modules.NOTIFICATION)
+    .listNotifications(
+      { channel: "email", template: [...MAIL_KINDS] },
+      { order: { created_at: "DESC" }, take: 1 },
+    );
+
+  return latest;
+}

@@ -11,7 +11,31 @@ interface Sent {
   readonly form: Readonly<Record<string, string>>;
 }
 
-/** Emulate keeps the Payment Intents. It knows no refunds, so this writes them down and agrees. */
+/** What Emulate does not know: it agrees to a refund, and offers what a shop in Spain would. */
+const ANSWERS = new Map<string, [status: number, body: string]>([
+  ["/v1/refunds", [200, JSON.stringify({ id: "re_test", object: "refund" })]],
+  [
+    "/v1/payment_method_configurations",
+    [
+      200,
+      JSON.stringify({
+        object: "list",
+        data: [
+          { id: "pmc_other", is_default: false, ideal: { available: true } },
+          {
+            id: "pmc_shop",
+            is_default: true,
+            card: { available: true },
+            bizum: { available: true },
+            klarna: { available: false },
+          },
+        ],
+      }),
+    ],
+  ],
+]);
+
+/** Emulate keeps the Payment Intents. The rest comes from the answers above. */
 export async function startStripe(baseUrl: string) {
   const sent: Array<Sent> = [];
   const stripe = await standInFor("stripe", (path, body) => {
@@ -19,9 +43,7 @@ export async function startStripe(baseUrl: string) {
       sent.push({ path, form: Object.fromEntries(new URLSearchParams(body)) });
     }
 
-    return path === "/v1/refunds"
-      ? [200, JSON.stringify({ id: "re_test", object: "refund" })]
-      : undefined;
+    return ANSWERS.get(path);
   });
 
   const ask = async (path: string, method: "GET" | "POST" = "GET") => {
