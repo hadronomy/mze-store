@@ -238,6 +238,7 @@ job. It is not the production deployment target.
 
 The stack starts without a Stripe account, with payments off. To turn them on, set
 `STRIPE_API_KEY` to a Stripe test key in the shell or the repository `.env` file.
+Set `STRIPE_WEBHOOK_SECRET` too when Stripe sends webhooks to the stack.
 
 Start the complete stack with:
 

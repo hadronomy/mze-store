@@ -46,6 +46,7 @@ case "$image_name" in
     refuse_without JWT_SECRET
     refuse_without COOKIE_SECRET
     refuse_without STRIPE_API_KEY
+    refuse_without STRIPE_WEBHOOK_SECRET
 
     medusa_environment=(
       --env "DB_HOST=127.0.0.1"
@@ -61,6 +62,7 @@ case "$image_name" in
       --env "COOKIE_SECRET=ci-medusa-cookie-secret-32-characters"
       --env "ODOO_API_KEY=ci-placeholder-api-key"
       --env "STRIPE_API_KEY=sk_test_ci"
+      --env "STRIPE_WEBHOOK_SECRET=whsec_ci"
     )
 
     docker run --rm --network host "${medusa_environment[@]}" \

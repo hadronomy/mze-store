@@ -1,7 +1,9 @@
-import type { MedusaContainer } from "@medusajs/framework/types";
+import type { HttpTypes, MedusaContainer } from "@medusajs/framework/types";
+import Medusa from "@medusajs/js-sdk";
 import { ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { allowIncomplete } from "~/catalog/publishing";
+import { STRIPE_PAYMENT_PROVIDER_ID } from "~/payment/stripe";
 import { onlyCreated } from "~/territory/created";
 import type { SeededTerritory } from "~/territory/seed";
 import { SPAIN } from "~/territory/spain";
@@ -55,4 +57,64 @@ export async function createSoap(
   const { variants } = onlyCreated(result, "Product");
 
   return { variantId: onlyCreated(variants, "Variant").id };
+}
+
+type Address = typeof IN_TENERIFE;
+
+/** What a guest does in the shop, with the client that the storefront uses. */
+export function shopperOf(
+  baseUrl: string,
+  { regionId }: SeededTerritory,
+  { variantId }: { readonly variantId: string },
+  publishableKey: string,
+) {
+  const { store } = new Medusa({ baseUrl, publishableKey });
+
+  const optionsFor = async (cartId: string) =>
+    (await store.fulfillment.listCartOptions({ cart_id: cartId })).shipping_options;
+
+  return {
+    optionsFor,
+
+    fillCart: async (address: Address, quantity = 1) => {
+      const { cart } = await store.cart.create({
+        region_id: regionId,
+        email: "carmen@example.com",
+        shipping_address: address,
+        items: [{ variant_id: variantId, quantity }],
+      });
+
+      return cart;
+    },
+
+    moveTo: (cartId: string, address: Address) =>
+      store.cart.update(cartId, { shipping_address: address }),
+
+    setQuantity: async ({ id, items }: HttpTypes.StoreCart, quantity: number) => {
+      const item = onlyCreated(items ?? [], "line item");
+
+      return (await store.cart.updateLineItem(id, item.id, { quantity })).cart;
+    },
+
+    choose: async (cartId: string, name: string) => {
+      const option = onlyCreated(
+        (await optionsFor(cartId)).filter((candidate) => candidate.name === name),
+        `Shipping Option ${name}`,
+      );
+
+      return (await store.cart.addShippingMethod(cartId, { option_id: option.id })).cart;
+    },
+
+    /** Answers with the payment session, which has the Stripe Payment Intent in `data`. */
+    startPayment: async (cartId: string) => {
+      const { cart } = await store.cart.retrieve(cartId);
+      const { payment_collection: collection } = await store.payment.initiatePaymentSession(cart, {
+        provider_id: STRIPE_PAYMENT_PROVIDER_ID,
+      });
+
+      return onlyCreated(collection.payment_sessions ?? [], "payment session");
+    },
+
+    complete: (cartId: string) => store.cart.complete(cartId),
+  };
 }

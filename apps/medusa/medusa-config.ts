@@ -2,7 +2,7 @@ import { defineConfig } from "@medusajs/framework/utils";
 import { resolve } from "node:path";
 import { ENV as RESOLVED } from "varlock/init-server";
 import { adminFavicon } from "~/admin/favicon";
-import { STRIPE_KEY_WITHOUT_ACCOUNT, STRIPE_MODULE_ID } from "~/payment/stripe";
+import { STRIPE_MODULE_ID, WITHOUT_STRIPE_ACCOUNT } from "~/payment/stripe";
 import type { CatalogOptions } from "~/modules/catalog/types";
 import type { CoercedEnvSchema } from "./env";
 
@@ -48,7 +48,14 @@ export default defineConfig({
           {
             resolve: "@medusajs/medusa/payment-stripe",
             id: STRIPE_MODULE_ID,
-            options: { apiKey: ENV.STRIPE_API_KEY ?? STRIPE_KEY_WITHOUT_ACCOUNT },
+            options: {
+              apiKey: ENV.STRIPE_API_KEY ?? WITHOUT_STRIPE_ACCOUNT.apiKey,
+              webhookSecret: ENV.STRIPE_WEBHOOK_SECRET ?? WITHOUT_STRIPE_ACCOUNT.webhookSecret,
+              // Bizum cannot hold money and take it later, so nothing does. See ADR-0037.
+              capture: true,
+              // The Stripe Dashboard decides which methods a Shopper sees.
+              automaticPaymentMethods: true,
+            },
           },
         ],
       },
