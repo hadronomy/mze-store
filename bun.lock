@@ -36,7 +36,9 @@
         "@medusajs/medusa": "catalog:",
         "@medusajs/ui": "4.3.15",
         "@mze-store/design-tokens": "workspace:*",
+        "@mze-store/odoo-bridge": "workspace:*",
         "@mze-store/territory": "workspace:*",
+        "effect": "catalog:",
         "fast-json-stable-stringify": "^2.1.0",
         "varlock": "catalog:",
       },
@@ -145,6 +147,19 @@
         "culori": "^4.0.2",
         "effect": "catalog:",
         "lightningcss": "^1.33.0",
+        "typescript": "catalog:",
+      },
+    },
+    "packages/odoo-bridge": {
+      "name": "@mze-store/odoo-bridge",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@mze-store/config": "workspace:*",
+        "@types/node": "catalog:",
         "typescript": "catalog:",
       },
     },
@@ -967,6 +982,8 @@
     "@mze-store/design-tokens": ["@mze-store/design-tokens@workspace:packages/design-tokens"],
 
     "@mze-store/mze": ["@mze-store/mze@workspace:tooling/mze"],
+
+    "@mze-store/odoo-bridge": ["@mze-store/odoo-bridge@workspace:packages/odoo-bridge"],
 
     "@mze-store/territory": ["@mze-store/territory@workspace:packages/territory"],
 
