@@ -39,7 +39,7 @@ const Table = ({ children, style }: { children: ReactNode; style?: CSSProperties
   </table>
 );
 
-const Picture = ({ of: { name, width, height }, alt }: { of: Drawing; alt: string }) => (
+export const Picture = ({ of: { name, width, height }, alt }: { of: Drawing; alt: string }) => (
   <img
     src={`cid:${name}`}
     alt={alt}
@@ -372,8 +372,16 @@ const Page = ({ subject, flower, title, lead, legal, children }: Letter) => (
   </html>
 );
 
-/** Turns a letter into an email, with a plain version for a client that shows no HTML. */
-export function writeLetter(letter: Letter, plain: ReadonlyArray<string>) {
+/**
+ * Turns a letter into an email, with a plain version for a client that shows no HTML.
+ *
+ * `own` are the drawings that exist for this letter alone.
+ */
+export function writeLetter(
+  letter: Letter,
+  plain: ReadonlyArray<string>,
+  own: ReadonlyArray<Drawing> = [],
+) {
   const html = `<!doctype html>${renderToStaticMarkup(<Page {...letter} />)}`;
 
   return {
@@ -383,7 +391,7 @@ export function writeLetter(letter: Letter, plain: ReadonlyArray<string>) {
       text: [...plain, "MIZONA ECOLÓGICA"].join("\n\n"),
     },
     attachments: attached(
-      Object.values(drawings).filter(({ name }) => html.includes(`"cid:${name}"`)),
+      [...Object.values(drawings), ...own].filter(({ name }) => html.includes(`"cid:${name}"`)),
     ),
   };
 }

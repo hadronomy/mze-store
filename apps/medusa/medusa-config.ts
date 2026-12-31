@@ -1,19 +1,9 @@
 import { defineConfig } from "@medusajs/framework/utils";
 import { resolve } from "node:path";
-import { ENV as RESOLVED } from "varlock/init-server";
 import { adminFavicon } from "~/admin/favicon";
+import { ENV } from "~/environment";
 import { STRIPE_MODULE_ID, WITHOUT_STRIPE_ACCOUNT } from "~/payment/stripe";
 import type { CatalogOptions } from "~/modules/catalog/types";
-import type { CoercedEnvSchema } from "./env";
-
-// The value comes from `varlock/init-server`, which is CommonJS, and the type
-// comes from the generated module, which is not. Jest refuses to `require()`
-// any package marked `"type": "module"`, so importing the generated module for
-// its value would break every integration test — Node bridges that with
-// `require(esm)` and jest's own module system does not. `import type` erases,
-// so this file never loads the ESM half. See ADR-0012.
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Varlock validated the values against the schema that generates this type.
-const ENV = RESOLVED as Readonly<CoercedEnvSchema>;
 
 const redisUrl = ENV.REDIS_URL;
 const sendsEmail = ENV.RESEND_API_KEY !== undefined;
