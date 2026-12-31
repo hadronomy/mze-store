@@ -137,15 +137,17 @@ const keepingOperatorsPart = (
   now: Offer.Offer,
   { product, variants }: Offer.Offer,
 ): Offer.Offer => {
-  const priced = new Set(
-    now.variants.filter(({ price }) => price !== undefined).map(({ id }) => id),
+  const accepted = new Set(
+    now.variants.filter(({ price }) => price !== "waiting").map(({ id }) => id),
   );
   return {
     product: Struct.assign(product, Struct.pick(now.product, ["title", "status"])),
     variants:
       now.product.status === "published"
         ? variants.map((variant) =>
-            priced.has(variant.id) ? variant : Struct.omit(variant, ["price"]),
+            accepted.has(variant.id)
+              ? variant
+              : Struct.assign(variant, { price: "waiting" as const }),
           )
         : variants,
   };

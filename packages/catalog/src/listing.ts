@@ -41,8 +41,11 @@ export const Variant = Schema.Struct({
   id: Relation.Key(VariantId),
   product: ProductId,
   choice: Choice,
-  /** Absent when nobody can buy the Variant. */
-  price: Schema.optionalKey(Price),
+  /**
+   * Nobody can buy a Variant without a price. It is absent when Odoo gives
+   * none, and “waiting” until an Operator lets the shop use the one from Odoo.
+   */
+  price: Schema.optionalKey(Schema.Union([Price, Schema.Literal("waiting")])),
   sku: Relation.Unique(Sku),
   barcode: Relation.Unique(Barcode),
   /** The SKU of the Inventory Item. Medusa keeps it apart from the Variant's, and it is unique too. */

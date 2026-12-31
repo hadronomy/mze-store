@@ -103,6 +103,7 @@ medusaIntegrationTestRunner({
             "variants.id",
             "variants.sku",
             "variants.title",
+            "variants.metadata",
             "variants.options.value",
             "variants.price_set.prices.amount",
             "variants.inventory_items.inventory.sku",
@@ -125,6 +126,7 @@ medusaIntegrationTestRunner({
               id: variant.id,
               choice: variant.options.map(({ value }) => value).sort(),
               price: variant.price_set?.prices?.[0]?.amount ?? null,
+              metadata: variant.metadata,
               stock: variant.inventory_items?.[0]?.inventory?.sku ?? null,
             },
           ]),
@@ -310,12 +312,18 @@ medusaIntegrationTestRunner({
       await importFrom(odooItem(109, { attributes: [SIZE] }, [small]));
       const { id } = await productOf(109);
       await setStatus(id, "published");
+      const smallId = (await productOf(109)).variants["SKU-1090"]?.id;
+      await api.post(
+        `/admin/products/${id}/variants/${smallId}`,
+        { metadata: { shelf: "A3" } },
+        operator,
+      );
 
       const both = odooItem(109, { attributes: [SIZE] }, [small, large]);
       await importFrom(both);
       expect((await productOf(109)).variants).toMatchObject({
-        "SKU-1090": { price: 10 },
-        "SKU-1091": { price: null },
+        "SKU-1090": { price: 10, metadata: { shelf: "A3" } },
+        "SKU-1091": { price: null, metadata: { awaits_approval: true } },
       });
       expect(await importFrom(both)).toMatchObject({ unchanged: 1 });
     });
@@ -366,10 +374,9 @@ medusaIntegrationTestRunner({
     it("reads every page, and answers a second request with the import that runs", async () => {
       odoo.items = Array.from({ length: 120 }, (_, index) => odooItem(1000 + index));
 
-      const first = await startImport();
-      const second = await startImport();
+      const [first, ...others] = await Promise.all([startImport(), startImport(), startImport()]);
 
-      expect(second.id).toBe(first.id);
+      expect(others).toMatchObject([{ id: first.id }, { id: first.id }]);
       expect(await finishedImport()).toMatchObject({ id: first.id, state: "done", created: 120 });
     });
 

@@ -196,8 +196,22 @@ describe("Import", () => {
         ],
       } as const;
       yield* importFrom(both);
-      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12, "SKU-11": null } });
+      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12, "SKU-11": "waiting" } });
       expect(yield* importFrom(both)).toMatchObject({ unchanged: 1 });
+    }),
+  );
+
+  it.effect("sells a Variant again when its price comes back from zero", () =>
+    Effect.gen(function* () {
+      const { importFrom, shelf, publish } = yield* world;
+      const priced = (price: string) => importFrom({ id: 1, variants: [{ id: 10, price }] });
+      yield* priced("10.00");
+      yield* publish("Product 1");
+
+      yield* priced("0.00");
+      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": null } });
+      yield* priced("12.00");
+      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12 } });
     }),
   );
 

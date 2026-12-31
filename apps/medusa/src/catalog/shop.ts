@@ -31,6 +31,9 @@ import { messageOf } from "~/workflows/error-message";
 
 const PARALLEL_PRODUCTS = 4;
 
+/** Marks a Variant that waits for an Operator, in the metadata of the Variant. */
+export const AWAITS_APPROVAL = "awaits_approval";
+
 interface Settings {
   readonly channel: SalesChannelId;
   readonly currency: string;
@@ -175,6 +178,7 @@ async function readRecords(container: MedusaContainer, { channel, currency }: Se
       "variants.id",
       "variants.sku",
       "variants.barcode",
+      "variants.metadata",
       "variants.options.value",
       "variants.options.option.title",
       "variants.price_set.prices.*",
@@ -214,7 +218,9 @@ async function readRecords(container: MedusaContainer, { channel, currency }: Se
           ),
           ...(price && Number(price.amount) > 0
             ? { price: Price.make(Number(price.amount)) }
-            : null),
+            : variant.metadata?.[AWAITS_APPROVAL] === true
+              ? { price: "waiting" as const }
+              : null),
           ...(variant.sku ? { sku: Sku.make(variant.sku) } : null),
           ...(variant.barcode ? { barcode: Barcode.make(variant.barcode) } : null),
           ...(isFirst && stock.sku ? { stock: Sku.make(stock.sku) } : null),
@@ -255,6 +261,8 @@ const findExisting = async (container: MedusaContainer, ids: ReadonlyArray<Produ
       "options.is_exclusive",
       "options.values.value",
       "options.values.rank",
+      "variants.id",
+      "variants.metadata",
     ],
     filters: { id: [...ids] },
   });
@@ -357,7 +365,14 @@ async function updateProduct(
           ...(missing.length + stale.length === 0
             ? null
             : { option_ids: [...kept, ...created].map(({ id }) => id) }),
-          variants: variants.map((variant) => variantInput(variant, currency)),
+          variants: variants.map((variant) => ({
+            ...variantInput(variant, currency),
+            // Medusa replaces the metadata, and an Operator can keep notes there.
+            metadata: {
+              ...stored.variants.find(({ id }) => id === variant.id)?.metadata,
+              [AWAITS_APPROVAL]: variant.price === "waiting" ? true : undefined,
+            },
+          })),
         },
       ],
     },
@@ -398,5 +413,6 @@ const variantInput = ({ id, choice, price, sku, barcode }: Variant, currency: st
   barcode: barcode ?? null,
   manage_inventory: true,
   options: choice,
-  prices: price === undefined ? [] : [{ amount: price, currency_code: currency }],
+  prices:
+    price === undefined || price === "waiting" ? [] : [{ amount: price, currency_code: currency }],
 });

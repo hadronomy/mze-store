@@ -82,10 +82,7 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
 
   /** Starts an import, or returns the one that runs already. */
   async beginImport(operatorId: string): Promise<{ record: CatalogImportRecord; isNew: boolean }> {
-    const [running] = await this.listCatalogImports(
-      { state: "running" },
-      { select: [...SUMMARY], take: 1 },
-    );
+    const running = await this.runningImport();
     if (running) {
       if (Date.now() - running.seen_at.getTime() < SILENCE_MS) {
         return { record: running, isNew: false };
@@ -93,10 +90,29 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
       await this.failImport(running.id, "The server stopped during this import.");
     }
 
-    return {
-      record: await this.createCatalogImports({ started_by: operatorId, seen_at: new Date() }),
-      isNew: true,
-    };
+    try {
+      return {
+        record: await this.createCatalogImports({ started_by: operatorId, seen_at: new Date() }),
+        isNew: true,
+      };
+    } catch (error) {
+      // The database allows one running import, so another request can win here.
+      const winner = await this.runningImport();
+      if (!winner) {
+        throw error;
+      }
+
+      return { record: winner, isNew: false };
+    }
+  }
+
+  private async runningImport(): Promise<CatalogImportRecord | undefined> {
+    const [running] = await this.listCatalogImports(
+      { state: "running" },
+      { select: [...SUMMARY], take: 1 },
+    );
+
+    return running;
   }
 
   async latestImport(): Promise<CatalogImportRecord | null> {
