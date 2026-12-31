@@ -32,12 +32,19 @@ export class PrivateOdooRouteRequired extends Schema.TaggedError<PrivateOdooRout
   }
 }
 
+/** Odoo is overloaded, restarts, or stands behind a proxy that cannot reach it. */
+const canPass = (status: number) => status === 408 || status === 429 || status >= 500;
+
 export class InvalidCatalogBatchInput extends Schema.TaggedError<InvalidCatalogBatchInput>()(
   "InvalidCatalogBatchInput",
   {},
 ) {
   override get message(): string {
     return "The Catalog Batch input is invalid.";
+  }
+
+  get isRetryable(): boolean {
+    return false;
   }
 }
 
@@ -48,6 +55,10 @@ export class AuthenticationFailed extends Schema.TaggedError<AuthenticationFaile
   override get message(): string {
     return "Odoo rejected the Service User API key.";
   }
+
+  get isRetryable(): boolean {
+    return false;
+  }
 }
 
 export class PermissionDenied extends Schema.TaggedError<PermissionDenied>()("PermissionDenied", {
@@ -56,6 +67,10 @@ export class PermissionDenied extends Schema.TaggedError<PermissionDenied>()("Pe
   override get message(): string {
     return "The Service User cannot access the Odoo Bridge Contract.";
   }
+
+  get isRetryable(): boolean {
+    return false;
+  }
 }
 
 export class UnexpectedStatus extends Schema.TaggedError<UnexpectedStatus>()("UnexpectedStatus", {
@@ -63,6 +78,10 @@ export class UnexpectedStatus extends Schema.TaggedError<UnexpectedStatus>()("Un
 }) {
   override get message(): string {
     return `Odoo returned unexpected HTTP status ${this.status}.`;
+  }
+
+  get isRetryable(): boolean {
+    return canPass(this.status);
   }
 }
 
@@ -77,17 +96,29 @@ export class OdooRequestRejected extends Schema.TaggedError<OdooRequestRejected>
   override get message(): string {
     return `Odoo rejected the request with ${this.exception}: ${this.reason}`;
   }
+
+  get isRetryable(): boolean {
+    return canPass(this.status);
+  }
 }
 
 export class RequestTimedOut extends Schema.TaggedError<RequestTimedOut>()("RequestTimedOut", {}) {
   override get message(): string {
     return "The Odoo request exceeded its timeout.";
   }
+
+  get isRetryable(): boolean {
+    return true;
+  }
 }
 
 export class TransportFailed extends Schema.TaggedError<TransportFailed>()("TransportFailed", {}) {
   override get message(): string {
     return "The Odoo request failed before it received a response.";
+  }
+
+  get isRetryable(): boolean {
+    return true;
   }
 }
 
@@ -97,6 +128,10 @@ export class InvalidCatalogBatchResponse extends Schema.TaggedError<InvalidCatal
 ) {
   override get message(): string {
     return "The Odoo Catalog Batch response does not match its schema.";
+  }
+
+  get isRetryable(): boolean {
+    return false;
   }
 }
 
@@ -110,6 +145,10 @@ export class AmbiguousCatalogIdentity extends Schema.TaggedError<AmbiguousCatalo
   override get message(): string {
     const records = this.records.map(({ id, model }) => `${model}:${id}`).join(", ");
     return `Odoo Integration Key ${this.integrationKey} belongs to multiple records: ${records}.`;
+  }
+
+  get isRetryable(): boolean {
+    return false;
   }
 }
 
@@ -186,6 +225,7 @@ export type InvalidResponseError =
   | InvalidDocumentationIndexResponse
   | InvalidModelDocumentationResponse;
 
+/** `isRetryable` is true when the same request can succeed later, with no help from a person. */
 export type ReadCatalogBatchError =
   | AmbiguousCatalogIdentity
   | InvalidCatalogBatchInput

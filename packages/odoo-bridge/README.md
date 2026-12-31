@@ -27,6 +27,16 @@ Each failure is a tagged error with a message that an Operator can read, so
 request, `OdooRequestRejected` keeps the reason that Odoo gave. A request stops
 after 20 seconds. `requestTimeout` changes that.
 
+A failure to read also has `isRetryable`: true when the same request can succeed
+later with no help from a person, such as after a restart of Odoo.
+`OdooBridge.patient` is the same service with that in mind. It reads a page up to
+five more times, with longer and longer waits, about one minute in all. Use it
+for work in the background, and not when a person waits for the answer.
+
+```ts
+const Background = OdooBridge.patient.pipe(Layer.provide(Odoo));
+```
+
 ## Catalog Batch
 
 Each Catalog Batch identifies the public price list, its ISO currency, and the
