@@ -24,14 +24,18 @@
     "@medusajs/dashboard": "catalog:",
     "@medusajs/draft-order": "catalog:",
     "@medusajs/framework": "catalog:",
+    "@medusajs/icons": "catalog:",
+    "@medusajs/js-sdk": "catalog:",
     "@medusajs/medusa": "catalog:",
     "@medusajs/ui": "4.3.15",
     "@mze-store/catalog": "workspace:*",
     "@mze-store/design-tokens": "workspace:*",
     "@mze-store/odoo-bridge": "workspace:*",
     "@mze-store/territory": "workspace:*",
+    "@tanstack/react-query": "5.107.1",
     "effect": "catalog:",
     "fast-json-stable-stringify": "^2.1.0",
+    "react-router-dom": "7.18.5",
     "varlock": "catalog:"
   },
   "devDependencies": {

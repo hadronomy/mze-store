@@ -19,6 +19,8 @@
       "@medusajs/dashboard": "2.25.8",
       "@medusajs/draft-order": "2.25.8",
       "@medusajs/framework": "2.25.8",
+      "@medusajs/icons": "2.25.8",
+      "@medusajs/js-sdk": "2.25.8",
       "@medusajs/medusa": "2.25.8",
       "@medusajs/test-utils": "2.25.8",
       "@swc/core": "1.16.32",

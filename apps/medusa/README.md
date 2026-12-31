@@ -145,6 +145,23 @@ An Operator owns the model in the admin, and needs no release to change it:
 - **Settings → Regions** edits the currency and the payment providers.
 - The price of a Variant is the number that both Provinces compute from.
 
+## The Catalog page
+
+**Products > Catalog** in the admin brings Odoo into the shop. The top of the
+page has what waits for an Operator: prices to approve, drafts to publish, and
+Products to correct in Odoo. Below is the log of every import. A card on each
+Product shows the same for that Product.
+
+- **Import from Odoo** starts at once. **See changes first** shows what an import
+  would do, and writes nothing.
+- **Undo** takes the latest import back. The next import makes the same changes
+  again, unless somebody corrects Odoo first.
+
+The page uses the query client and the router of the Medusa dashboard. Keep
+`@tanstack/react-query` and `react-router-dom` at the versions that
+`@medusajs/dashboard` has. `integration-tests/admin-packages.spec.ts` fails when
+they differ.
+
 ## Tests
 
 ```sh
