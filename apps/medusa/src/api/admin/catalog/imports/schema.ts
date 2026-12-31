@@ -1,4 +1,5 @@
 import { z } from "@medusajs/framework/zod";
+import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
 
 export const StartCatalogImportSchema = z.strictObject({
   /**
@@ -13,9 +14,7 @@ export const StartCatalogImportSchema = z.strictObject({
 });
 export type StartCatalogImport = z.infer<typeof StartCatalogImportSchema>;
 
-export const CatalogLogQuerySchema = z.object({
-  q: z.string().trim().min(1).optional(),
-  product_id: z.string().min(1).optional(),
+export const CatalogLogQuerySchema = CatalogFilterSchema.extend({
   limit: z.coerce.number().int().min(1).max(50).default(10),
   offset: z.coerce.number().int().min(0).default(0),
 });

@@ -2,7 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { LogResponse } from "~/api/admin/catalog/types";
+import type { LogEntry, LogResponse } from "~/api/admin/catalog/types";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import { seedTerritoryProbe } from "~/territory/probe";
@@ -36,6 +36,8 @@ const WRITTEN = {
   description: "A gel for dry skin.",
   images: [{ url: "https://images.example/gel.jpg" }],
 };
+
+const TOMORROW = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
 const SIZE = odooAttribute(1, "Size", { 11: "250 ml", 12: "500 ml" });
 
@@ -555,8 +557,7 @@ medusaIntegrationTestRunner({
         await importFrom(...costs("12.00"));
         await importFrom(...costs("30.00"));
 
-        const { catalog_imports: entries, count } = await log();
-        expect(count).toBe(3);
+        const { catalog_imports: entries } = await log();
         expect(entries).toMatchObject([
           {
             can_undo: true,
@@ -587,7 +588,10 @@ medusaIntegrationTestRunner({
 
         const { catalog_imports: found } = await log("?q=balm");
         expect(found).toMatchObject([{ id: first.id, products: [{ title: "Balm" }] }]);
-        expect(await log("?q=nothing-has-this-name")).toMatchObject({ count: 0 });
+        expect(await log("?q=nothing-has-this-name")).toEqual({
+          catalog_imports: [],
+          next_offset: null,
+        });
       });
 
       it("shows what waits for an Operator", async () => {
@@ -632,6 +636,77 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("finds changes by what they are, and work by the Product", async () => {
+        const costs = (price: string) => [
+          odooItem(140, { name: "Oil" }, [odooVariant(1400, { price })]),
+          odooItem(141, { name: "Soap" }),
+        ];
+        const first = await importFrom(...costs("10.00"));
+        const oil = await productOf(140);
+        const soap = await productOf(141);
+        await publish(oil.id);
+        const { data: made } = await api.post(
+          "/admin/product-categories",
+          { name: "Bath" },
+          operator,
+        );
+        const category = made.product_category.id;
+        await api.post(
+          `/admin/products/${soap.id}`,
+          { ...WRITTEN, categories: [{ id: category }] },
+          operator,
+        );
+        await importFrom(...costs("11.00"));
+        const third = await importFrom(...costs("30.00"));
+
+        const found = async (query: string) =>
+          (await log(query)).catalog_imports.map(({ id, products }) => ({
+            id,
+            lines: products.flatMap(({ lines }) => lines.map(({ kind }) => kind)),
+          }));
+        const waits = [{ id: third.id, lines: ["price"] }];
+        expect(await found("?kind=draft")).toEqual([{ id: first.id, lines: ["draft", "draft"] }]);
+        expect(await found("?proposal=waits")).toEqual(waits);
+        expect(await found("?kind[]=price&kind[]=draft&limit=1")).toEqual(waits);
+        expect(await log("?kind=draft&limit=1")).toMatchObject({
+          catalog_imports: [{ id: first.id }],
+          next_offset: null,
+        });
+        expect(await log("?limit=2")).toMatchObject({ next_offset: 2 });
+        expect((await log("?limit=2&offset=2")).catalog_imports).toHaveLength(1);
+        expect(await found("?proposal=approved")).toEqual([]);
+        expect(await found(`?imported_at[$gte]=${TOMORROW}`)).toEqual([]);
+        expect(await found(`?imported_at[$lte]=${TOMORROW}`)).toHaveLength(3);
+        expect(await found("?operator_id=user_nobody")).toEqual([]);
+        expect(await found(`?sales_channel_id=${seeded.salesChannelId}&q=soap`)).toEqual([
+          { id: first.id, lines: ["draft"] },
+        ]);
+        expect(await found(`?category_id=${category}`)).toEqual([
+          { id: first.id, lines: ["draft"] },
+        ]);
+        expect(await found("?status=rejected")).toEqual([]);
+        expect(
+          (await read<{ catalog_import: LogEntry }>(`/imports/${first.id}?q=soap`)).catalog_import,
+        ).toMatchObject({ product_count: 1, products: [{ title: "Soap" }] });
+
+        expect(await read("?q=soap")).toMatchObject({
+          waiting: [],
+          waiting_count: 1,
+          drafts: { complete: [{ title: "Soap" }], complete_count: 1 },
+        });
+        expect(await read("?proposal=waits")).toMatchObject({
+          waiting: [{ product_title: "Oil" }],
+          drafts: { complete: [] },
+        });
+        expect(await read(`?imported_at[$lte]=${TOMORROW}`)).toMatchObject({
+          waiting: [],
+          drafts: { complete: [] },
+        });
+        await expect(read("?status=nonsense")).rejects.toMatchObject({
+          response: { status: 400 },
+        });
+      });
+
       it("previews an import, and writes nothing", async () => {
         await importFrom(odooItem(136));
         const before = await productOf(136);
@@ -647,7 +722,7 @@ medusaIntegrationTestRunner({
           ]),
         });
         expect(await productOf(136)).toEqual(before);
-        expect(await log()).toMatchObject({ count: 1 });
+        expect((await log()).catalog_imports).toHaveLength(1);
 
         odoo.isDown = true;
         await expect(read("/preview")).rejects.toMatchObject({ response: { status: 500 } });

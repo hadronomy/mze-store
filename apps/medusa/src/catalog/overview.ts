@@ -8,11 +8,16 @@ import type {
 } from "~/api/admin/catalog/types";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
+import { isAboutImports } from "./filter";
+import type { Filter } from "./filter";
 import { findNeeds } from "./publishing";
 import { findSettings, readRecords } from "./shop";
 
 /** What waits for an Operator: prices, complete drafts, and Products to correct in Odoo. */
-export async function readOverview(container: MedusaContainer): Promise<OverviewResponse> {
+export async function readOverview(
+  container: MedusaContainer,
+  filter: Filter,
+): Promise<OverviewResponse> {
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
   const settings = await findSettings(container);
   const [records, latestRead, drafts] = await Promise.all([
@@ -24,14 +29,25 @@ export async function readOverview(container: MedusaContainer): Promise<Overview
     records.Product.flatMap(({ id, channel }) => (channel === undefined ? [] : (id as string))),
   );
   const sellable = drafts.filter(({ id, isInOdoo }) => isInOdoo && inShop.has(id));
+  const complete = sellable.filter(({ missing }) => missing.length === 0);
   const prices = Map.groupBy(records.Variant, ({ product }): string => product);
+  const waiting = await describeWaiting(container, records);
+  const isWanted = (product: string, kind: Lines.Kind) =>
+    !isAboutImports(filter) &&
+    (filter.products?.has(product) ?? true) &&
+    (filter.kinds?.has(kind) ?? true);
 
   return {
     currency_code: settings.currency,
-    waiting: await describeWaiting(container, records),
+    waiting: waiting.filter(
+      ({ product_id: product, before }) =>
+        filter.proposal !== "approved" &&
+        isWanted(product, before === null ? "new Variant" : "price"),
+    ),
+    waiting_count: waiting.length,
     drafts: {
-      complete: sellable
-        .filter(({ missing }) => missing.length === 0)
+      complete: complete
+        .filter(({ id }) => filter.proposal === undefined && isWanted(id, "draft"))
         .toSorted(Lines.byTitle)
         .map(({ id, title, thumbnail }) => ({
           id,
@@ -39,7 +55,8 @@ export async function readOverview(container: MedusaContainer): Promise<Overview
           thumbnail,
           prices: (prices.get(id) ?? []).flatMap(({ price }) => price ?? []),
         })),
-      incomplete_count: sellable.filter(({ missing }) => missing.length > 0).length,
+      complete_count: complete.length,
+      incomplete_count: sellable.length - complete.length,
     },
     problems: latestRead?.problems ?? [],
   };

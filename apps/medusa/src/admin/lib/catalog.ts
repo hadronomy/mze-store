@@ -82,8 +82,7 @@ export const log = (version: Version, q: string) =>
         signal,
       }),
     initialPageParam: 0,
-    getNextPageParam: ({ count, offset, limit }) =>
-      offset + limit < count ? offset + limit : undefined,
+    getNextPageParam: ({ next_offset }) => next_offset,
     enabled: version !== undefined,
     placeholderData: keepPreviousData,
   });
