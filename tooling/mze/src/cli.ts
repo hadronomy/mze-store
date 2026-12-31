@@ -72,7 +72,7 @@ const test = Command.make(
   ({ target }) =>
     Option.isSome(target)
       ? Run.work("test e2e", Tasks.testEndToEnd)
-      : Run.work("test", Tasks.testWorkspace),
+      : Effect.flatMap(root, ({ verbose }) => Run.plan("test", Tasks.test, { verbose })),
 ).pipe(
   Command.withDescription("Test the workspace with healthy services, or the shop end to end."),
 );

@@ -120,7 +120,18 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:18@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636
+    image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    # `mze` turns durability off. A development database can be built again from
+    # its migrations, so it does not have to survive a power cut, and the wait
+    # for the disk is most of the time that the integration tests take.
+    command:
+      - postgres
+      - -c
+      - fsync=${POSTGRES_DURABILITY:-on}
+      - -c
+      - synchronous_commit=${POSTGRES_DURABILITY:-on}
+      - -c
+      - full_page_writes=${POSTGRES_DURABILITY:-on}
     environment:
       POSTGRES_DB: mze-store
       POSTGRES_USER: postgres
@@ -134,6 +145,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 250ms
     restart: unless-stopped
 
   redis:
@@ -152,6 +165,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 250ms
     restart: unless-stopped
 
 volumes:

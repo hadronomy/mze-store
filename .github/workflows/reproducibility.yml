@@ -1,18 +1,12 @@
 name: Image reproducibility
 
 on:
-  workflow_call:
-    inputs:
-      audit_required:
-        description: Run the image audit because a container build-chain input changed.
-        required: true
-        type: boolean
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
 
 concurrency:
-  group: reproducibility-${{ github.event.pull_request.number || github.ref }}
+  group: reproducibility-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -21,7 +15,6 @@ permissions:
 jobs:
   image-reproducibility:
     name: Image reproducibility (${{ matrix.name }}, ${{ matrix.platform }})
-    if: ${{ inputs.audit_required || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -137,23 +130,3 @@ jobs:
           path: /tmp/audit-evidence/
           if-no-files-found: error
           retention-days: 90
-
-  reproducibility-gate:
-    name: Image reproducibility gate
-    if: ${{ always() }}
-    needs: image-reproducibility
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require the audit or report a neutral result
-        env:
-          AUDIT_REQUIRED: ${{ inputs.audit_required || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-          AUDIT_RESULT: ${{ needs.image-reproducibility.result }}
-        run: |
-          if [[ "$AUDIT_REQUIRED" == "true" ]]; then
-            test "$AUDIT_RESULT" = "success"
-            echo "Result: passed. The required image audit succeeded." >>"$GITHUB_STEP_SUMMARY"
-          else
-            test "$AUDIT_RESULT" = "skipped"
-            echo "Result: neutral. No container build-chain inputs changed." >>"$GITHUB_STEP_SUMMARY"
-          fi

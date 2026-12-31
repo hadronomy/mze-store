@@ -20,7 +20,7 @@ it.effect("starts healthy services and gives the values that connect to them", (
     expect((yield* programs.calls)[0]).toEqual({
       command: "docker compose up -d --wait --wait-timeout 60 postgres redis",
       directory: ".",
-      env: { POSTGRES_PASSWORD: "worktree-password" },
+      env: { POSTGRES_DURABILITY: "off", POSTGRES_PASSWORD: "worktree-password" },
     });
   }).pipe(
     Effect.provide(programs.layer),
