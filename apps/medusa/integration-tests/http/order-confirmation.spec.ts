@@ -1,5 +1,6 @@
 import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import drawOrderNumbers from "~/migration-scripts/004-order-numbers";
 import { seedTerritoryProbe } from "~/territory/probe";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
@@ -23,6 +24,8 @@ medusaIntegrationTestRunner({
     let resend: Awaited<ReturnType<typeof startResend>>;
 
     beforeAll(async () => {
+      // The test runner applies the migrations of Medusa, and not our scripts.
+      await drawOrderNumbers({ container: getContainer() });
       const seeded = await seedTerritory(getContainer(), SPAIN_DECLARATION);
       const soap = await createSoap(getContainer(), seeded);
       const { publishableKey } = await seedTerritoryProbe(getContainer(), seeded);
@@ -83,6 +86,20 @@ medusaIntegrationTestRunner({
       );
       expect(html).toContain("26,35 €");
       expect(html).toContain('src="cid:mark"');
+    });
+
+    it("gives each Order six random digits, which an Operator can search", async () => {
+      const operator = await signInAsOperator(getContainer(), api, {
+        email: "operator@mze.store",
+        password: "supersecret",
+      });
+      const first = await buy("first@example.com", IN_TENERIFE, "Envío a domicilio");
+      const second = await buy("second@example.com", IN_TENERIFE, "Envío a domicilio");
+
+      expect(String(first.display_id)).toMatch(/^[1-9]\d{5}$/);
+      expect(String(second.display_id)).toMatch(/^[1-9]\d{5}$/);
+      const { data } = await api.get(`/admin/orders?q=${first.display_id}`, operator);
+      expect(data.orders).toMatchObject([{ id: first.id }]);
     });
 
     it("tells where the shop is when the Shopper collects the Order", async () => {
