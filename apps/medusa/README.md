@@ -190,8 +190,8 @@ Product shows the same for that Product.
 
 - **Import from Odoo** starts at once. **See changes first** shows what an import
   would do, and writes nothing.
-- **Undo** takes the latest import back. The next import makes the same changes
-  again, unless somebody corrects Odoo first.
+- **Undo** takes the latest import back, and switches Automatic off. The next import
+  makes the same changes again, unless somebody corrects Odoo first.
 - **Search** (press `/`) and the filters act on the whole page. They are in the
   address, so a link opens the same result. A filter about an import, such as its
   date or its Operator, leaves only the log.
@@ -200,6 +200,21 @@ The page uses the query client and the router of the Medusa dashboard. Keep
 `@tanstack/react-query` and `react-router-dom` at the versions that
 `@medusajs/dashboard` has. `integration-tests/admin-packages.spec.ts` fails when
 they differ.
+
+## The Odoo page
+
+**Settings > Odoo** says if the shop agrees with Odoo, and what an Operator must do
+when it does not. A scheduled job checks Odoo every five minutes while **Automatic** is
+on. **Check now** does not wait for it.
+
+The graph has one line for each check of the last 24 hours. A short green line found
+nothing new. A tall one shows how many Products changed. A red one goes down: Odoo did
+not answer, or the shop could not use the answer. Nothing is there while Automatic was
+off. Point at a line, or use the arrow keys, to read it.
+
+An email tells every Operator about a silence of one hour, and about a refused key. For
+the reasons, read
+[ADR-0042](../../docs/adr/0042-the-shop-follows-odoo-by-itself.md).
 
 ## Tests
 

@@ -2,7 +2,7 @@ import { DatePicker, Switch, Text } from "@medusajs/ui";
 import type { ReactNode } from "react";
 import type { CheckoutEditor } from "../../lib/checkout";
 import { formatDay } from "../../lib/format";
-import { Section } from "./section";
+import { Section } from "../section";
 
 const localDay = new Intl.DateTimeFormat("en-CA");
 

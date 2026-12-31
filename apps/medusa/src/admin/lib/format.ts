@@ -34,6 +34,14 @@ export function formatMoment(iso: string, now = new Date()): string {
   return `${dayOf(moment, now)}, ${time.format(moment)}`;
 }
 
+/** “Since 09:12”, “Since yesterday, 18:40”, “Since Mar 12, 10:02”. */
+export function formatSince(iso: string, now = new Date()): string {
+  const day = dayOf(new Date(iso), now);
+  const moment = time.format(new Date(iso));
+
+  return day === "Today" ? `Since ${moment}` : `Since ${day.replace("Y", "y")}, ${moment}`;
+}
+
 function dayOf(moment: Date, now: Date) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
@@ -54,3 +62,21 @@ export const formatDay = (day: string): string => calendarDay.format(new Date(da
 
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
+
+export const formatTime = (moment: Date): string => time.format(moment);
+
+const hour = new Intl.DateTimeFormat([], { hour: "numeric" });
+export const formatHour = (moment: Date): string => hour.format(moment);
+
+const distance = new Intl.RelativeTimeFormat("en", { numeric: "always" });
+/** “2 minutes ago”, “in 3 minutes”. */
+export function formatDistance(iso: string, now = Date.now()): string {
+  const minutes = Math.round((Date.parse(iso) - now) / 60_000);
+  if (minutes === 0) {
+    return Date.parse(iso) > now ? "in a moment" : "just now";
+  }
+
+  return Math.abs(minutes) < 90
+    ? distance.format(minutes, "minute")
+    : distance.format(Math.round(minutes / 60), "hour");
+}

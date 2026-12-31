@@ -152,8 +152,13 @@ POST /admin/catalog/imports/:id/undo   takes the latest one back
 GET  /admin/catalog           what waits for an Operator
 GET  /admin/catalog/preview   what an import would change now
 GET  /admin/catalog/imports   the log, also for one Product or a name
-GET  /admin/catalog/imports   the latest one: counts, and a reason for each problem
+GET  /admin/catalog/imports/latest   the latest one: counts, and a reason for each problem
+GET  /admin/odoo              how the connection is, and how the last 24 hours were
+POST /admin/odoo              { "automatic": true | false }
 ```
+
+The job `follow-odoo` starts an import every five minutes while Automatic is on. The bell
+and an email tell Operators what it cannot do alone. See ADR-0042.
 
 Medusa's own status and button publish a Product. A hook on Medusa's product
 workflows refuses one that is incomplete, and says what is missing.

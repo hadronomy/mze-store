@@ -3,6 +3,7 @@ import { ExclamationCircle, Eye } from "@medusajs/icons";
 import { Button, Container, DataTable, Heading, Text, clx } from "@medusajs/ui";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { LatestImport, PreviewResponse } from "../../../api/admin/catalog/types";
 import { Approval, Done } from "../../components/catalog/approval";
 import { ChangeLines } from "../../components/catalog/change-lines";
@@ -12,9 +13,11 @@ import { HEAD, LANE, Row } from "../../components/catalog/row";
 import { Search } from "../../components/catalog/search";
 import { SelectBlock } from "../../components/catalog/select-block";
 import { overview, useCatalogImports, usePreview, usePublish } from "../../lib/catalog";
+import type { CatalogImports } from "../../lib/catalog";
 import { useCatalogFilters } from "../../lib/catalog-filters";
-import { formatMoment, moneyIn, plural } from "../../lib/format";
+import { formatDistance, formatMoment, moneyIn, plural } from "../../lib/format";
 import type { Money } from "../../lib/format";
+import { answerOf, useOdoo } from "../../lib/odoo";
 
 export const config = defineRouteConfig({ label: "Catalog", nested: "/products" });
 
@@ -44,7 +47,7 @@ function CatalogPage(): ReactNode {
                     : "text-ui-fg-subtle",
                 )}
               >
-                {failure?.message ?? statusOf(imports.latest)}
+                {failure?.message ?? <Status imports={imports} />}
               </Text>
             </Search>
             <div className="flex items-center gap-2">
@@ -198,6 +201,24 @@ function CatalogPage(): ReactNode {
 
       <ImportLog imports={imports} filters={filters} money={money} />
     </div>
+  );
+}
+
+/** How the shop stands with Odoo, until this page starts an import of its own. */
+function Status({ imports }: { imports: CatalogImports }): ReactNode {
+  const { latest, startedId, isBusy } = imports;
+  const { data: odoo } = useOdoo(imports.version);
+  if (!odoo || isBusy || (latest && latest.id === startedId)) {
+    return statusOf(latest);
+  }
+  const { status } = odoo;
+
+  return (
+    <Link to="/settings/odoo" className="hover:text-ui-fg-base">
+      {status.state === "answered"
+        ? `Follows Odoo. Checked ${formatDistance(status.checked_at)}.`
+        : `${answerOf(odoo).title}. ${latest?.is_automatic ? "" : statusOf(latest)}`}
+    </Link>
   );
 }
 

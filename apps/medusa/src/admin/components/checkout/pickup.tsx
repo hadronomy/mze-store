@@ -4,7 +4,7 @@ import { provinceNames } from "../../../checkout/settings";
 import type { Pickup as PickupSettings } from "../../../checkout/settings";
 import type { CheckoutEditor } from "../../lib/checkout";
 import { Field } from "./field";
-import { Section } from "./section";
+import { Section } from "../section";
 
 export const SHOP_STREET = "shop-street";
 const SHOP_HOURS = "shop-hours";

@@ -49,6 +49,7 @@
     "@mze-store/config": "workspace:*",
     "@swc/core": "catalog:",
     "@swc/jest": "^0.2.39",
+    "@tanstack/charts": "1.7.2",
     "@types/jest": "^30.0.0",
     "@types/node": "catalog:",
     "@types/pg": "^8.23.1",

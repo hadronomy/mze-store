@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { CheckoutStatusResponse } from "../../../api/admin/checkout/status/types";
 import { formatMoment } from "../../lib/format";
 import { PRESS } from "../catalog/motion";
-import { Fact, Section } from "./section";
+import { Fact, Section } from "../section";
 
 const MODE = {
   off: { color: "red", text: "Off" },

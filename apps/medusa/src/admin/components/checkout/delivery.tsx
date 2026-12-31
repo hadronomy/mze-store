@@ -9,7 +9,7 @@ import type { CheckoutEditor } from "../../lib/checkout";
 import { plural } from "../../lib/format";
 import { PRESS } from "../catalog/motion";
 import { MoneyInput } from "./money-input";
-import { Section } from "./section";
+import { Section } from "../section";
 import { ZoneKey } from "./zone-color";
 
 /** On a phone the two prices go below the zone, each with its name. */
