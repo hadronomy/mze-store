@@ -1,5 +1,6 @@
 import { z } from "@medusajs/framework/zod";
 import { createHmac } from "node:crypto";
+import { standInFor } from "./stand-in";
 
 const SECRET = process.env["STRIPE_WEBHOOK_SECRET"] ?? "";
 
@@ -10,53 +11,21 @@ interface Sent {
   readonly form: Readonly<Record<string, string>>;
 }
 
-/**
- * Stands between Medusa and Stripe. Emulate keeps the Payment Intents, and Nock
- * brings Medusa's requests to it, because the Stripe provider has no option for
- * another host. Any other request to the internet fails.
- *
- * Emulate knows no refunds, so this writes them down and agrees.
- */
+/** Emulate keeps the Payment Intents. It knows no refunds, so this writes them down and agrees. */
 export async function startStripe(baseUrl: string) {
-  const { default: nock } = await import("nock");
-  const { createEmulator } = await import("emulate");
-  const emulator = await createEmulator({ service: "stripe", port: 0 });
   const sent: Array<Sent> = [];
-
-  const answer = async (request: Request): Promise<[number, string, Record<string, string>]> => {
-    const { pathname, search } = new URL(request.url);
-    const body = await request.text();
-    if (request.method === "POST") {
-      sent.push({ path: pathname, form: Object.fromEntries(new URLSearchParams(body)) });
+  const stripe = await standInFor("stripe", (path, body) => {
+    if (body) {
+      sent.push({ path, form: Object.fromEntries(new URLSearchParams(body)) });
     }
-    if (pathname === "/v1/refunds") {
-      return [200, JSON.stringify({ id: "re_test", object: "refund" }), {}];
-    }
-    const response = await fetch(`${emulator.url}${pathname}${search}`, {
-      method: request.method,
-      headers: {
-        Authorization: request.headers.get("authorization") ?? "",
-        "Content-Type": request.headers.get("content-type") ?? "",
-      },
-      ...(request.method === "POST" && { body }),
-    });
 
-    return [response.status, await response.text(), { "Content-Type": "application/json" }];
-  };
-
-  nock.disableNetConnect();
-  nock.enableNetConnect(/^(127\.0\.0\.1|localhost)(:\d+)?$/);
-  nock("https://api.stripe.com")
-    .persist()
-    .get(/^\/v1\//)
-    .reply(answer);
-  nock("https://api.stripe.com")
-    .persist()
-    .post(/^\/v1\//)
-    .reply(answer);
+    return path === "/v1/refunds"
+      ? [200, JSON.stringify({ id: "re_test", object: "refund" })]
+      : undefined;
+  });
 
   const ask = async (path: string, method: "GET" | "POST" = "GET") => {
-    const response = await fetch(`${emulator.url}/v1/payment_intents/${path}`, {
+    const response = await fetch(`${stripe.url}/v1/payment_intents/${path}`, {
       method,
       headers: { Authorization: "Bearer sk_test_integration" },
     });
@@ -93,10 +62,6 @@ export async function startStripe(baseUrl: string) {
       });
     },
 
-    stop: async () => {
-      nock.cleanAll();
-      nock.enableNetConnect();
-      await emulator.close();
-    },
+    stop: stripe.stop,
   };
 }

@@ -76,10 +76,10 @@ export function shopperOf(
   return {
     optionsFor,
 
-    fillCart: async (address: Address, quantity = 1) => {
+    fillCart: async (address: Address, quantity = 1, email = "carmen@example.com") => {
       const { cart } = await store.cart.create({
         region_id: regionId,
-        email: "carmen@example.com",
+        email,
         shipping_address: address,
         items: [{ variant_id: variantId, quantity }],
       });

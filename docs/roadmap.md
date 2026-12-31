@@ -48,7 +48,7 @@ Largest phase, and the one the large-catalog decision inflated.
 - Stripe `PaymentElement` with `automaticPaymentMethods`
 - Guest checkout end-to-end [the backend is done]
 - Webhook at `/hooks/payment/stripe_stripe`, including Bizum (ADR-0037) [done]
-- Resend wired; order confirmation email
+- Resend wired; order confirmation email (ADR-0011) [done]
 
 Exit criterion: a real card, in test mode, produces an Order and a confirmation email.
 
