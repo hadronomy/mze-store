@@ -17,6 +17,8 @@ env:
   ODOO_API_KEY: ci-placeholder-api-key
   STRIPE_API_KEY: sk_test_ci
   STRIPE_WEBHOOK_SECRET: whsec_ci
+  RESEND_API_KEY: re_ci
+  EMAIL_FROM: ci@example.com
   # Runners do not read mise.toml, so the repository-wide opt-out is repeated
   # here. See the [env] block in mise.toml.
   VARLOCK_TELEMETRY_DISABLED: "1"

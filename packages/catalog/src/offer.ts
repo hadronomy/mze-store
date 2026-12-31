@@ -125,6 +125,9 @@ export const titleOf = (choice: Choice): string => Object.values(choice).join(" 
 export const nameOf = (choice: Choice): string | undefined =>
   Equal.equals(choice, ONE_FORM) ? undefined : titleOf(choice);
 
+/** Whether a Variant has this title only because Medusa wants one. A Shopper must not read it. */
+export const isOnlyForm = (title: string): boolean => title === titleOf(ONE_FORM);
+
 const valueOf = ({ attributeValues }: CatalogVariant, { id, values }: CatalogAttribute) => {
   const taken = attributeValues.find(({ attributeId }) => attributeId === id);
   return values.find((value) => value.id === taken?.valueId);

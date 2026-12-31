@@ -6,26 +6,31 @@ const { loadEnv } = require("@medusajs/framework/utils");
 // addresses the runner needs, REDIS_URL among them. See the file for why.
 loadEnv("test", process.cwd());
 
+const compile = (/** @type {{ tsx?: boolean }} */ { tsx = false } = {}) => [
+  "@swc/jest",
+  {
+    jsc: {
+      parser: { syntax: "typescript", decorators: true, tsx },
+      // The templates of the emails are JSX.
+      transform: { react: { runtime: "automatic" } },
+      // Stated rather than inferred. @swc/jest otherwise derives the target
+      // from the host node version, which lands on one the pinned @swc/core
+      // does not recognise. ES2022 is what tsconfig.medusa.json compiles to.
+      target: "es2022",
+    },
+    // The suite stays CommonJS, but ESM-only test dependencies need Node's
+    // import loader. Preserve import() instead of rewriting it to require().
+    module: { ignoreDynamic: true },
+  },
+];
+
 module.exports = {
   transform: {
-    "^.+\\.[jt]s$": [
-      "@swc/jest",
-      {
-        jsc: {
-          parser: { syntax: "typescript", decorators: true },
-          // Stated rather than inferred. @swc/jest otherwise derives the target
-          // from the host node version, which lands on one the pinned @swc/core
-          // does not recognise. ES2022 is what tsconfig.medusa.json compiles to.
-          target: "es2022",
-        },
-        // The suite stays CommonJS, but ESM-only test dependencies need Node's
-        // import loader. Preserve import() instead of rewriting it to require().
-        module: { ignoreDynamic: true },
-      },
-    ],
+    "^.+\\.[jt]s$": compile(),
+    "^.+\\.tsx$": compile({ tsx: true }),
   },
   preset: "@medusajs/test-utils",
-  moduleFileExtensions: ["js", "ts", "json"],
+  moduleFileExtensions: ["js", "ts", "tsx", "json"],
   moduleNameMapper: {
     "^~/(.*)$": "<rootDir>/src/$1",
   },

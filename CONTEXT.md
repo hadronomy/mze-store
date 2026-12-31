@@ -99,7 +99,7 @@ _Avoid_: send, issue, provide
 The issued fiscal document for a sale. Distinct from an Order: an Order is the operational record of what was bought, an Invoice is the accounting record of what was charged. They have different owners and different retention.
 
 **Order Confirmation**:
-The message a Shopper receives on checkout. Not a fiscal document and never an Invoice — it arrives before one exists.
+The email a Shopper receives when their Cart becomes an Order, one for each Order. Not a fiscal document and never an Invoice — it arrives before one exists.
 
 ### Catalog
 

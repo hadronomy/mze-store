@@ -2,6 +2,8 @@ import { color } from "./color";
 import type { ColorName } from "./color";
 import { fontStack, textSize } from "./type";
 
+export { emailMark } from "./email-mark";
+
 /**
  * The token surface for email templates.
  *

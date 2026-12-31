@@ -16,6 +16,7 @@ import type { CoercedEnvSchema } from "./env";
 const ENV = RESOLVED as Readonly<CoercedEnvSchema>;
 
 const redisUrl = ENV.REDIS_URL;
+const sendsEmail = ENV.RESEND_API_KEY !== undefined;
 
 export default defineConfig({
   admin: {
@@ -57,6 +58,32 @@ export default defineConfig({
               automaticPaymentMethods: true,
             },
           },
+        ],
+      },
+    },
+    {
+      resolve: "@medusajs/medusa/notification",
+      options: {
+        providers: [
+          {
+            // The messages inside the admin. Development also logs emails here.
+            resolve: "@medusajs/medusa/notification-local",
+            id: "local",
+            options: { channels: sendsEmail ? ["feed"] : ["feed", "email"] },
+          },
+          ...(sendsEmail
+            ? [
+                {
+                  resolve: "./src/modules/resend",
+                  id: "resend",
+                  options: {
+                    channels: ["email"],
+                    apiKey: ENV.RESEND_API_KEY,
+                    from: ENV.EMAIL_FROM,
+                  },
+                },
+              ]
+            : []),
         ],
       },
     },

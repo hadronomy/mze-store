@@ -12,4 +12,8 @@ Some structural duplication between the two template sets. Accepted: four templa
 
 We also rejected routing better-auth's email through Medusa's notification module. It would make sign-up depend on the commerce backend being reachable, which is a bad coupling for the one email that must always send.
 
+A template is a React component, and `renderToStaticMarkup` turns it into HTML. It uses tables and inline styles, because Outlook knows nothing newer. We write the plain version by hand from the same words, because a converted table is hard to read. This needs no email framework.
+
+The mark travels inside the email. Many mail clients hide a linked picture until the reader agrees, and Gmail shows no SVG.
+
 Development uses Medusa's local provider, which logs to the terminal, so nothing sends by accident.

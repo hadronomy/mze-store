@@ -1,21 +1,20 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { setTimeout } from "node:timers/promises";
 import { seedTerritoryProbe } from "~/territory/probe";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { createSoap, IN_TENERIFE, shopperOf } from "../utils/shopper";
+import { startResend } from "../utils/resend";
 import { startStripe } from "../utils/stripe";
+import { until } from "../utils/until";
 
 jest.setTimeout(120 * 1000);
-
-/** Medusa waits five seconds before it reads a webhook, so that the browser can be first. */
-const WEBHOOK_PATIENCE = 20_000;
 
 medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
     let shopper: ReturnType<typeof shopperOf>;
     let stripe: Awaited<ReturnType<typeof startStripe>>;
+    let resend: Awaited<ReturnType<typeof startResend>>;
 
     beforeAll(async () => {
       const seeded = await seedTerritory(getContainer(), SPAIN_DECLARATION);
@@ -23,10 +22,12 @@ medusaIntegrationTestRunner({
       const { publishableKey } = await seedTerritoryProbe(getContainer(), seeded);
       shopper = shopperOf(api.defaults.baseURL, seeded, soap, publishableKey);
       stripe = await startStripe(api.defaults.baseURL);
+      resend = await startResend();
     });
 
     afterAll(async () => {
       await stripe?.stop();
+      await resend?.stop();
     });
 
     /** A guest in Tenerife with one soap, home delivery, and a payment that waits. */
@@ -48,16 +49,6 @@ medusaIntegrationTestRunner({
         });
 
       return data.map(({ order }) => order);
-    };
-
-    const until = async (isDone: () => Promise<boolean>) => {
-      const end = Date.now() + WEBHOOK_PATIENCE;
-      while (!(await isDone())) {
-        if (Date.now() > end) {
-          throw new Error("Medusa did not act on the webhook.");
-        }
-        await setTimeout(100);
-      }
     };
 
     const PAID = {
@@ -96,6 +87,7 @@ medusaIntegrationTestRunner({
       expect(await ordersOf(cartId)).toMatchObject([PAID]);
     });
 
+    // Medusa waits five seconds before it reads a webhook, so that the browser can be first.
     it("makes one Order when only the webhook comes, and when both come, and none for a forged one", async () => {
       const [closed, both, forged] = [await atPayment(), await atPayment(), await atPayment()];
       await Promise.all([closed, both].map(({ intentId }) => stripe.pay(intentId)));
