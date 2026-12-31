@@ -37,13 +37,20 @@ RUN mkdir -p /tmp/storefront-runtime/node_modules \
   && cp -aL apps/storefront/node_modules/react /tmp/storefront-runtime/node_modules/react \
   && cp -aL node_modules/varlock /tmp/storefront-runtime/node_modules/varlock
 
-FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS node
+RUN rm -rf /usr/local/bin/npm /usr/local/bin/npx /usr/local/include /usr/local/lib/node_modules
+
+# Start from an empty image, because deleting npm on top of the Node image hides
+# its files and still ships them. The copy leaves the base's ENV behind, and the
+# value here is the same PATH.
+FROM scratch AS runtime
+COPY --from=node / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ENV NODE_ENV=production \
   HOST=0.0.0.0 \
   PORT=3001 \
   VARLOCK_TELEMETRY_DISABLED=1
 WORKDIR /app
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=build --chown=node:node /app/apps/storefront/.output ./apps/storefront/.output
 COPY --from=build --chown=node:node /tmp/storefront-runtime/node_modules ./node_modules

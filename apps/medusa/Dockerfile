@@ -49,18 +49,21 @@ RUN --mount=type=cache,id=bun-install-cache,target=/root/.bun/install/cache \
 # Remove those bits before BuildKit records the runtime dependency layer.
 RUN find /app/node_modules -type f -exec chmod go-w '{}' +
 
-# Only `medusa build` loads the bundler and esbuild. The server never does, so
-# both stay out of the runtime with the archive tools the bundler brings along.
+# The server loads none of these. The bundler and esbuild serve `medusa build`,
+# and the bundler brings archive tools along. Bun installs the rest because a
+# dependency names each one as an optional peer.
 RUN rm -rf \
-  /app/node_modules/.bin/esbuild \
-  /app/node_modules/.bin/nft \
-  /app/node_modules/.bin/node-pre-gyp \
   /app/node_modules/@esbuild \
   /app/node_modules/@mapbox/node-pre-gyp \
   /app/node_modules/@medusajs/bundler \
+  /app/node_modules/@typescript \
   /app/node_modules/@vercel/nft \
+  /app/node_modules/effect \
   /app/node_modules/esbuild \
-  /app/node_modules/tar
+  /app/node_modules/tar \
+  /app/node_modules/tsx \
+  /app/node_modules/typescript \
+  && find /app/node_modules/.bin -xtype l -delete
 
 FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
 ENV NODE_ENV=production \
