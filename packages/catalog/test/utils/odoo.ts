@@ -23,6 +23,19 @@ export interface ProductSketch {
   readonly variants: readonly [VariantSketch, ...Array<VariantSketch>];
 }
 
+/** The general Canary Islands rate, already inside the price. */
+export const IGIC: Item["template"]["taxes"][number] = {
+  amount: "7.0000",
+  amount_type: "percent",
+  id: 1,
+  include_base_amount: false,
+  is_base_affected: true,
+  name: "IGIC 7%",
+  parent_tax_id: null,
+  price_included: true,
+  sequence: 1,
+};
+
 export const EMPTY_BATCH: CatalogBatchEncoded = {
   contract_version: "mze.odoo.catalog.v1",
   items: [],

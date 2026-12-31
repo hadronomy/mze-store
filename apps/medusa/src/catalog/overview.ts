@@ -32,17 +32,19 @@ export async function readOverview(
   const complete = sellable.filter(({ missing }) => missing.length === 0);
   const prices = Map.groupBy(records.Variant, ({ product }): string => product);
   const waiting = await describeWaiting(container, records);
-  const isWanted = (product: string, kind: Lines.Kind) =>
+  const isWanted = (product: string, ...kinds: ReadonlyArray<Lines.Kind>) =>
     !isAboutImports(filter) &&
     (filter.products?.has(product) ?? true) &&
-    (filter.kinds?.has(kind) ?? true);
+    (filter.kinds === undefined || kinds.some((kind) => filter.kinds?.has(kind)));
 
   return {
     currency_code: settings.currency,
     waiting: waiting.filter(
       ({ product_id: product, before }) =>
         filter.proposal !== "approved" &&
-        isWanted(product, before === null ? "new Variant" : "price"),
+        // A Variant without a price is new, or it lost its price before. The shop
+        // cannot tell which, so both filters find it.
+        (before === null ? isWanted(product, "price", "new Variant") : isWanted(product, "price")),
     ),
     waiting_count: waiting.length,
     drafts: {

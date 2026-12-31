@@ -634,6 +634,15 @@ medusaIntegrationTestRunner({
         expect(await read(`/products/${(await productOf(134)).id}`)).toMatchObject({
           missing: ["a description", "an image"],
         });
+
+        await approve({ variant_id: cream.variants["SKU-1320"]?.id, price: null });
+        await finishedImport();
+        await importFrom(odooItem(132, {}, [odooVariant(1320, { price: "10.00" })]));
+        for (const kind of ["price", "new Variant"]) {
+          expect(await read(`?kind=${kind}`)).toMatchObject({
+            waiting: [{ product_title: "Cream", before: null, after: 10 }],
+          });
+        }
       });
 
       it("finds changes by what they are, and work by the Product", async () => {
@@ -687,7 +696,12 @@ medusaIntegrationTestRunner({
         expect(await found("?status=rejected")).toEqual([]);
         expect(
           (await read<{ catalog_import: LogEntry }>(`/imports/${first.id}?q=soap`)).catalog_import,
-        ).toMatchObject({ product_count: 1, products: [{ title: "Soap" }] });
+        ).toMatchObject({ product_count: 1, products: [{ title: "Soap", exists: true }] });
+        for (const query of ["operator_id=user_nobody", `imported_at[$gte]=${TOMORROW}`]) {
+          await expect(read(`/imports/${first.id}?${query}`)).rejects.toMatchObject({
+            response: { status: 404 },
+          });
+        }
 
         expect(await read("?q=soap")).toMatchObject({
           waiting: [],
@@ -718,7 +732,11 @@ medusaIntegrationTestRunner({
         expect(await read("/preview")).toMatchObject({
           product_count: 2,
           products: expect.arrayContaining([
-            expect.objectContaining({ title: "New one", lines: [{ kind: "draft", after: 1 }] }),
+            expect.objectContaining({
+              title: "New one",
+              exists: false,
+              lines: [{ kind: "draft", after: 1 }],
+            }),
           ]),
         });
         expect(await productOf(136)).toEqual(before);
@@ -755,6 +773,25 @@ medusaIntegrationTestRunner({
           await importFrom(odooItem(138, {}, [odooVariant(1380, { price: "12.00" })])),
         ).toMatchObject({ updated: 1 });
       });
+    });
+
+    it("ends an import whose server stopped, and can take it back", async () => {
+      const catalog = getContainer().resolve<CatalogModuleService>(CATALOG_MODULE);
+      await importFrom(odooItem(142));
+      const before = await productOf(142);
+      const { id } = await importFrom(odooItem(142, {}, [odooVariant(1420, { price: "12.00" })]));
+      const seen = new Date(Date.now() - 2 * 60 * 1000);
+      await catalog.updateCatalogImports({ id, state: "running", seen_at: seen });
+
+      expect(await finishedImport()).toMatchObject({
+        id,
+        state: "failed",
+        error: "The server stopped during this import.",
+      });
+      await catalog.updateCatalogImports({ id, state: "running", seen_at: seen });
+      await api.post(`/admin/catalog/imports/${id}/undo`, {}, operator);
+      expect(await finishedImport()).toMatchObject({ state: "done", updated: 1 });
+      expect(await productOf(142)).toEqual(before);
     });
 
     it("lets only an Operator import", async () => {

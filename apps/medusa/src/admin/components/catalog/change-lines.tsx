@@ -41,10 +41,12 @@ export const ChangeLines = ({ product, money, imports }: ChangeLinesProps): Reac
           <Row
             {...(index === 0 && {
               product: {
-                title: (
+                title: product.exists ? (
                   <Link to={`/products/${product.id}`} className="hover:text-ui-fg-interactive">
                     {product.title}
                   </Link>
+                ) : (
+                  product.title
                 ),
                 thumbnail: product.thumbnail,
               },

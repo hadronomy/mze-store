@@ -33,6 +33,11 @@ const SUMMARY = [
 /** An import shows a sign of life much more often, so a longer silence means that the process is gone. */
 const SILENCE_MS = 60 * 1000;
 
+const startedAs = ({ importedAt, operators }: Filter) => ({
+  ...(importedAt ? { created_at: importedAt } : null),
+  ...(operators ? { started_by: [...operators] } : null),
+});
+
 export default class CatalogModuleService extends MedusaService({ CatalogImport, CatalogMapping }) {
   readonly odoo: OdooConnection;
 
@@ -94,10 +99,7 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
   ): Promise<{ record: CatalogImportRecord; isNew: boolean }> {
     const running = await this.runningImport();
     if (running) {
-      if (Date.now() - running.seen_at.getTime() < SILENCE_MS) {
-        return { record: running, isNew: false };
-      }
-      await this.failImport(running.id, "The server stopped during this import.");
+      return { record: running, isNew: false };
     }
 
     try {
@@ -120,16 +122,22 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
     }
   }
 
+  /** The import that runs. When its process is gone, it stopped, and this writes that down. */
   private async runningImport(): Promise<CatalogImportRecord | undefined> {
     const [running] = await this.listCatalogImports(
       { state: "running" },
       { select: [...SUMMARY], take: 1 },
     );
+    if (running && Date.now() - running.seen_at.getTime() >= SILENCE_MS) {
+      await this.failImport(running.id, "The server stopped during this import.");
+      return undefined;
+    }
 
     return running;
   }
 
   async latestImport(): Promise<CatalogImportRecord | null> {
+    await this.runningImport();
     const [latest] = await this.listCatalogImports(
       {},
       { select: [...SUMMARY], take: 1, order: { created_at: "DESC" } },
@@ -153,6 +161,7 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
    * something. Nothing newer builds on it, so the result is exact.
    */
   async undoableImport(): Promise<StoredImport | null> {
+    await this.runningImport();
     const [latest] = await this.listCatalogImports(
       { change: { $ne: null } },
       { take: 1, order: { created_at: "DESC" } },
@@ -168,7 +177,7 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
    * changes, so an import in the result can still have nothing for the filter.
    */
   async listLog(filter: Filter, limit: number, offset: number): Promise<Array<StoredImport>> {
-    const { products, importedAt, operators } = filter;
+    const { products } = filter;
 
     return this.listCatalogImports(
       {
@@ -176,11 +185,17 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
         ...(wantsSomeChanges(filter)
           ? { change: { $ne: null } }
           : { $or: [{ change: { $ne: null } }, { state: ["running", "failed"] }] }),
-        ...(importedAt ? { created_at: importedAt } : null),
-        ...(operators ? { started_by: [...operators] } : null),
+        ...startedAs(filter),
       },
       { take: limit, skip: offset, order: { created_at: "DESC" } },
     );
+  }
+
+  /** One import, unless the filter leaves it out by its time or its Operator. */
+  async findImport(id: string, filter: Filter): Promise<StoredImport | undefined> {
+    const [found] = await this.listCatalogImports({ id, ...startedAs(filter) });
+
+    return found;
   }
 
   async showLife(id: string): Promise<void> {

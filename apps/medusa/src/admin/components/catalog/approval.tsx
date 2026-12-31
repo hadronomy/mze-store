@@ -20,8 +20,11 @@ export function Approval({
   imports,
   isApproved = false,
 }: ApprovalProps): ReactNode {
-  // An approval from before has no button to turn from.
-  const [hasButton] = useState(!isApproved);
+  // An approval from before has no button to turn from, until Undo makes the price wait again.
+  const [hasButton, setHasButton] = useState(!isApproved);
+  if (!isApproved && !hasButton) {
+    setHasButton(true);
+  }
 
   return (
     <span className="grid justify-items-end *:col-start-1 *:row-start-1">

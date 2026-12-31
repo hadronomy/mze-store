@@ -249,6 +249,8 @@ const keepingOperatorsPart = (
 
 /** From this part of the old price on, a change can be a typing error. It waits for an Operator. */
 const BIG_CHANGE = 0.3;
+/** A price without tax is rounded to six decimals, so a change of exactly that part can look a little smaller. */
+const ROUNDING = 1e-6;
 
 /**
  * Uses the price from Odoo, or proposes it. An approval names the price that
@@ -259,7 +261,7 @@ const priced = (now: Price | undefined, odoo: Variant, approved: Proposal | unde
     now === odoo.price ||
     (now !== undefined &&
       odoo.price !== undefined &&
-      Math.abs(odoo.price - now) < now * BIG_CHANGE);
+      Math.abs(odoo.price - now) < now * BIG_CHANGE - ROUNDING);
   const proposal = odoo.price ?? "none";
   if (isSmall || approved === proposal) {
     return odoo;
