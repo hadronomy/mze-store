@@ -53,7 +53,7 @@
     "@types/react-dom": "catalog:",
     "@typescript/typescript6": "6.0.2",
     "drizzle-orm": "^0.45.4",
-    "emulate": "0.15.0",
+    "emulate": "catalog:",
     "ioredis": "catalog:",
     "jest": "^30.5.2",
     "nock": "15.0.7",

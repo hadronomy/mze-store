@@ -1,9 +1,9 @@
 import { Effect, Runtime, Schema } from "effect";
 
-import { Environment } from "./environment.ts";
 import { Output } from "./output.ts";
 import { Portless } from "./portless.ts";
 import { Services } from "./services.ts";
+import { StandIns } from "./stand-ins.ts";
 import { Tasks } from "./tasks.ts";
 import { Toolchain } from "./toolchain.ts";
 
@@ -19,22 +19,25 @@ export class DevelopmentStopped extends Schema.TaggedError<
   }
 }
 
-/** Says that payments are off, and how to turn them on, instead of a failed start. */
-const announcePayments = Effect.gen(function* () {
-  const variables = yield* Environment.inspect("medusa");
-  const isOff = variables.some(
-    ({ name, source }) => name === "STRIPE_API_KEY" && Environment.Source.guards.Unset(source),
-  );
-  if (!isOff) {
-    return;
+/** Starts what the developer has no key for, and says how to use it. */
+const startStandIns = Effect.gen(function* () {
+  const names = yield* StandIns.needed;
+  if (names.length > 0) {
+    const standIns = yield* StandIns.Service;
+    yield* Effect.forEach(names, standIns.start, { concurrency: "unbounded", discard: true });
+    const output = yield* Output.Service;
+    const which = names.map((name) => StandIns.titles[name]).join(" and ");
+    yield* output.emit(
+      Output.Note.make({
+        message: [
+          `${which} run on this computer, so no money moves and no email leaves.`,
+          "Place a sample Order with `bun run mze buy`.",
+          ...(names.includes("resend") ? [`Read its email at ${StandIns.INBOX}.`] : []),
+        ].join(" "),
+      }),
+    );
   }
-  const output = yield* Output.Service;
-  yield* output.emit(
-    Output.Note.make({
-      message:
-        "Payments are off because there is no Stripe key. Add a test key with `bun run mze env set STRIPE_API_KEY`.",
-    }),
-  );
+  return yield* StandIns.environment(names);
 });
 
 /** A development process has no good end, so each end is a failure of `mze dev`. */
@@ -61,11 +64,11 @@ export const run = Effect.fn("Dev.run")(function* (target: Target) {
     return yield* storefront;
   }
 
-  yield* announcePayments;
-  const medusa = forever("Medusa", Portless.medusa(environment)).pipe(
+  const standIns = yield* startStandIns;
+  const medusa = forever("Medusa", Portless.medusa({ ...environment, ...standIns })).pipe(
     Effect.catchTag("CommandFailed", named("Medusa")),
   );
   return yield* Effect.all([storefront, medusa], { concurrency: "unbounded", discard: true });
-});
+}, Effect.scoped);
 
 export * as Dev from "./dev.ts";
