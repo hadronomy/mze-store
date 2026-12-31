@@ -40,6 +40,8 @@ export interface LogProduct {
   readonly id: string;
   readonly title: string;
   readonly thumbnail: string | null;
+  /** The shop has it now. A preview can name a Product to come, and the log one that is gone. */
+  readonly exists: boolean;
   readonly lines: ReadonlyArray<LogLine>;
 }
 

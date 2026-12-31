@@ -157,6 +157,7 @@ const named = (
       id: product,
       title: products.get(product)?.title ?? title ?? "Deleted Product",
       thumbnail: products.get(product)?.thumbnail ?? null,
+      exists: products.has(product),
       lines: lines.map((line) => withFate(line, variants)),
     }))
     .toSorted(Lines.byTitle);
