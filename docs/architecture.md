@@ -140,8 +140,12 @@ Odoo ── mze_medusa_bridge ──► OdooBridge ──► Import ──► Sh
                                                └──► History (catalog_import, catalog_mapping)
 
 POST /admin/catalog/imports   starts an import, or returns the one that runs
+     { "approve": [ids] }     and puts these Waiting Variants on sale
 GET  /admin/catalog/imports   the latest one: counts, and a reason for each problem
 ```
+
+Medusa's own status and button publish a Product. A hook on Medusa's product
+workflows refuses one that is incomplete, and says what is missing.
 
 An import compares two Listings, the live one and the wanted one, and writes the
 difference. `packages/catalog` decides and does not know Medusa.

@@ -14,6 +14,8 @@ import {
   SPAIN,
   SPAIN_DECLARATION,
 } from "~/territory/spain";
+import { CATALOG_MODULE } from "~/modules/catalog";
+import type { CatalogModuleService } from "~/modules/catalog";
 import { seedTerritory } from "~/territory/seed";
 import type { SeededTerritory } from "~/territory/seed";
 import { PROBE_OPTION, PROBE_PRICE, seedTerritoryProbe } from "~/territory/probe";
@@ -271,7 +273,8 @@ medusaIntegrationTestRunner({
             "/admin/products",
             {
               title: "Operator probe",
-              status: "published",
+              description: "A second stand-in, made in the admin.",
+              images: [{ url: "https://images.example/probe.jpg" }],
               shipping_profile_id: seeded.shippingProfileId,
               sales_channels: [{ id: seeded.salesChannelId }],
               options: [{ title: PROBE_OPTION.title, values: [PROBE_OPTION.value] }],
@@ -288,6 +291,14 @@ medusaIntegrationTestRunner({
           );
 
           const productId = created.data.product.id;
+          // The shop publishes only what Odoo knows, and an import writes this down.
+          await getContainer().resolve<CatalogModuleService>(CATALOG_MODULE).createCatalogMappings({
+            kind: "product",
+            odoo_id: 1,
+            odoo_key: "operator-probe",
+            medusa_id: productId,
+          });
+          await api.post(`/admin/products/${productId}`, { status: "published" }, operator);
 
           // The admin shows an Operator one stored price, without tax. The
           // Store API computes the two prices that a Shopper sees, and the two

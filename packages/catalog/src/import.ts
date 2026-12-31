@@ -31,8 +31,13 @@ export interface Report {
   readonly problems: ReadonlyArray<Wanted.Problem>;
 }
 
+export interface Options {
+  /** The waiting Variants to put on sale. */
+  readonly approved?: Iterable<VariantId>;
+}
+
 /** Everything that an import will do. It writes nothing. */
-export const plan = Effect.fn("Import.plan")(function* () {
+export const plan = Effect.fn("Import.plan")(function* ({ approved = [] }: Options = {}) {
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
   const { items, live, ordered, mappings } = yield* Effect.all(
     {
@@ -53,6 +58,7 @@ export const plan = Effect.fn("Import.plan")(function* () {
     live,
     sold,
     ordered,
+    approved: HashSet.fromIterable(approved),
     imported: HashSet.fromIterable(known.values()),
   });
   const change = Listing.diff(live, wanted);
@@ -83,9 +89,9 @@ export const plan = Effect.fn("Import.plan")(function* () {
 });
 
 /** Brings the shop in line with Odoo. After a stop there is nothing to clean: the next import finishes the work. */
-export const run = Effect.fn("Import.run")(function* () {
+export const run = Effect.fn("Import.run")(function* (options: Options = {}) {
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
-  const { live, wanted, change, sold, report } = yield* plan();
+  const { live, wanted, change, sold, report } = yield* plan(options);
   if (Listing.isEmpty(change)) {
     return report;
   }

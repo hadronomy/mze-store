@@ -1,4 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { MedusaError } from "@medusajs/framework/utils";
 import type { WorkflowData } from "@medusajs/framework/workflows-sdk";
 import {
   createStep,
@@ -7,7 +8,7 @@ import {
   when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { Import } from "@mze-store/catalog";
+import { Import, VariantId } from "@mze-store/catalog";
 import { Cause, Effect, Layer, Schedule } from "effect";
 import * as MedusaHistory from "~/catalog/history";
 import * as MedusaOdoo from "~/catalog/odoo";
@@ -16,20 +17,33 @@ import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { messageOf } from "./error-message";
 
+interface ImportCatalogInput {
+  readonly operatorId: string;
+  /** The waiting Variants that this import puts on sale. */
+  readonly approve: Array<string>;
+}
+
 const beginImportStep = createStep(
   "begin-catalog-import",
-  async (operatorId: string, { container }) => {
+  async ({ operatorId, approve }: ImportCatalogInput, { container }) => {
     const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
+    const started = await catalog.beginImport(operatorId);
+    if (!started.isNew && approve.length > 0) {
+      throw new MedusaError(
+        MedusaError.Types.CONFLICT,
+        "An import runs now and does not know about this approval. Approve again when it ends.",
+      );
+    }
 
-    return new StepResponse(await catalog.beginImport(operatorId));
+    return new StepResponse(started);
   },
 );
 
 /** Runs after the HTTP answer. The Catalog Import record tells an Operator how it ended. */
 const importProductsStep = createStep(
   { name: "import-catalog-products", async: true },
-  async (importId: string, { container }) => {
-    await Effect.runPromise(importProducts(container, importId));
+  async ({ importId, approve }: { importId: string; approve: Array<string> }, { container }) => {
+    await Effect.runPromise(importProducts(container, importId, approve));
 
     return new StepResponse(undefined);
   },
@@ -38,10 +52,10 @@ const importProductsStep = createStep(
 /** Reads the whole Odoo catalog and brings each Product up to date. */
 export const importCatalogWorkflow = createWorkflow(
   "import-catalog",
-  (input: WorkflowData<{ operatorId: string }>) => {
-    const started = beginImportStep(input.operatorId);
+  (input: WorkflowData<ImportCatalogInput>) => {
+    const started = beginImportStep(input);
     when("catalog-import-is-new", started, ({ isNew }) => isNew).then(() => {
-      importProductsStep(started.record.id);
+      importProductsStep({ importId: started.record.id, approve: input.approve });
     });
 
     return new WorkflowResponse(started.record);
@@ -49,7 +63,11 @@ export const importCatalogWorkflow = createWorkflow(
 );
 
 /** Every way that an import can end is written down, so none is left "running". */
-const importProducts = (container: MedusaContainer, importId: string) => {
+const importProducts = (
+  container: MedusaContainer,
+  importId: string,
+  approve: ReadonlyArray<string>,
+) => {
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
   const showLife = Effect.promise(() => catalog.showLife(importId)).pipe(
     Effect.repeat(Schedule.spaced("10 seconds")),
@@ -57,7 +75,7 @@ const importProducts = (container: MedusaContainer, importId: string) => {
 
   return Effect.gen(function* () {
     yield* Effect.forkChild(showLife);
-    return yield* Import.run();
+    return yield* Import.run({ approved: approve.map((id) => VariantId.make(id)) });
   }).pipe(
     Effect.provide(
       Layer.mergeAll(

@@ -17,6 +17,8 @@ export interface Input {
   readonly imported: HashSet.HashSet<ProductId>;
   /** The Variants in open Orders. */
   readonly ordered: HashSet.HashSet<VariantId>;
+  /** The waiting Variants that an Operator puts on sale with this import. */
+  readonly approved: HashSet.HashSet<VariantId>;
 }
 
 export interface Decision {
@@ -36,12 +38,12 @@ interface Proposal extends Offer.Identified {
  * Each Product is either all new or all as it was. One that the shop cannot
  * sell keeps its last good version, and the others go on.
  */
-export const from = ({ live, sold, imported, ordered }: Input): Decision => {
+export const from = ({ live, sold, imported, ordered, approved }: Input): Decision => {
   const shelf = new Map(Offer.all(live).map((offer) => [offer.product.id, offer]));
   const proposals = sold.map((identified): Proposal => {
     const now = shelf.get(identified.id);
     const next = Offer.make(identified).pipe(
-      Result.map((offer) => (now ? keepingOperatorsPart(now, offer) : offer)),
+      Result.map((offer) => (now ? keepingOperatorsPart(now, offer, approved) : offer)),
       Result.flatMap((offer) => keepingOrders(now, offer, ordered)),
     );
     return { ...identified, now, next };
@@ -136,16 +138,20 @@ const refusals = (
 const keepingOperatorsPart = (
   now: Offer.Offer,
   { product, variants }: Offer.Offer,
+  approved: HashSet.HashSet<VariantId>,
 ): Offer.Offer => {
-  const accepted = new Set(
-    now.variants.filter(({ price }) => price !== "waiting").map(({ id }) => id),
+  const accepted = HashSet.union(
+    approved,
+    HashSet.fromIterable(
+      now.variants.filter(({ price }) => price !== "waiting").map(({ id }) => id),
+    ),
   );
   return {
     product: Struct.assign(product, Struct.pick(now.product, ["title", "status"])),
     variants:
       now.product.status === "published"
         ? variants.map((variant) =>
-            accepted.has(variant.id)
+            HashSet.has(accepted, variant.id)
               ? variant
               : Struct.assign(variant, { price: "waiting" as const }),
           )

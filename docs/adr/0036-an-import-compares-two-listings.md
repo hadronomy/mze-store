@@ -67,13 +67,27 @@ others go on.
 | SKU, barcode, price, options         | title, texts, images          |
 | which Products and Variants are sold | status: when a Product is out |
 
-- A new Product is a draft. A new Variant of a Published Product has no price
-  until an Operator approves it, so nobody can buy it.
+- A new Product is a draft. A new Variant of a Published Product waits: it has no
+  price until an Operator approves it, so nobody can buy it. The approval is an
+  import that names the Variant, so it is one more change in the history.
 - Medusa lists exactly the Variants that Odoo sells. One in an open Order stays
   until the Order ships.
 - A Product that Odoo stops selling leaves the Sales Channel. It keeps its status
   and comes back complete.
 - An import does not touch a Product that an Operator made by hand.
+
+### What a Published Product has
+
+A Product uses Medusa's own status, and the normal button publishes it. Medusa
+refuses while something is missing, and says what. A Published Product is in
+Odoo, has a description and an image, and has a Variant with a price.
+
+The rule holds for as long as the Product is published. An Operator cannot empty
+the description of one. An import can leave one without a price, when Odoo
+replaces all its Variants at once. Then the new Variants wait for an Operator.
+
+A Product that is only in Medusa cannot be published. Odoo makes the Invoice, and
+it can do that only for a Product that it has.
 
 ### Prices have no tax
 

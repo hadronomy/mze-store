@@ -9,10 +9,10 @@ import { makeWorld } from "./utils/shop";
 
 const world = Effect.gen(function* () {
   const all = yield* makeWorld;
+  const approve = (...approved: ReadonlyArray<VariantId>) =>
+    Import.run({ approved }).pipe(Effect.provide(all.layer));
   const importFrom = (...products: ReadonlyArray<ProductSketch>) =>
-    Effect.andThen(Ref.set(all.items, products.map(itemOf)), Import.run()).pipe(
-      Effect.provide(all.layer),
-    );
+    Effect.andThen(Ref.set(all.items, products.map(itemOf)), approve());
   /** What an Operator does in the admin panel. */
   const publish = Effect.fnUntraced(function* (title: string) {
     const live = yield* all.store.read;
@@ -24,7 +24,7 @@ const world = Effect.gen(function* () {
     } as never);
   });
 
-  return { ...all, importFrom, publish };
+  return { ...all, importFrom, approve, publish };
 });
 
 describe("Import", () => {
@@ -182,7 +182,7 @@ describe("Import", () => {
 
   it.effect("keeps the Operator's title, and lets a new Variant of a Published Product wait", () =>
     Effect.gen(function* () {
-      const { importFrom, shelf, publish } = yield* world;
+      const { importFrom, approve, shelf, store, publish } = yield* world;
       const small = { id: 10, values: { Size: "250 ml" } };
       yield* importFrom({ id: 1, variants: [small] });
       yield* publish("Product 1");
@@ -197,6 +197,13 @@ describe("Import", () => {
       } as const;
       yield* importFrom(both);
       expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12, "SKU-11": "waiting" } });
+      expect(yield* importFrom(both)).toMatchObject({ unchanged: 1 });
+
+      const waiting = HashMap.toValues((yield* store.read).Variant).find(
+        ({ price }) => price === "waiting",
+      )!;
+      expect(yield* approve(waiting.id)).toMatchObject({ updated: 1 });
+      expect(yield* shelf).toEqual({ "Product 1!": { "SKU-10": 12, "SKU-11": 10 } });
       expect(yield* importFrom(both)).toMatchObject({ unchanged: 1 });
     }),
   );

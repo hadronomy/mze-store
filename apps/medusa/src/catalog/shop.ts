@@ -28,6 +28,7 @@ import type { Product, Variant } from "@mze-store/catalog";
 import { Effect, Equal, HashSet, Layer } from "effect";
 import { findShippingProfile, findStore } from "~/territory/queries";
 import { messageOf } from "~/workflows/error-message";
+import { allowIncomplete } from "./publishing";
 
 const PARALLEL_PRODUCTS = 4;
 
@@ -111,9 +112,10 @@ export const layer = (container: MedusaContainer) =>
     }),
   );
 
+/** Odoo can replace every Variant of a Published Product, and then it waits for an Operator. */
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
-    try: run,
+    try: () => allowIncomplete(run),
     catch: (error) => new Shop.ShopFailed({ message: messageOf(error) }),
   });
 
