@@ -3,7 +3,10 @@ import {
   validateAndTransformBody,
   validateAndTransformQuery,
 } from "@medusajs/framework/http";
-import { StartCatalogImportSchema } from "~/api/admin/catalog/imports/schema";
+import {
+  CatalogLogQuerySchema,
+  StartCatalogImportSchema,
+} from "~/api/admin/catalog/imports/schema";
 import { TaxRateChangeListQuerySchema } from "~/modules/tax-rate-audit/schema";
 
 export default defineMiddlewares({
@@ -12,6 +15,11 @@ export default defineMiddlewares({
       matcher: "/admin/catalog/imports",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(StartCatalogImportSchema)],
+    },
+    {
+      matcher: "/admin/catalog/imports",
+      methods: ["GET"],
+      middlewares: [validateAndTransformQuery(CatalogLogQuerySchema, {})],
     },
     {
       matcher: "/admin/tax-rate-changes",

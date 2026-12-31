@@ -102,8 +102,21 @@ be taxed twice.
 ### The history is a log of changes
 
 Before the first write, an import saves the complete change in
-`catalog_import`. The changes put together give the Listing of any day, and a
-change turned around is an undo.
+`catalog_import`. The changes put together give the Listing of any day. Three
+features read them:
+
+- **The log** says what each import changed. `Lines.of(change)` turns a change
+  into lines such as “price, 10.00, 12.00”.
+- **A preview** decides with the code of the import, and writes nothing.
+- **An Undo** turns the latest change around. It uses the same `converge`, so it
+  can stop halfway like any import.
+
+An Operator can undo only the latest import that changed something, and only
+once. Nothing newer builds on that one. A Product that the import created stays as
+a draft outside the shop, because an Operator can already have written its texts. A
+Variant that the import removed comes back with a new ID, because Medusa does not
+give an ID again. The next import reads Odoo and makes the same change once more,
+so an Undo gives time to correct Odoo.
 
 ## Considered options
 

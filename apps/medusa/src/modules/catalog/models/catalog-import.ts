@@ -18,10 +18,15 @@ const CatalogImport = model
     problems: model.json<Array<Wanted.Problem>>().default([]),
     /** Everything that the import set out to change, before its first write. `Listing.Change` reads it. */
     change: model.json().nullable(),
+    /** Every Product in `change`, so that the history of one Product is quick to find. */
+    product_ids: model.array().default([]),
+    /** The import that this one takes back. */
+    undoes: model.text().nullable(),
     /** Why the import stopped before the end. */
     error: model.text().nullable(),
   })
   .indexes([
+    { name: "IDX_catalog_import_product_ids", on: ["product_ids"], type: "GIN" },
     {
       name: "IDX_catalog_import_running_unique",
       on: ["state"],

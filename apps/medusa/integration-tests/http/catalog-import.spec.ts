@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { LogResponse } from "~/api/admin/catalog/types";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import { seedTerritoryProbe } from "~/territory/probe";
@@ -13,6 +14,7 @@ import { signInAsOperator } from "../utils/operator";
 
 jest.setTimeout(120 * 1000);
 
+const StartedSchema = z.object({ catalog_import: z.object({ id: z.string() }) });
 const ImportSchema = z.object({
   id: z.string(),
   state: z.enum(["running", "done", "failed"]),
@@ -65,12 +67,12 @@ medusaIntegrationTestRunner({
       const response = await api.post("/admin/catalog/imports", {}, operator);
       expect(response.status).toBe(202);
 
-      return ImportResponseSchema.parse(response.data).catalog_import;
+      return StartedSchema.parse(response.data).catalog_import;
     };
 
     const finishedImport = async () => {
       for (;;) {
-        const response = await api.get("/admin/catalog/imports", operator);
+        const response = await api.get("/admin/catalog/imports/latest", operator);
         const latest = ImportResponseSchema.parse(response.data).catalog_import;
         if (latest.state !== "running") {
           return latest;
@@ -132,7 +134,7 @@ medusaIntegrationTestRunner({
               id: variant.id,
               choice: variant.options.map(({ value }) => value).sort(),
               price: variant.price_set?.prices?.[0]?.amount ?? null,
-              metadata: variant.metadata,
+              metadata: variant.metadata ?? {},
               stock: variant.inventory_items?.[0]?.inventory?.sku ?? null,
             },
           ]),
@@ -532,6 +534,151 @@ medusaIntegrationTestRunner({
       expect(await importFrom(odooItem(115))).toMatchObject({
         state: "failed",
         error: expect.any(String),
+      });
+    });
+
+    describe("the log", () => {
+      const read = async <A>(path: string): Promise<A> =>
+        (await api.get(`/admin/catalog${path}`, operator)).data;
+      const log = (query = "") => read<LogResponse>(`/imports${query}`);
+
+      it("tells what each import changed, and what became of a proposal", async () => {
+        const costs = (price: string) => [
+          odooItem(130, { name: "Aloe" }, [odooVariant(1300, { price })]),
+          odooItem(131, { name: "Balm" }),
+        ];
+        const first = await importFrom(...costs("10.00"));
+        const { id, variants } = await productOf(130);
+        await publish(id);
+        const variantId = variants["SKU-1300"]?.id;
+        await importFrom(...costs("12.00"));
+        await importFrom(...costs("12.00"));
+        await importFrom(...costs("30.00"));
+
+        const { catalog_imports: entries, count } = await log();
+        expect(count).toBe(3);
+        expect(entries).toMatchObject([
+          {
+            can_undo: true,
+            operator: expect.stringContaining("@mze.store"),
+            products: [
+              {
+                title: "Aloe",
+                lines: [{ kind: "price", before: 12, after: 30, waits: true, proposal: "waits" }],
+              },
+            ],
+          },
+          { can_undo: false, products: [{ lines: [{ kind: "price", before: 10, after: 12 }] }] },
+          {
+            id: first.id,
+            can_undo: false,
+            product_count: 2,
+            products: [
+              { title: "Aloe", lines: [{ kind: "draft", after: 1 }] },
+              { title: "Balm", lines: [{ kind: "draft", after: 1 }] },
+            ],
+          },
+        ]);
+
+        await approve({ variant_id: variantId, price: 30 });
+        await finishedImport();
+        const { catalog_imports: later } = await log(`?product_id=${id}`);
+        expect(later[1]?.products[0]?.lines).toMatchObject([{ proposal: "approved" }]);
+
+        const { catalog_imports: found } = await log("?q=balm");
+        expect(found).toMatchObject([{ id: first.id, products: [{ title: "Balm" }] }]);
+        expect(await log("?q=nothing-has-this-name")).toMatchObject({ count: 0 });
+      });
+
+      it("shows what waits for an Operator", async () => {
+        await importFrom(
+          odooItem(132, { name: "Cream" }, [odooVariant(1320, { price: "10.00" })]),
+          odooItem(133, { name: "Draft" }),
+          odooItem(134, { name: "Empty" }),
+          odooItem(135, { name: "Wrong" }, [odooVariant(1350), odooVariant(1351)]),
+        );
+        const cream = await productOf(132);
+        await publish(cream.id);
+        await api.post(`/admin/products/${(await productOf(133)).id}`, WRITTEN, operator);
+        await importFrom(
+          odooItem(132, {}, [odooVariant(1320, { price: "0.00" })]),
+          odooItem(133),
+          odooItem(134),
+          odooItem(135, {}, [odooVariant(1350), odooVariant(1351)]),
+        );
+
+        const waiting = [
+          {
+            variant_id: cream.variants["SKU-1320"]?.id,
+            product_title: "Cream",
+            sku: "SKU-1320",
+            before: 10,
+            after: null,
+          },
+        ];
+        expect(await read("")).toMatchObject({
+          currency_code: "eur",
+          waiting,
+          drafts: { complete: [{ title: "Draft", prices: [10] }], incomplete_count: 1 },
+          problems: [{ odooId: 135 }],
+        });
+        expect(await read(`/products/${cream.id}`)).toMatchObject({
+          is_in_odoo: true,
+          missing: [],
+          waiting,
+        });
+        expect(await read(`/products/${(await productOf(134)).id}`)).toMatchObject({
+          missing: ["a description", "an image"],
+        });
+      });
+
+      it("previews an import, and writes nothing", async () => {
+        await importFrom(odooItem(136));
+        const before = await productOf(136);
+        odoo.items = [
+          odooItem(136, {}, [odooVariant(1360, { price: "11.00" })]),
+          odooItem(137, { name: "New one" }),
+        ];
+
+        expect(await read("/preview")).toMatchObject({
+          product_count: 2,
+          products: expect.arrayContaining([
+            expect.objectContaining({ title: "New one", lines: [{ kind: "draft", after: 1 }] }),
+          ]),
+        });
+        expect(await productOf(136)).toEqual(before);
+        expect(await log()).toMatchObject({ count: 1 });
+
+        odoo.isDown = true;
+        await expect(read("/preview")).rejects.toMatchObject({ response: { status: 500 } });
+      });
+
+      it("takes the latest import back, once", async () => {
+        const undo = async (id: string) => {
+          await api.post(`/admin/catalog/imports/${id}/undo`, {}, operator);
+
+          return finishedImport();
+        };
+        const refused = { response: { status: 400 } };
+        const first = await importFrom(odooItem(138));
+        const before = await productOf(138);
+        const second = await importFrom(odooItem(138, {}, [odooVariant(1380, { price: "12.00" })]));
+
+        await expect(undo(first.id)).rejects.toMatchObject(refused);
+        expect(await undo(second.id)).toMatchObject({ state: "done", updated: 1 });
+        expect(await productOf(138)).toEqual(before);
+
+        const { catalog_imports: entries } = await log();
+        expect(entries.map(({ undoes, can_undo }) => ({ undoes, can_undo }))).toEqual([
+          { undoes: second.id, can_undo: false },
+          { undoes: null, can_undo: false },
+          { undoes: null, can_undo: false },
+        ]);
+        await expect(undo(second.id)).rejects.toMatchObject(refused);
+
+        expect(
+          await importFrom(odooItem(138, {}, [odooVariant(1380, { price: "12.00" })])),
+        ).toMatchObject({ updated: 1 });
       });
     });
 

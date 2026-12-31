@@ -37,7 +37,7 @@ const PARALLEL_PRODUCTS = 4;
 const PRICE_PROPOSAL = "price_proposal";
 const readProposal = Schema.decodeUnknownOption(Proposal);
 
-interface Settings {
+export interface Settings {
   readonly channel: SalesChannelId;
   readonly currency: string;
   readonly shippingProfileId: string;
@@ -123,7 +123,7 @@ const attempt = <A>(run: () => Promise<A>) =>
 
 const queryOf = (container: MedusaContainer) => container.resolve(ContainerRegistrationKeys.QUERY);
 
-async function findSettings(container: MedusaContainer): Promise<Settings> {
+export async function findSettings(container: MedusaContainer): Promise<Settings> {
   const [store, profile] = await Promise.all([
     findStore(container),
     findShippingProfile(container),
@@ -167,10 +167,18 @@ async function readOrdered(container: MedusaContainer) {
   return HashSet.fromIterable(links.map(({ variant_id }) => VariantId.make(variant_id)));
 }
 
-/** Every Product, those that an Operator made by hand too: their SKUs are taken as well. */
-async function readRecords(container: MedusaContainer, { channel, currency }: Settings) {
+/**
+ * Every Product, or only those in `ids`. Those that an Operator made by hand
+ * are there too, because their SKUs are taken as well.
+ */
+export async function readRecords(
+  container: MedusaContainer,
+  { channel, currency }: Settings,
+  ids?: ReadonlyArray<string>,
+) {
   const { data } = await queryOf(container).graph({
     entity: "product",
+    filters: ids ? { id: [...ids] } : {},
     fields: [
       "id",
       "title",

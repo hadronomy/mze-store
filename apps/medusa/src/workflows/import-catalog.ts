@@ -8,8 +8,8 @@ import {
   when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { Import, Price, VariantId } from "@mze-store/catalog";
-import { Cause, Effect, Layer, Schedule } from "effect";
+import { Import, Listing, Price, VariantId } from "@mze-store/catalog";
+import { Cause, Data, Effect, Layer, Schedule, Schema } from "effect";
 import type { StartCatalogImport } from "~/api/admin/catalog/imports/schema";
 import * as MedusaHistory from "~/catalog/history";
 import * as MedusaOdoo from "~/catalog/odoo";
@@ -21,17 +21,28 @@ import { messageOf } from "./error-message";
 interface ImportCatalogInput {
   readonly operatorId: string;
   readonly approve: StartCatalogImport["approve"];
+  /** The import to take back. Then this one does not read Odoo. */
+  readonly undoes: string | null;
 }
+
+/** What the background part needs. */
+type Task = Pick<ImportCatalogInput, "approve" | "undoes"> & { readonly importId: string };
+
+const NOT_THE_LATEST =
+  "Only the latest import that changed something can be undone, and only once.";
 
 const beginImportStep = createStep(
   "begin-catalog-import",
-  async ({ operatorId, approve }: ImportCatalogInput, { container }) => {
+  async ({ operatorId, approve, undoes }: ImportCatalogInput, { container }) => {
     const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
-    const started = await catalog.beginImport(operatorId);
-    if (!started.isNew && approve.length > 0) {
+    if (undoes !== null && (await catalog.undoableImport())?.id !== undoes) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_THE_LATEST);
+    }
+    const started = await catalog.beginImport(operatorId, undoes);
+    if (!started.isNew && (approve.length > 0 || undoes !== null)) {
       throw new MedusaError(
         MedusaError.Types.CONFLICT,
-        "An import runs now and does not know about this approval. Approve again when it ends.",
+        "An import runs now and does not know about this request. Try again when it ends.",
       );
     }
 
@@ -42,11 +53,8 @@ const beginImportStep = createStep(
 /** Runs after the HTTP answer. The Catalog Import record tells an Operator how it ended. */
 const importProductsStep = createStep(
   { name: "import-catalog-products", async: true },
-  async (
-    { importId, approve }: { importId: string } & Pick<ImportCatalogInput, "approve">,
-    { container },
-  ) => {
-    await Effect.runPromise(importProducts(container, importId, approve));
+  async (task: Task, { container }) => {
+    await Effect.runPromise(importProducts(container, task));
 
     return new StepResponse(undefined);
   },
@@ -58,7 +66,11 @@ export const importCatalogWorkflow = createWorkflow(
   (input: WorkflowData<ImportCatalogInput>) => {
     const started = beginImportStep(input);
     when("catalog-import-is-new", started, ({ isNew }) => isNew).then(() => {
-      importProductsStep({ importId: started.record.id, approve: input.approve });
+      importProductsStep({
+        importId: started.record.id,
+        approve: input.approve,
+        undoes: input.undoes,
+      });
     });
 
     return new WorkflowResponse(started.record);
@@ -66,31 +78,19 @@ export const importCatalogWorkflow = createWorkflow(
 );
 
 /** Every way that an import can end is written down, so none is left "running". */
-const importProducts = (
-  container: MedusaContainer,
-  importId: string,
-  approve: ImportCatalogInput["approve"],
-) => {
+const importProducts = (container: MedusaContainer, { importId, approve, undoes }: Task) => {
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
   const showLife = Effect.promise(() => catalog.showLife(importId)).pipe(
     Effect.repeat(Schedule.spaced("10 seconds")),
   );
+  const work = undoes === null ? read(catalog, approve) : takeBack(catalog, undoes);
 
   return Effect.gen(function* () {
     yield* Effect.forkChild(showLife);
-    return yield* Import.run({
-      approved: approve.map(({ variant_id, price }) => [
-        VariantId.make(variant_id),
-        price === null ? "none" : Price.make(price),
-      ]),
-    });
+    return yield* work;
   }).pipe(
     Effect.provide(
-      Layer.mergeAll(
-        MedusaShop.layer(container),
-        MedusaHistory.layer(container, importId),
-        MedusaOdoo.layer(catalog.odoo),
-      ),
+      Layer.mergeAll(MedusaShop.layer(container), MedusaHistory.layer(container, importId)),
     ),
     Effect.matchCauseEffect({
       onSuccess: (report) => Effect.promise(() => catalog.finishImport(importId, report)),
@@ -99,3 +99,25 @@ const importProducts = (
     }),
   );
 };
+
+const read = (catalog: CatalogModuleService, approve: Task["approve"]) =>
+  Import.run({
+    approved: approve.map(({ variant_id, price }) => [
+      VariantId.make(variant_id),
+      price === null ? "none" : Price.make(price),
+    ]),
+  }).pipe(Effect.provide(MedusaOdoo.layer(catalog.odoo)));
+
+const takeBack = Effect.fnUntraced(function* (catalog: CatalogModuleService, undoes: string) {
+  // Another import can end between the request and this moment. None can start now.
+  const taken = yield* Effect.promise(() => catalog.undoableImport());
+  if (taken?.id !== undoes) {
+    return yield* new NotTheLatest();
+  }
+
+  return yield* Import.undo(yield* Schema.decodeUnknownEffect(Listing.Change)(taken.change));
+});
+
+class NotTheLatest extends Data.TaggedError("NotTheLatest") {
+  override readonly message = NOT_THE_LATEST;
+}

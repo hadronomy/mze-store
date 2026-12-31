@@ -1,5 +1,5 @@
 import type { CatalogAttribute, CatalogItem, CatalogVariant } from "@mze-store/odoo-bridge";
-import { Array, HashMap, Record, Result } from "effect";
+import { Array, Equal, HashMap, Record, Result } from "effect";
 import { Barcode, Sku, Variant } from "./listing";
 import type { Choice, Listings, Product, ProductId, SalesChannelId, VariantId } from "./listing";
 import { withoutTax } from "./price";
@@ -94,7 +94,9 @@ export const make = ({
     );
     if (twins) {
       return yield* Result.fail(
-        `${twins.length} Variants are all “${titleOf(twins[0].choice)}”. Archive the extra ones in Odoo.`,
+        used.length === 0
+          ? `Nothing tells its ${twins.length} Variants apart. Archive the extra ones in Odoo.`
+          : `${twins.length} Variants are all “${titleOf(twins[0].choice)}”. Archive the extra ones in Odoo.`,
       );
     }
 
@@ -118,6 +120,10 @@ export const make = ({
 
 /** How a Variant is called: “250 ml / Citrus”. */
 export const titleOf = (choice: Choice): string => Object.values(choice).join(" / ");
+
+/** The same, or `undefined` for the only Variant of a Product without options. */
+export const nameOf = (choice: Choice): string | undefined =>
+  Equal.equals(choice, ONE_FORM) ? undefined : titleOf(choice);
 
 const valueOf = ({ attributeValues }: CatalogVariant, { id, values }: CatalogAttribute) => {
   const taken = attributeValues.find(({ attributeId }) => attributeId === id);

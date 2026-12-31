@@ -12,3 +12,11 @@ export const StartCatalogImportSchema = z.strictObject({
     .default([]),
 });
 export type StartCatalogImport = z.infer<typeof StartCatalogImportSchema>;
+
+export const CatalogLogQuerySchema = z.object({
+  q: z.string().trim().min(1).optional(),
+  product_id: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+export type CatalogLogQuery = z.infer<typeof CatalogLogQuerySchema>;

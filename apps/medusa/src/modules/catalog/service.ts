@@ -8,7 +8,8 @@ import CatalogImport from "~/modules/catalog/models/catalog-import";
 import CatalogMapping from "~/modules/catalog/models/catalog-mapping";
 import type { CatalogOptions } from "~/modules/catalog/types";
 
-export type CatalogImportRecord = Omit<InferTypeOf<typeof CatalogImport>, "change">;
+export type StoredImport = InferTypeOf<typeof CatalogImport>;
+export type CatalogImportRecord = Omit<StoredImport, "change" | "product_ids">;
 
 /** Without `change`, which can hold the whole catalog. */
 const SUMMARY = [
@@ -22,6 +23,7 @@ const SUMMARY = [
   "unchanged",
   "skipped",
   "problems",
+  "undoes",
   "error",
   "created_at",
 ] as const;
@@ -51,11 +53,14 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
   @InjectTransactionManager()
   async recordIntent(
     importId: string,
-    change: Schema.JsonObject,
+    { change, productIds }: { change: Schema.JsonObject; productIds: ReadonlyArray<ProductId> },
     mappings: ReadonlyArray<History.Mapping>,
     @MedusaContext() context: Context = {},
   ): Promise<void> {
-    await this.updateCatalogImports({ id: importId, change }, context);
+    await this.updateCatalogImports(
+      { id: importId, change, product_ids: [...productIds] },
+      context,
+    );
     if (mappings.length === 0) {
       return;
     }
@@ -80,8 +85,11 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
     );
   }
 
-  /** Starts an import, or returns the one that runs already. */
-  async beginImport(operatorId: string): Promise<{ record: CatalogImportRecord; isNew: boolean }> {
+  /** Starts an import, or returns the one that runs already. With `undoes`, it takes an earlier one back. */
+  async beginImport(
+    operatorId: string,
+    undoes: string | null = null,
+  ): Promise<{ record: CatalogImportRecord; isNew: boolean }> {
     const running = await this.runningImport();
     if (running) {
       if (Date.now() - running.seen_at.getTime() < SILENCE_MS) {
@@ -92,7 +100,11 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
 
     try {
       return {
-        record: await this.createCatalogImports({ started_by: operatorId, seen_at: new Date() }),
+        record: await this.createCatalogImports({
+          started_by: operatorId,
+          undoes,
+          seen_at: new Date(),
+        }),
         isNew: true,
       };
     } catch (error) {
@@ -122,6 +134,47 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
     );
 
     return latest ?? null;
+  }
+
+  /** The latest full read of Odoo that ended well. Its problems are the ones that remain. */
+  async latestRead(): Promise<CatalogImportRecord | null> {
+    const [latest] = await this.listCatalogImports(
+      { state: "done", undoes: null },
+      { select: [...SUMMARY], take: 1, order: { created_at: "DESC" } },
+    );
+
+    return latest ?? null;
+  }
+
+  /**
+   * The import that an Operator can take back: the latest one that changed
+   * something. Nothing newer builds on it, so the result is exact.
+   */
+  async undoableImport(): Promise<StoredImport | null> {
+    const [latest] = await this.listCatalogImports(
+      { change: { $ne: null } },
+      { take: 1, order: { created_at: "DESC" } },
+    );
+
+    return latest && latest.state !== "running" && latest.undoes === null ? latest : null;
+  }
+
+  /** The log, newest first. An import that changed nothing says nothing. */
+  async listLog({
+    productIds,
+    limit,
+    offset,
+  }: {
+    productIds?: ReadonlyArray<string>;
+    limit: number;
+    offset: number;
+  }): Promise<[Array<StoredImport>, number]> {
+    return this.listAndCountCatalogImports(
+      productIds
+        ? { product_ids: { $overlap: [...productIds] } }
+        : { $or: [{ change: { $ne: null } }, { state: ["running", "failed"] }] },
+      { take: limit, skip: offset, order: { created_at: "DESC" } },
+    );
   }
 
   async showLife(id: string): Promise<void> {
