@@ -13,9 +13,19 @@ const Inbox = z.object({
   ),
 });
 
+const Sent = z.object({
+  to: z.string(),
+  attachments: z.array(z.object({ filename: z.string(), content: z.base64() })),
+});
+
 export async function startResend() {
   let failures = 0;
-  const resend = await standInFor("resend", () => {
+  const sent: Array<z.infer<typeof Sent>> = [];
+  const resend = await standInFor("resend", (path, body) => {
+    // Emulate drops the attachments, so the test keeps them.
+    if (path === "/emails" && body) {
+      sent.push(Sent.parse(JSON.parse(body)));
+    }
     if (failures === 0) {
       return undefined;
     }
@@ -38,6 +48,12 @@ export async function startResend() {
 
       return data.filter(({ to }) => to.includes(address));
     },
+
+    /** The names of the pictures inside the emails to one address. */
+    picturesFor: (address: string) =>
+      sent
+        .flatMap(({ to, attachments }) => (to === address ? attachments : []))
+        .map(({ filename }) => filename),
 
     stop: resend.stop,
   };

@@ -96,24 +96,33 @@ export const needed = Effect.map(Environment.inspect("medusa"), (variables) =>
   ),
 );
 
-/** What Medusa needs to talk to the stand-ins. Resend reads its address by itself. */
+/**
+ * What Medusa needs to talk to the stand-ins. Node also loads a file for each one
+ * into Medusa first, for what no setting can do.
+ */
 export const environment = Effect.fnUntraced(function* (standIns: ReadonlyArray<Name>) {
   const repository = yield* Repository.Service;
   const values = {
     stripe: {
-      NODE_OPTIONS: `--import "${repository.resolve("tooling/mze/stand-ins/stripe.mjs")}"`,
       STRIPE_API_KEY: "sk_test_stand_in",
       STRIPE_STAND_IN: addressOf("stripe"),
       STRIPE_WEBHOOK_SECRET: "whsec_stand_in",
     },
     resend: {
-      EMAIL_FROM: "Mizona Ecológica <pedidos@localhost>",
+      EMAIL_FROM: "MIZONA ECOLÓGICA <pedidos@localhost>",
       RESEND_API_KEY: "re_stand_in",
       RESEND_BASE_URL: addressOf("resend"),
     },
   } satisfies Record<Name, Readonly<Record<string, string>>>;
 
-  return Object.fromEntries(standIns.flatMap((name) => Object.entries(values[name])));
+  return {
+    ...Object.fromEntries(standIns.flatMap((name) => Object.entries(values[name]))),
+    ...(standIns.length > 0 && {
+      NODE_OPTIONS: standIns
+        .map((name) => `--import "${repository.resolve(`tooling/mze/stand-ins/${name}.mjs`)}"`)
+        .join(" "),
+    }),
+  };
 });
 
 export * as StandIns from "./stand-ins.ts";

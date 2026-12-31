@@ -6,6 +6,11 @@ The shop resells other manufacturers' goods and makes none of its own. That fact
 
 Three separate systems in this project each ship a table called `user`, meaning three different things. The vocabulary below exists mostly to stop that ambiguity from leaking into conversation and code.
 
+## The name
+
+The shop is **MIZONA ECOLÓGICA**, always in capital letters and with the accent. This is a rule of the brand, for every email, page, label and document.
+_Avoid_: Mizona, Mizona Ecológica, MIZONA ECOLOGICA
+
 ## Language
 
 ### People
