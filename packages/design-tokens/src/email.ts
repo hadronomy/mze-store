@@ -1,8 +1,19 @@
+import bloomSvg from "#brand/bloom.svg";
+import markSvg from "#brand/icon.svg";
 import { color } from "./color";
 import type { ColorName } from "./color";
 import { fontStack, textSize } from "./type";
 
-export { emailMark } from "./email-mark";
+/**
+ * The lower half of the mandala as an SVG, for the top of an email.
+ *
+ * The green of its four leaves has the id `leaves`, so an email can hide it until
+ * the Order leaves the shop.
+ */
+export const bloom: string = bloomSvg;
+
+/** The mark as an SVG. */
+export const mark: string = markSvg;
 
 /**
  * The token surface for email templates.

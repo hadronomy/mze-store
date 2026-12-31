@@ -72,20 +72,26 @@ medusaIntegrationTestRunner({
 
       expect(from).toBe(process.env["EMAIL_FROM"]);
       expect(subject).toBe(`Tu pedido ${order.display_id} está confirmado`);
-      expect(text).toContain("Gracias, Carmen. Ya tenemos tu pedido.");
+      expect(text).toContain(`Pedido ${order.display_id}`);
       expect(text).toContain(
         [
-          "Jabón de aloe vera, 100 g, 2 unidades: 21,40 €",
+          "Jabón de aloe vera, 100 g · 2 unidades: 21,40 €",
           "Envío a domicilio: 4,95 €",
           "Total pagado: 26,35 €",
           "Incluye 1,72 € de IGIC (7 %)",
         ].join("\n"),
       );
       expect(text).toContain(
-        "Lo enviamos a:\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife",
+        "Lo enviamos a\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife",
       );
       expect(html).toContain("26,35 €");
-      expect(html).toContain('src="cid:mark"');
+      expect(html).toContain('src="cid:bud"');
+      expect(resend.picturesFor("home@example.com").toSorted()).toEqual([
+        "bud.png",
+        "drop.png",
+        "flower-later.png",
+        "leaf-later.png",
+      ]);
     });
 
     it("gives each Order six random digits, which an Operator can search", async () => {
@@ -107,7 +113,7 @@ medusaIntegrationTestRunner({
       const locations = container.resolve(Modules.STOCK_LOCATION);
       const shop = onlyCreated(await locations.listStockLocations({}), "stock location");
       await locations.updateStockLocations(shop.id, {
-        name: "Mizona Ecológica",
+        name: "MIZONA ECOLÓGICA",
         address: {
           address_1: "Calle de la Tienda 3",
           city: "La Laguna",
@@ -121,7 +127,7 @@ medusaIntegrationTestRunner({
       const { text } = await firstEmailOf("pickup@example.com");
       expect(text).toContain("Recogida en la tienda: Gratis");
       expect(text).toContain(
-        "Recógelo en:\nMizona Ecológica\nCalle de la Tienda 3\n38201 La Laguna",
+        "Lo recoges en\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
       );
     });
 

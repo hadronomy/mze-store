@@ -13,7 +13,9 @@ the way to see what a stand-in cannot show.
 
 Medusa gets the address of each stand-in from `mze dev` alone:
 
-- Resend reads `RESEND_BASE_URL` by itself.
+- Resend reads `RESEND_BASE_URL` by itself. Emulate drops the attachments of an email, so
+  [`stand-ins/resend.mjs`](../../tooling/mze/stand-ins/resend.mjs) writes the drawings into
+  the HTML first. Without it, the inbox shows a broken picture for each one.
 - The Stripe provider of Medusa has no option for another host. Node loads
   [`stand-ins/stripe.mjs`](../../tooling/mze/stand-ins/stripe.mjs) before Medusa, and
   that file sends the requests for `api.stripe.com` to the stand-in. The application

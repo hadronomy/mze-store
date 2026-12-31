@@ -22,6 +22,8 @@ export default defineConfig({
   pack: {
     entry: entries,
     dts: true,
+    // A drawing travels inside the bundle, because an image of the backend has no files of ours.
+    loader: { ".svg": "text" },
     format: {
       esm: {},
       cjs: { entry: entries },

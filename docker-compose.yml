@@ -38,7 +38,7 @@ x-medusa-env: &medusa-env
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_no_account}
   # Resend rejects this key, so no email leaves the stack until you supply yours.
   RESEND_API_KEY: ${RESEND_API_KEY:-re_no_account}
-  EMAIL_FROM: ${EMAIL_FROM:-Mizona Ecológica <pedidos@localhost>}
+  EMAIL_FROM: ${EMAIL_FROM:-MIZONA ECOLÓGICA <pedidos@localhost>}
   # OpenBao or the deployment secret supplies this Service User credential.
   # Keep the empty fallback so a missing credential stops Medusa at startup.
   ODOO_API_KEY: ${ODOO_API_KEY:-}
