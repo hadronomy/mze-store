@@ -7,6 +7,8 @@ import {
   CatalogLogQuerySchema,
   StartCatalogImportSchema,
 } from "~/api/admin/catalog/imports/schema";
+import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
+import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
 import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
@@ -18,6 +20,19 @@ export default defineMiddlewares({
       matcher: "/store/payment-collections/:id/payment-sessions",
       methods: ["POST"],
       middlewares: [refuseUnreadyCart],
+    },
+    ...[
+      "/admin/fulfillment-sets/:id/service-zones",
+      "/admin/fulfillment-sets/:id/service-zones/:zone_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [refuseWholeCountry],
+    })),
+    {
+      matcher: "/admin/checkout",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SaveCheckoutSchema)],
     },
     ...["/admin/catalog", "/admin/catalog/imports/:id"].map((matcher) => ({
       matcher,

@@ -4,6 +4,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { z } from "@medusajs/framework/zod";
 import { MAIL_KINDS, newsOf, sentAbout } from "~/email/mail";
 import type { MailKind } from "~/email/mail";
+import { readShop } from "~/email/order";
 import { sendOrderEmailWorkflow } from "~/workflows/send-order-email";
 import type { SendOrderEmail } from "./schema";
 import type { OrderEmail, OrderEmailsResponse } from "./types";
@@ -23,9 +24,7 @@ const Parcels = z.object({
       created_at: z.coerce.date(),
       shipped_at: Moment,
       canceled_at: Moment,
-      shipping_option: z.object({
-        service_zone: z.object({ fulfillment_set: z.object({ type: z.string() }) }),
-      }),
+      shipping_option_id: z.string(),
     }),
   ),
 });
@@ -52,13 +51,18 @@ const emailsOf = async (
   } = await container.resolve(ContainerRegistrationKeys.QUERY).graph(
     {
       entity: "order",
-      fields: ["fulfillments.*", "fulfillments.shipping_option.service_zone.fulfillment_set.type"],
+      fields: ["fulfillments.*"],
       filters: { id: orderId },
     },
     { throwIfKeyNotFound: true },
   );
-  const parcels = Parcels.parse(stored).fulfillments.toSorted(
-    (one, other) => one.created_at.getTime() - other.created_at.getTime(),
+  const parcels = await Promise.all(
+    Parcels.parse(stored)
+      .fulfillments.toSorted((one, other) => one.created_at.getTime() - other.created_at.getTime())
+      .map(async (parcel) => ({
+        ...parcel,
+        isPickup: (await readShop(container, parcel.shipping_option_id)) !== undefined,
+      })),
   );
   const sent = await sentAbout(container, [orderId, ...parcels.map(({ id }) => id)]);
   const latestAbout = (id: string) => sent.find(({ resource_id: about }) => about === id);
@@ -69,7 +73,7 @@ const emailsOf = async (
       ...parcels.flatMap((parcel) => {
         const latest = latestAbout(parcel.id);
         const news = newsOf({
-          isPickup: parcel.shipping_option.service_zone.fulfillment_set.type === "pickup",
+          isPickup: parcel.isPickup,
           isShipped: Boolean(parcel.shipped_at),
           isCancelled: Boolean(parcel.canceled_at),
         });

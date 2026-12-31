@@ -7,8 +7,19 @@ import { STRIPE_PAYMENT_PROVIDER_ID } from "~/payment/stripe";
 import { onlyCreated } from "~/territory/created";
 import type { SeededTerritory } from "~/territory/seed";
 import { SPAIN } from "~/territory/spain";
+import type { ProvinceCode } from "@mze-store/territory/spain";
 
-export const IN_TENERIFE = {
+export interface Address {
+  readonly first_name: string;
+  readonly last_name: string;
+  readonly address_1: string;
+  readonly city: string;
+  readonly country_code: string;
+  readonly postal_code: string;
+  readonly province: ProvinceCode;
+}
+
+export const IN_TENERIFE: Address = {
   first_name: "Carmen",
   last_name: "Pérez",
   address_1: "Calle Ejemplo 12",
@@ -18,7 +29,7 @@ export const IN_TENERIFE = {
   province: "es-tf",
 };
 
-export const IN_MADRID = {
+export const IN_MADRID: Address = {
   ...IN_TENERIFE,
   address_1: "Calle Ejemplo 1",
   city: "Madrid",
@@ -58,8 +69,6 @@ export async function createSoap(
 
   return { variantId: onlyCreated(variants, "Variant").id };
 }
-
-type Address = typeof IN_TENERIFE;
 
 /** What a guest does in the shop, with the client that the storefront uses. */
 export function shopperOf(

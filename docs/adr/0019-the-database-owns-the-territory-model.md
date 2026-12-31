@@ -2,7 +2,7 @@
 
 ADR-0005 decides that Canarias is a Province. This decides who owns the rows that come out of it.
 
-Every editable piece of the territory model exists twice: as a starting value in the Spanish Territory Declaration, and as rows an Operator edits in the Medusa admin. The admin ships full CRUD for all of it — Tax Regions with per-Province pages and rate editing, Service Zones and their geo zones, Regions, tax overrides. Adding Ceuta and Melilla is a form, not a deploy. The shared Spanish country module defines accepted Province identities, not these editable rows.
+Every editable piece of the territory model exists twice: as a starting value in the Spanish Territory Declaration, and as rows an Operator edits in the Medusa admin. The admin has a page for each of them: Tax Regions with per-Province rates, Regions, tax overrides, and our own page for Service Zones and their prices (ADR-0041). Adding Ceuta and Melilla is a form, not a deploy. The shared Spanish country module defines accepted Province identities, not these editable rows.
 
 **The database is authoritative. The constants only start a new one.**
 
@@ -16,7 +16,7 @@ The tempting alternative is a converging seed: one source of truth in version co
 
 - **The seed creates and never corrects.** It finds each piece by something stable — the Region by the country it carries, a Tax Region by its Province, a Service Zone by its name — and creates only what is absent. A second run does nothing.
 
-- **A Service Zone is not reconciled either.** An earlier version added Provinces that a zone was missing, which broke this decision the moment the model started arriving on deploy: an Operator who stops shipping to a Province leaves a hole indistinguishable from one the seed never filled, and the next release would undo them. Telling the two apart needs a marker of intent that would exist only to serve the seed. So the seed creates a zone that is absent and never edits one that is there. A new regime's Provinces are added in the admin.
+- **A Service Zone is not reconciled either.** An earlier version added Provinces that a zone was missing, which broke this decision the moment the model started arriving on deploy: an Operator who stops shipping to a Province leaves a hole indistinguishable from one the seed never filled, and the next release would undo them. Telling the two apart needs a marker of intent that would exist only to serve the seed. So the seed creates a zone that is absent and never edits one that is there. A new regime's Provinces are added in the admin, under Settings → Shipping & checkout.
 
 - **A shipping price follows the same rule.** The Declaration gives a zone its first Shipping Option. The seed adds one only to a zone that has none, because an Operator can rename an option and then its name identifies nothing. The declared prices contain the tax, as a Shopper reads them, and Medusa stores them without it.
 

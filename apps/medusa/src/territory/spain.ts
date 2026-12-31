@@ -56,7 +56,7 @@ export const CANARIAS_IGIC = {
  * Shipping is a separate decision, because tax and shipping vary
  * independently. The entry gives a new regime its Tax Regions. An Operator
  * adds the same Provinces to a Service Zone in the admin, under
- * Settings → Locations & Shipping. The seed never edits a zone that exists.
+ * Settings → Shipping & checkout. The seed never edits a zone that exists.
  */
 export const PROVINCE_TAX_REGIMES = [CANARIAS_IGIC] as const satisfies ReadonlyArray<
   ProvinceTaxRegime<ProvinceCode>
@@ -136,10 +136,8 @@ export const PENINSULAR_PROVINCES = [
  * The starting state for the Spanish Region, Tax Regions, Service Zones, and
  * shipping prices.
  *
- * CAUTION: Before a Shopper can pay, an Operator must put the real shipping
- * prices in the admin. The prices here are examples that make a new database
- * work. An Operator types a shipping price without tax, the same as the price
- * of a Variant.
+ * The shipping prices are examples that make a new database work. The admin
+ * says so until an Operator confirms or changes them.
  */
 export const SPAIN_DECLARATION = {
   country: SPAIN,

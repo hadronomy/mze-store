@@ -84,7 +84,10 @@ const Origin = z.object({
   service_zone: z.object({
     fulfillment_set: z.object({
       type: z.string(),
-      location: z.object({ name: z.string(), address: Address.nullish() }),
+      location: z.object({
+        address: Address.nullish(),
+        metadata: z.object({ opening_hours: z.string().optional() }).nullish(),
+      }),
     }),
   }),
 });
@@ -101,7 +104,7 @@ const addressLines = (name: string, address: z.infer<typeof Address> | null | un
 
 const CANARIAS: ReadonlySet<string> = new Set(CANARIAS_PROVINCES);
 
-/** Where the shop is, when a Shipping Option is a pickup. Nothing for a delivery. */
+/** Where the shop is and when it is open, when a Shipping Option is a pickup. Nothing for a delivery. */
 export async function readShop(
   container: MedusaContainer,
   shippingOptionId: string,
@@ -112,14 +115,20 @@ export async function readShop(
     entity: "shipping_option",
     fields: [
       "service_zone.fulfillment_set.type",
-      "service_zone.fulfillment_set.location.name",
+      "service_zone.fulfillment_set.location.metadata",
       "service_zone.fulfillment_set.location.address.*",
     ],
     filters: { id: shippingOptionId },
+    // An Operator can delete a zone while its Orders are on their way.
+    withDeleted: true,
   });
   const { type, location } = Origin.parse(option).service_zone.fulfillment_set;
 
-  return type === "pickup" ? addressLines(location.name, location.address) : undefined;
+  const hours = location.metadata?.opening_hours?.split("\n").filter(Boolean) ?? [];
+
+  return type === "pickup"
+    ? [...addressLines("MIZONA ECOLÓGICA", location.address), ...hours]
+    : undefined;
 }
 
 export async function readOrder(container: MedusaContainer, orderId: string): Promise<Order> {

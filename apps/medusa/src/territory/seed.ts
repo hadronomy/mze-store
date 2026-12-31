@@ -13,6 +13,12 @@ import {
   linkSalesChannelsToStockLocationWorkflow,
   updateStoresWorkflow,
 } from "@medusajs/medusa/core-flows";
+import {
+  DELIVERY_TYPE,
+  MANUAL_FULFILLMENT_PROVIDER,
+  storedPrices,
+  storeRules,
+} from "~/checkout/delivery-option";
 import { STRIPE_PAYMENT_PROVIDER_ID } from "~/payment/stripe";
 import { createTaxRegionWithAudit } from "~/workflows/tax-rate-audit-operations";
 import type { TaxRateAuditActor } from "~/modules/tax-rate-audit";
@@ -48,7 +54,7 @@ const zonesOf = (
     set: { name: "Shipping", type: "shipping" },
     zones: serviceZones,
     shipping_profile_id: shippingProfileId,
-    type: { label: "Delivery", description: "A carrier brings it.", code: "delivery" },
+    type: DELIVERY_TYPE,
   },
   ...(pickupZone
     ? [
@@ -79,8 +85,6 @@ const SYSTEM_TAX_PROVIDER = "tp_system";
 
 const SALES_CHANNEL_NAME = "Default Sales Channel";
 const SHIPPING_PROFILE_NAME = "Default";
-/** An Operator gives the parcel to the carrier, or to the Shopper in the shop. */
-const MANUAL_FULFILLMENT_PROVIDER = "manual_manual";
 const SEEDED_BY = "seed";
 const SEED_ACTOR: TaxRateAuditActor = { kind: "system", id: SEEDED_BY };
 
@@ -399,18 +403,21 @@ async function ensureServiceZones(
         service_zone_id: id,
         provider_id: MANUAL_FULFILLMENT_PROVIDER,
         price_type: "flat",
-        prices: pricesOf(zone, declaration),
-        rules: [
-          { attribute: "enabled_in_store", operator: "eq", value: "true" },
-          { attribute: "is_return", operator: "eq", value: "false" },
-        ],
+        prices: storedPrices(
+          { price: zone.shipping.price, free_from: zone.shipping.freeFrom ?? null },
+          rateOf(zone, declaration),
+          declaration.currency,
+        ),
+        rules: storeRules(true),
+        // The page of the checkout asks an Operator to confirm these prices.
+        metadata: { is_example: set.type === "shipping" },
       })),
     });
   }
 }
 
-/** Medusa stores a price without tax. Six decimals bring the declared price back exactly. */
-function pricesOf(zone: AnyServiceZone, declaration: AnyTerritoryDeclaration) {
+/** The one tax rate of a zone. Without one, its price with tax would mean two prices without. */
+function rateOf(zone: AnyServiceZone, declaration: AnyTerritoryDeclaration): number {
   const rates = new Set(
     zone.provinces.map(
       (province) =>
@@ -425,21 +432,7 @@ function pricesOf(zone: AnyServiceZone, declaration: AnyTerritoryDeclaration) {
     throw new Error(`The Service Zone ${zone.name} needs one tax rate to have one shipping price.`);
   }
 
-  const { price, freeFrom } = zone.shipping;
-  const currency_code = declaration.currency;
-
-  return [
-    { currency_code, amount: Number((price / (1 + rate / 100)).toFixed(6)) },
-    ...(freeFrom === undefined
-      ? []
-      : [
-          {
-            currency_code,
-            amount: 0,
-            rules: [{ attribute: "item_total", operator: "gte" as const, value: freeFrom }],
-          },
-        ]),
-  ];
+  return rate;
 }
 
 async function ensureStoreDefaults(

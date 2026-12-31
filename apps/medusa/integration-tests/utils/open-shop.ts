@@ -7,7 +7,7 @@ import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { startResend } from "./resend";
 import { createSoap, shopperOf } from "./shopper";
-import type { IN_TENERIFE } from "./shopper";
+import type { Address } from "./shopper";
 import { startStripe } from "./stripe";
 import { until } from "./until";
 
@@ -23,7 +23,6 @@ export async function openShop(container: MedusaContainer, baseUrl: string) {
   await locations.updateStockLocations(
     onlyCreated(await locations.listStockLocations({}), "stock location").id,
     {
-      name: "MIZONA ECOLÓGICA",
       address: {
         address_1: "Calle de la Tienda 3",
         city: "La Laguna",
@@ -49,8 +48,21 @@ export async function openShop(container: MedusaContainer, baseUrl: string) {
     resend,
     inboxOf,
 
+    /** What the checkout offers, by name. The price has the tax inside, as in the total of the Cart. */
+    offers: async (address: Address, quantity: number) => {
+      const { id } = await shopper.fillCart(address, quantity);
+      const names = (await shopper.optionsFor(id)).map(({ name }) => name).toSorted();
+      const offers: Array<{ readonly name: string; readonly price: number }> = [];
+      for (const name of names) {
+        const { shipping_total: total } = await shopper.choose(id, name);
+        offers.push({ name, price: Number(total.toFixed(2)) });
+      }
+
+      return offers;
+    },
+
     /** Each Shopper has an address of their own, so each inbox holds one Order. */
-    buy: async (email: string, address: typeof IN_TENERIFE, option: string, quantity = 1) => {
+    buy: async (email: string, address: Address, option: string, quantity = 1) => {
       const { id } = await shopper.fillCart(address, quantity, email);
       await shopper.choose(id, option);
       const session = await shopper.startPayment(id);
