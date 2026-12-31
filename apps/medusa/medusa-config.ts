@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { adminFavicon } from "~/admin/favicon";
 import { ENV } from "~/environment";
 import { STRIPE_MODULE_ID, WITHOUT_STRIPE_ACCOUNT } from "~/payment/stripe";
-import type { CatalogOptions } from "~/modules/catalog/types";
+import type { OdooOptions } from "~/modules/odoo/types";
 
 const redisUrl = ENV.REDIS_URL;
 const sendsEmail = ENV.RESEND_API_KEY !== undefined;
@@ -107,13 +107,16 @@ export default defineConfig({
     },
     {
       resolve: "./src/modules/catalog",
+    },
+    {
+      resolve: "./src/modules/odoo",
       options: {
-        odoo: {
+        connection: {
           apiKey: ENV.ODOO_API_KEY,
           baseUrl: ENV.ODOO_BASE_URL,
           database: ENV.ODOO_DATABASE,
         },
-      } satisfies CatalogOptions,
+      } satisfies OdooOptions,
     },
   ],
 });

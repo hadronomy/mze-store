@@ -20,7 +20,10 @@ interface ImportState {
   readonly error: string | null;
 }
 
-export interface LatestImport extends ImportState, Import.Report {}
+export interface LatestImport extends ImportState, Import.Report {
+  /** Nobody asked for it: the shop follows Odoo. */
+  readonly is_automatic: boolean;
+}
 
 /** The import that a request started. Ask for the latest one to see how it goes. */
 export interface StartedImportResponse {
@@ -46,6 +49,8 @@ export interface LogProduct {
 }
 
 export interface LogEntry extends ImportState {
+  /** Nobody asked for it: the shop follows Odoo. */
+  readonly is_automatic: boolean;
   readonly operator: string | null;
   readonly can_undo: boolean;
   readonly products: ReadonlyArray<LogProduct>;

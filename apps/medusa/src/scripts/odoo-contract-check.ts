@@ -1,7 +1,7 @@
 import { OdooBridge } from "@mze-store/odoo-bridge";
 import { Array, Console, Effect } from "effect";
 import { ENV as RESOLVED } from "varlock/init-server";
-import * as MedusaOdoo from "~/catalog/odoo";
+import * as MedusaOdoo from "~/odoo/connection";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Varlock writes this file beside the schema.
 import type { CoercedEnvSchema } from "../../env";
 

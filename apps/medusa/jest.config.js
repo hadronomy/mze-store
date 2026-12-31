@@ -33,6 +33,8 @@ module.exports = {
   moduleFileExtensions: ["js", "ts", "tsx", "json"],
   moduleNameMapper: {
     "^~/(.*)$": "<rootDir>/src/$1",
+    // The clock starts no import in the middle of a test. A test calls what the job calls.
+    "/src/jobs/follow-odoo": "<rootDir>/integration-tests/utils/no-job.ts",
   },
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
   setupFiles: ["./integration-tests/setup.js"],

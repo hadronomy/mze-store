@@ -15,6 +15,7 @@ export async function GET(
       id: latest.id,
       state: latest.state,
       undoes: latest.undoes,
+      is_automatic: latest.started_by === null,
       started_at: latest.created_at.toISOString(),
       created: latest.created,
       updated: latest.updated,

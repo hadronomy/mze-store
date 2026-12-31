@@ -6,7 +6,8 @@ const CatalogImport = model
   .define("catalog_import", {
     id: model.id({ prefix: "cimp" }).primaryKey(),
     state: model.enum(["running", "done", "failed"]).default("running"),
-    started_by: model.text(),
+    /** The Operator. Absent when the shop follows Odoo with nobody's help. */
+    started_by: model.text().nullable(),
     /** The last sign of life of the process that runs this import. */
     seen_at: model.dateTime(),
     finished_at: model.dateTime().nullable(),

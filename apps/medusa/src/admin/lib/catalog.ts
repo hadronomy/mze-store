@@ -38,7 +38,9 @@ const latestImport = queryOptions({
   queryKey: ["catalog", "latest"],
   queryFn: ({ signal }) =>
     sdk.client.fetch<LatestImportResponse>(`${CATALOG}/imports/latest`, { signal }),
-  refetchInterval: ({ state }) => (state.data?.catalog_import?.state === "running" ? 1000 : false),
+  // The shop follows Odoo with nobody's help, so an open page looks for new imports too.
+  refetchInterval: ({ state }) =>
+    state.data?.catalog_import?.state === "running" ? 1000 : 30 * 1000,
 });
 
 /**
@@ -113,6 +115,7 @@ export interface CatalogImports {
   readonly latest: LatestImport | null | undefined;
   readonly version: Version;
   readonly error: Error | null;
+  /** An Operator waits for an import. An automatic one blocks nobody. */
   readonly isBusy: boolean;
   /** The import that this page started. */
   readonly startedId: string | undefined;
@@ -142,7 +145,7 @@ export function useCatalogImports(): CatalogImports {
     onError: showError,
   });
   const startedId = run.data?.catalog_import.id;
-  const isBusy = run.isPending || latest?.state === "running";
+  const isBusy = run.isPending || (latest?.state === "running" && !latest.is_automatic);
   const ended = latest && latest.id === startedId && latest.state !== "running" ? latest : null;
 
   useEffect(() => {
