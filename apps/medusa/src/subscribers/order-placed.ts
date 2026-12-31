@@ -6,7 +6,7 @@ export default async function confirmOrder({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>): Promise<void> {
-  await sendOrderConfirmationWorkflow(container).run({ input: { orderId: data.id } });
+  await sendOrderConfirmationWorkflow(container).run({ input: { orderId: data.id, again: false } });
 }
 
 export const config: SubscriberConfig = { event: OrderWorkflowEvents.PLACED };
