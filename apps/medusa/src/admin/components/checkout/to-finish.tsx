@@ -1,19 +1,14 @@
 import { ArrowUpRightOnBox } from "@medusajs/icons";
-import { Button, Text } from "@medusajs/ui";
+import { Button } from "@medusajs/ui";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { CheckoutStatusResponse } from "../../../api/admin/checkout/status/types";
 import type { CheckoutEditor } from "../../lib/checkout";
 import { plural } from "../../lib/format";
 import { PRESS } from "../catalog/motion";
+import { Tasks } from "../tasks";
+import type { Task } from "../tasks";
 import { SHOP_STREET } from "./pickup";
-import { Section } from "./section";
-
-interface Task {
-  readonly title: string;
-  readonly why: string;
-  readonly action?: ReactNode;
-}
 
 interface ToFinishProps {
   readonly editor: CheckoutEditor;
@@ -125,32 +120,5 @@ function tasksOf({ editor, status }: ToFinishProps): ReadonlyArray<Task> {
 export function ToFinish(props: ToFinishProps): ReactNode {
   const tasks = tasksOf(props);
 
-  return tasks.length === 0 ? null : (
-    <Section title={`${plural(tasks.length, "thing")} to finish`}>
-      <ul className="divide-y">
-        {tasks.map(({ title, why, action }) => (
-          <li
-            key={title}
-            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 py-4 md:flex-nowrap"
-          >
-            <div className="flex min-w-0 gap-3">
-              <span
-                aria-hidden
-                className="bg-ui-tag-orange-icon mt-[5px] size-2.5 shrink-0 rounded-[3px]"
-              />
-              <div>
-                <Text size="small" weight="plus">
-                  {title}
-                </Text>
-                <Text size="small" className="text-ui-fg-subtle text-pretty">
-                  {why}
-                </Text>
-              </div>
-            </div>
-            <div className="shrink-0 max-md:pl-[22px]">{action}</div>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
+  return <Tasks title={`${plural(tasks.length, "thing")} to finish`} tasks={tasks} />;
 }

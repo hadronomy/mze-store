@@ -113,14 +113,14 @@ const importProducts = (container: MedusaContainer, { importId, approve, undoes 
     Effect.repeat(Schedule.spaced("10 seconds")),
   );
   const { connection } = container.resolve<OdooModuleService>(ODOO_MODULE);
-  const work = undoes === null ? read(connection, approve) : takeBack(catalog, undoes);
   /** Only a read says something about Odoo. */
   const note = (check: Check) =>
     undoes === null ? Effect.promise(() => noteCheck(container, check)) : Effect.void;
 
   return Effect.gen(function* () {
     yield* Effect.forkChild(showLife);
-    return yield* work;
+    // Built in here, so that an error in the building ends the import like any other.
+    return undoes === null ? yield* read(connection, approve) : yield* takeBack(catalog, undoes);
   }).pipe(
     Effect.provide(
       Layer.mergeAll(MedusaShop.layer(container), MedusaHistory.layer(container, importId)),
