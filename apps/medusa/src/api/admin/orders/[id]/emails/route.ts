@@ -2,18 +2,12 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 import type { MedusaContainer, NotificationDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
-import { MAIL_KINDS, newsOf, sentAbout } from "~/email/mail";
+import { MAIL_KINDS, MAIL_STATE, newsOf, sentAbout } from "~/email/mail";
 import type { MailKind } from "~/email/mail";
 import { readShop } from "~/checkout/shop";
 import { sendOrderEmailWorkflow } from "~/workflows/send-order-email";
 import type { SendOrderEmail } from "./schema";
 import type { OrderEmail, OrderEmailsResponse } from "./types";
-
-const STATE = {
-  pending: "sending",
-  success: "sent",
-  failure: "failed",
-} as const satisfies Record<string, OrderEmail["state"]>;
 
 const Moment = z.coerce.date().nullish();
 
@@ -37,7 +31,7 @@ const emailOf = (
   // The one that went out wins: a parcel can be cancelled after its email.
   kind: latest ? z.enum(MAIL_KINDS).parse(latest.template) : kind,
   fulfillment_id: parcelId,
-  state: latest ? STATE[latest.status] : "none",
+  state: latest ? MAIL_STATE[latest.status] : "none",
   to: latest?.to ?? null,
   at: latest ? new Date(latest.created_at).toISOString() : null,
 });
