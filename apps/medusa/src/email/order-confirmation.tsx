@@ -1,19 +1,18 @@
-import type { Confirmation } from "./confirmation";
+import type { Order } from "./order";
 import { drawings } from "./drawings";
 import {
   HELP,
+  inWords,
   Items,
   Notes,
   OrderNumber,
+  plainItems,
   plainNote,
   Progress,
   Totals,
   writeLetter,
 } from "./letter";
 import type { Note, Steps } from "./letter";
-
-const detailOf = ({ variant, quantity }: Confirmation["lines"][number]) =>
-  [variant, quantity > 1 && `${quantity} unidades`].filter(Boolean).join(" · ");
 
 /** Writes the Order Confirmation. */
 export function writeConfirmation({
@@ -22,12 +21,13 @@ export function writeConfirmation({
   placedAt,
   currency,
   lines,
+  home,
   delivery,
   total,
   tax,
-}: Confirmation) {
+}: Order) {
   const money = new Intl.NumberFormat("es-ES", { style: "currency", currency });
-  const { isPickup } = delivery;
+  const isPickup = delivery.shop !== undefined;
   const title = `Gracias, ${firstName}.`;
   const lead = `Ya estamos preparando tu pedido. Te escribimos otra vez cuando ${
     isPickup ? "puedas recogerlo" : "salga de la tienda"
@@ -37,12 +37,7 @@ export function writeConfirmation({
     { name: isPickup ? "Listo" : "En camino", day: undefined },
     { name: isPickup ? "Recogido" : "Entregado", day: undefined },
   ];
-  const items = lines.map((line) => ({
-    name: line.name,
-    detail: detailOf(line),
-    price: money.format(line.price),
-    picture: line.picture,
-  }));
+  const items = lines.map((line) => ({ ...inWords(line), price: money.format(line.price) }));
   const amounts = {
     delivery: {
       name: delivery.name,
@@ -55,7 +50,7 @@ export function writeConfirmation({
   };
   const where: Note = {
     title: isPickup ? "Lo recoges en" : "Lo enviamos a",
-    lines: delivery.address,
+    lines: delivery.shop ?? home,
   };
   const legal = "Este mensaje confirma tu pedido. No es una factura.";
 
@@ -81,7 +76,7 @@ export function writeConfirmation({
       `${title}\n${lead}`,
       `Pedido ${number}`,
       [
-        ...items.map(({ name, detail, price }) => `${name}${detail && `, ${detail}`}: ${price}`),
+        plainItems(items),
         `${amounts.delivery.name}: ${amounts.delivery.price}`,
         `${amounts.total.name}: ${amounts.total.price}`,
         amounts.tax,

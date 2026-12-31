@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { attached, drawings } from "./drawings";
 import type { Drawing } from "./drawings";
+import type { Order } from "./order";
 
 const text = (size: number, leading: number, more: CSSProperties = {}): CSSProperties => ({
   fontFamily: emailFont.body,
@@ -62,6 +63,30 @@ export const OrderNumber = ({ number, label }: { number: number; label?: string 
     </div>
   );
 };
+
+/** Outlook draws no padding around a link, so the cell has the colour too. */
+export const Button = ({ href, children }: { href: string; children: ReactNode }) => (
+  <table role="presentation" align="center" cellPadding={0} cellSpacing={0}>
+    <tbody>
+      <tr>
+        <td style={{ borderRadius: 4, backgroundColor: emailColor.leafDeep }}>
+          <a
+            href={href}
+            style={text(16, 22, {
+              display: "inline-block",
+              padding: "13px 24px",
+              fontWeight: 600,
+              textDecoration: "none",
+              color: emailColor.paper,
+            })}
+          >
+            {children}
+          </a>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+);
 
 /** One part of the way of an Order, and the day it began. No day: it did not happen yet. */
 export interface Step {
@@ -126,6 +151,12 @@ export interface Item {
   readonly picture: string | undefined;
   readonly price?: string;
 }
+
+export const inWords = ({ name, variant, quantity, picture }: Order["lines"][number]): Item => ({
+  name,
+  detail: [variant, quantity > 1 && `${quantity} unidades`].filter(Boolean).join(" · "),
+  picture,
+});
 
 /** The tile keeps its place when a mail client hides pictures. */
 const Tile = ({ source }: { source: string | undefined }) => (
@@ -356,6 +387,15 @@ export function writeLetter(letter: Letter, plain: ReadonlyArray<string>) {
     ),
   };
 }
+
+/** Some items as plain text, one on each line. */
+export const plainItems = (items: ReadonlyArray<Item>) =>
+  items
+    .map(
+      ({ name, detail, price }) =>
+        `${detail ? `${name}, ${detail}` : name}${price ? `: ${price}` : ""}`,
+    )
+    .join("\n");
 
 /** A note as plain text. */
 export const plainNote = ({ title, lines }: Note) => [title, ...lines].join("\n");
