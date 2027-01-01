@@ -9,6 +9,8 @@ import type { CatalogModuleService } from "~/modules/catalog";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
 import type { Contact } from "~/modules/odoo/service";
+import { readOrderProblems } from "~/orders/problems";
+import type { OrderProblem } from "~/orders/problems";
 import { readShortages, titleOf } from "~/stock/shortages";
 import type { Shortage } from "~/stock/shortages";
 import { CHECK_EVERY_MS } from "./schedule";
@@ -125,6 +127,22 @@ export const alertsAboutShortage = (
   ];
 };
 
+/** Somebody paid, and has no Invoice. That cannot wait for the next look at the admin. */
+export const alertsAboutOrder = (
+  { key, title, reason, advice, orderId, orderNumber }: OrderProblem,
+  operators: ReadonlyArray<Operator>,
+): ReadonlyArray<Alert> => [
+  bell(key, title, reason || advice),
+  ...emails(key, operators, {
+    subject: title,
+    paragraphs: [`${title}.`, ...(reason ? [`The latest try said: “${reason}”`] : []), advice],
+    link: {
+      name: `Open Order ${orderNumber}`,
+      href: new URL(`/app/orders/${orderId}`, ENV.MEDUSA_URL).href,
+    },
+  }),
+];
+
 /** Odoo is silent, and more Variants just left the shop. One bell for each silence is enough. */
 export const alertAboutBlindness = (stoppedCount: number, readAt: Date): Alert =>
   bell(
@@ -192,6 +210,18 @@ export async function alertAboutShortages(container: MedusaContainer): Promise<v
     await send(
       container,
       shortages.flatMap((shortage) => alertsAboutShortage(shortage, operators)),
+    );
+  }
+}
+
+/** Tells the Operators which Orders do not get on with Odoo. */
+export async function alertAboutOrders(container: MedusaContainer): Promise<void> {
+  const problems = await readOrderProblems(container);
+  if (problems.length > 0) {
+    const operators = await readOperators(container);
+    await send(
+      container,
+      problems.flatMap((problem) => alertsAboutOrder(problem, operators)),
     );
   }
 }

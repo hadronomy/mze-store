@@ -12,6 +12,7 @@ import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
 import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
 import { KeepBackSchema, SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
+import { TryAgainSchema } from "~/api/admin/orders/[id]/odoo/schema";
 import { leavePayment } from "~/api/store/carts/leave-payment";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
 import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
@@ -81,6 +82,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/emails",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SendOrderEmailSchema)],
+    },
+    {
+      matcher: "/admin/orders/:id/odoo",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(TryAgainSchema)],
     },
     {
       matcher: "/admin/tax-rate-changes",

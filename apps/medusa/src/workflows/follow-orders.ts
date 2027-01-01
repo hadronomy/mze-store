@@ -1,6 +1,7 @@
 import type { WorkflowData } from "@medusajs/framework/workflows-sdk";
 import { createStep, createWorkflow, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { deliverInvoices } from "~/invoice/deliver";
+import { alertAboutOrders } from "~/odoo/alerts";
 import { askAgain, followOrders } from "~/orders/follow";
 
 interface Input {
@@ -33,6 +34,12 @@ const deliverInvoicesStep = createStep("deliver-invoices", async (_: void, { con
   return new StepResponse(undefined);
 });
 
+const alertStep = createStep("alert-about-orders", async (_: void, { container }) => {
+  await alertAboutOrders(container);
+
+  return new StepResponse(undefined);
+});
+
 /** Brings to Odoo whatever happened to the Orders, and the Invoices of Odoo to the Shoppers. */
 export const followOrdersWorkflow = createWorkflow(
   "follow-orders",
@@ -40,5 +47,6 @@ export const followOrdersWorkflow = createWorkflow(
     askAgainStep(input);
     followOrdersStep();
     deliverInvoicesStep();
+    alertStep();
   },
 );

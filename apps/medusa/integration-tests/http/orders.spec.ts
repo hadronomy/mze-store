@@ -423,6 +423,62 @@ medusaIntegrationTestRunner({
       expect(await invoicesIn("carmen@example.com")).toHaveLength(0);
     });
 
+    const problems = async () => (await api.get("/admin/odoo", operator)).data.orders.problems;
+
+    it("tells an Operator at once what Odoo refused, and tries it again from the Order", async () => {
+      odoo.sales.refusal = { code: "tax_differs", message: "Odoo has 0 % here." };
+      const order = await buy();
+      const refused = await recordOf(order.id, "order", "refused");
+      const title = `Odoo refused Order ${order.display_id}`;
+      await until(async () => (await resend.inboxOf("marta@mze.store")).length > 0);
+      await followOrdersWorkflow(getContainer()).run({ input: {} });
+
+      expect(await resend.inboxOf("marta@mze.store")).toMatchObject([{ subject: title }]);
+      expect(await problems()).toEqual([
+        { order_id: order.id, title, reason: "Odoo has 0 % here." },
+      ]);
+
+      const path = `/admin/orders/${order.id}/odoo`;
+      const tryAgain = () => api.post(path, { record_id: refused.id }, operator);
+      expect((await tryAgain()).data.records).toMatchObject([
+        { kind: "order", state: "refused", reason: "Odoo has 0 % here." },
+      ]);
+      odoo.sales.refusal = null;
+      expect((await tryAgain()).data.records).toMatchObject([
+        { kind: "order", state: "accepted", reason: null, invoice_number: "WEB/2027/00001" },
+      ]);
+      expect(await problems()).toEqual([]);
+    });
+
+    it("says it once when Orders wait for too long, and when an Invoice does", async () => {
+      const anHourAgo = new Date(Date.now() - 61 * 60 * 1000);
+      odoo.sales.isDown = true;
+      const order = await buy();
+      const { id } = await recordOf(order.id, "order", "waiting");
+      await until(async () => (await records().retrieveSyncRecord(id)).tries > 0);
+      await refund(order.id, 5);
+      await recordOf(order.id, "refund", "waiting");
+      expect(await problems()).toEqual([]);
+      const { data } = await api.get(`/admin/orders/${order.id}/odoo`, operator);
+      expect(data.records).toMatchObject([{ state: "waiting" }, { state: "blocked" }]);
+
+      await records().updateSyncRecords({ id, happened_at: anHourAgo });
+      expect(await problems()).toMatchObject([
+        { title: `Order ${order.display_id} still waits for Odoo` },
+      ]);
+
+      odoo.sales.isDown = false;
+      resend.failNext(1);
+      await again(id);
+      expect(await problems()).toEqual([]);
+      await records().updateSyncRecords({ id, accepted_at: anHourAgo });
+      expect(await problems()).toMatchObject([
+        { title: `The Invoice of Order ${order.display_id} did not reach the Shopper` },
+      ]);
+      await again(id);
+      expect(await problems()).toEqual([]);
+    });
+
     it("counts a sold piece once, whoever knows of it", async () => {
       expect(await forSale()).toBe(9);
       odoo.sales.isDown = true;
