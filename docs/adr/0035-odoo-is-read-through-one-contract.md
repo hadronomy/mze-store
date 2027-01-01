@@ -5,9 +5,10 @@ owns what a Shopper sees and buys. This decision is about the line between them.
 
 ## Decision
 
-The Odoo addon `mze_medusa_bridge` gives one method over JSON-2,
-`mze.medusa.bridge/read_catalog_batch`. It is read-only, it returns pages, and
-its answer has a version: `mze.odoo.catalog.v1`. Medusa never reads a core Odoo
+The Odoo addon `mze_medusa_bridge` gives two methods over JSON-2. Both are
+read-only, and each answer has a version. `mze.medusa.bridge/read_catalog_batch`
+returns pages of `mze.odoo.catalog.v1`, and `mze.medusa.bridge/read_stock`
+returns all of `mze.odoo.stock.v1` at once. Medusa never reads a core Odoo
 model, so an Odoo update cannot change what Medusa receives without a change to
 the contract.
 
@@ -30,10 +31,9 @@ not connected. Every other environment needs the key.
 ## Consequences
 
 - The addon and the client change together. `bun run odoo:contract` in
-  `apps/medusa` proves that a deployed Odoo has the method, before a rollout. See
+  `apps/medusa` proves that a deployed Odoo has both methods, before a rollout. See
   the [runbook](../runbooks/odoo-json2-gate.md).
-- Orders, Online Allocation and Invoices get their own methods. This one stays
-  read-only.
+- Orders and Invoices get their own methods. These two stay read-only.
 - The package is ESM and CommonJS, and `effect` stays outside of both, so that
   Medusa and the package use the same Effect. See
   [ADR-0012](0012-the-medusa-backend-is-a-tsc-island.md).

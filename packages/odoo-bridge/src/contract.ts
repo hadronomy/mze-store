@@ -1,9 +1,11 @@
 import { Schema } from "effect";
 
 export const ODOO_BRIDGE_MODEL = "mze.medusa.bridge" as const;
-export const ODOO_BRIDGE_METHOD = "read_catalog_batch" as const;
 export const ODOO_BRIDGE_MODULE = "mze_medusa_bridge" as const;
+export const ODOO_CATALOG_METHOD = "read_catalog_batch" as const;
+export const ODOO_STOCK_METHOD = "read_stock" as const;
 export const ODOO_CATALOG_CONTRACT_VERSION = "mze.odoo.catalog.v1" as const;
+export const ODOO_STOCK_CONTRACT_VERSION = "mze.odoo.stock.v1" as const;
 
 const OdooDateTime = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u),
@@ -267,12 +269,29 @@ export function decodeCatalogBatch(input: CatalogBatchEncoded): CatalogBatch {
   return Schema.decodeUnknownSync(CatalogBatchSchema)(input);
 }
 
-export const BridgeContractCheckSchema = Schema.Struct({
-  contractVersion: Schema.Literal(ODOO_CATALOG_CONTRACT_VERSION),
-  fixture: CatalogBatchSchema,
-  method: Schema.Literal(ODOO_BRIDGE_METHOD),
-  model: Schema.Literal(ODOO_BRIDGE_MODEL),
-});
+export const VariantStockSchema = Schema.Struct({
+  /**
+   * What is on hand, minus what Odoo already reserved. Less than zero when the
+   * till sold more than Odoo counted, and `null` when nobody counts the Product.
+   */
+  free: Schema.NullOr(Decimal),
+  integrationKey: OdooIntegrationKeySchema,
+}).pipe(Schema.encodeKeys({ integrationKey: "integration_key" }));
 
-export type BridgeContractCheck = Schema.Schema.Type<typeof BridgeContractCheckSchema>;
-export type BridgeContractCheckEncoded = Schema.Codec.Encoded<typeof BridgeContractCheckSchema>;
+export type VariantStock = Schema.Schema.Type<typeof VariantStockSchema>;
+
+/** The stock of every Variant that Odoo sells, at one moment. A Variant that is absent is not sold. */
+export const StockReadingSchema = Schema.Struct({
+  contractVersion: Schema.Literal(ODOO_STOCK_CONTRACT_VERSION),
+  readAt: OdooDateTime,
+  variants: Schema.Array(VariantStockSchema),
+}).pipe(Schema.encodeKeys({ contractVersion: "contract_version", readAt: "read_at" }));
+
+export type StockReading = Schema.Schema.Type<typeof StockReadingSchema>;
+export type StockReadingEncoded = Schema.Codec.Encoded<typeof StockReadingSchema>;
+
+/** One real answer of each method, as proof that Odoo keeps the contract. */
+export interface BridgeContractCheck {
+  readonly catalog: CatalogBatch;
+  readonly stock: StockReading;
+}

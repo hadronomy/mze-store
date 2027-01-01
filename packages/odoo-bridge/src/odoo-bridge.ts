@@ -1,13 +1,24 @@
 import { Context, Effect, Layer, Schedule } from "effect";
 import { HttpClient } from "effect/http";
 
-import type { BridgeContractCheck, CatalogBatch, CatalogBatchInput } from "./contract";
-import type { CheckContractError, ConfigurationError, ReadCatalogBatchError } from "./error";
+import type {
+  BridgeContractCheck,
+  CatalogBatch,
+  CatalogBatchInput,
+  StockReading,
+} from "./contract";
+import type {
+  CheckContractError,
+  ConfigurationError,
+  ReadCatalogBatchError,
+  ReadStockError,
+} from "./error";
 import { readCatalogBatch as readCatalogBatchRequest } from "~/internal/catalog";
 import { checkContract as checkContractRequest } from "~/internal/contract-check";
 import { configureHttpClient } from "~/internal/http-client";
 import { decodeSettings } from "~/internal/options";
 import type { Options as OdooBridgeOptions } from "~/internal/options";
+import { readStock as readStockRequest } from "~/internal/stock";
 
 export type Options = OdooBridgeOptions;
 
@@ -16,6 +27,8 @@ export interface Interface {
   readonly readCatalogBatch: (
     input?: CatalogBatchInput,
   ) => Effect.Effect<CatalogBatch, ReadCatalogBatchError>;
+  /** The stock of all Variants in one answer, so that a caller that missed a change needs no other read. */
+  readonly readStock: () => Effect.Effect<StockReading, ReadStockError>;
 }
 
 export class Service extends Context.Service<Service, Interface>()(
@@ -36,7 +49,11 @@ export const make = Effect.fn("OdooBridge.make")(function* (options: Options) {
     return yield* checkContractRequest(client, settings);
   });
 
-  return Service.of({ checkContract, readCatalogBatch });
+  const readStock = Effect.fn("OdooBridge.readStock")(function* () {
+    return yield* readStockRequest(client, settings);
+  });
+
+  return Service.of({ checkContract, readCatalogBatch, readStock });
 });
 
 export const layer = (
@@ -75,3 +92,8 @@ export const readCatalogBatch = (
   input?: CatalogBatchInput,
 ): Effect.Effect<CatalogBatch, ReadCatalogBatchError, Service> =>
   Effect.flatMap(Service, (bridge) => bridge.readCatalogBatch(input));
+
+export const readStock: Effect.Effect<StockReading, ReadStockError, Service> = Effect.flatMap(
+  Service,
+  (bridge) => bridge.readStock(),
+);

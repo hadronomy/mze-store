@@ -1,8 +1,8 @@
 # Odoo JSON-2 read-only gate
 
 This runbook proves the first Odoo–Medusa link. Run it in staging before a
-rollout. The check reads Odoo documentation and one
-catalog batch. It does not create, update, or delete an Odoo record.
+rollout. The check reads Odoo documentation, one
+catalog batch, and the stock. It does not create, update, or delete an Odoo record.
 
 Installing the addon assigns missing Integration Keys to existing Product and
 Variant rows. Treat that install-time migration as a separate staging change;
@@ -28,6 +28,7 @@ GET  /doc/index.json                 (browser/session surface)
 GET  /doc-bearer/index.json          (Service User surface)
 GET  /doc-bearer/mze.medusa.bridge.json
 POST /json/2/mze.medusa.bridge/read_catalog_batch
+POST /json/2/mze.medusa.bridge/read_stock
 ```
 
 The JSON-2 body is a bounded page request. The first check sends
@@ -43,6 +44,9 @@ inputs, stable attribute IDs, image references, and resolved Variant prices.
 Archived and unsaleable records remain in the fixture. The gate must fail if
 an Odoo Integration Key is missing, malformed, or used by more than one
 record.
+
+The stock request sends `{}`. The response must match contract
+`mze.odoo.stock.v1`. It has the free quantity of every sellable Variant.
 
 ## Credentials
 
@@ -92,9 +96,9 @@ cd apps/medusa && APP_ENV=production bun run odoo:contract
 ```
 
 The command builds Medusa and the bridge package, reads the machine documentation,
-verifies the bridge model and method, then reads one catalog batch. A passing
-result is one JSON line with `status: "ok"`, contract version
-`mze.odoo.catalog.v1`, and `catalog_items` greater than zero.
+verifies the bridge model and both methods, then reads one catalog batch and the
+stock. A passing result is one JSON line with `status: "ok"`, both contract
+versions, `catalog_items` greater than zero, and `stocked_variants`.
 
 The command exits with status 1 and prints `ODOO_ROLLOUT_BLOCKER` when the
 private route, documentation, method, API key, HTTP response, or normalized
@@ -123,7 +127,7 @@ Stop before deployment unless every item is true:
 - the Odoo addon artifact includes `mze_medusa_bridge`;
 - the private `/doc` index lists `mze.medusa.bridge`;
 - the Service User can read the matching `/doc-bearer` index and model docs;
-- model documentation lists `read_catalog_batch`;
+- model documentation lists `read_catalog_batch` and `read_stock`;
 - the Service User has only the read-only bridge group;
 - the API key came from OpenBao, not an admin or database password;
 - the Medusa workload maps OpenBao path `mze/odoo`, field `medusa_api_key`, to

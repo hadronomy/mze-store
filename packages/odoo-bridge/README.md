@@ -19,8 +19,11 @@ const firstPage = OdooBridge.readCatalogBatch({ limit: 100 }).pipe(Effect.provid
 
 - `readCatalogBatch({ cursor?, limit? })` reads one page of 1 to 100 Products.
   Give it `nextCursor` to read the next one. `null` means that this was the last.
-- `checkContract` proves that Odoo has the method, that it is read-only, and that
-  it returns at least one Product.
+- `readStock` reads how many pieces of every Variant are free, all at once. The
+  numbers are absolute, so one read corrects everything that was missed before.
+  `free` is `null` for a Variant that nobody in Odoo counts.
+- `checkContract` proves that Odoo has both methods, that they are read-only, and
+  that the catalog has at least one Product.
 
 Each failure is a tagged error with a message that an Operator can read, so
 `Effect.catchTag("AuthenticationFailed", …)` works. When Odoo itself refuses a

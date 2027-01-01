@@ -5,12 +5,13 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   CatalogBatchSchema,
-  ODOO_BRIDGE_METHOD,
   ODOO_BRIDGE_MODEL,
   ODOO_BRIDGE_MODULE,
+  ODOO_CATALOG_METHOD,
+  ODOO_STOCK_METHOD,
   decodeCatalogBatch,
 } from "~/contract";
-import type { CatalogBatchEncoded, CatalogBatchInput } from "~/contract";
+import type { CatalogBatchEncoded, CatalogBatchInput, StockReadingEncoded } from "~/contract";
 import * as OdooBridge from "~/odoo-bridge";
 
 const API_KEY = "odoo-test-api-key";
@@ -218,6 +219,28 @@ const catalog = {
   pricedAt: "2026-08-10T09:30:00Z",
 } as const;
 
+const stockWire = {
+  contract_version: "mze.odoo.stock.v1",
+  read_at: "2026-08-10T09:30:00Z",
+  variants: [
+    { free: "4.0000", integration_key: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52" },
+    { free: "-1.0000", integration_key: "a3470647-b7cd-47e4-b038-77f8a4bfe24c" },
+    { free: null, integration_key: "3f8c5e48-4aa9-4a77-b4f4-1f9ff22e1182" },
+  ],
+} as const satisfies StockReadingEncoded;
+
+const stock = {
+  contractVersion: "mze.odoo.stock.v1",
+  readAt: "2026-08-10T09:30:00Z",
+  variants: [
+    { free: "4.0000", integrationKey: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52" },
+    { free: "-1.0000", integrationKey: "a3470647-b7cd-47e4-b038-77f8a4bfe24c" },
+    { free: null, integrationKey: "3f8c5e48-4aa9-4a77-b4f4-1f9ff22e1182" },
+  ],
+} as const;
+
+const METHODS = [ODOO_CATALOG_METHOD, ODOO_STOCK_METHOD];
+
 type JsonValue =
   | boolean
   | null
@@ -249,7 +272,7 @@ function requestQueue(responses: ReadonlyArray<Response>) {
 
 function documentationIndexResponse(): Response {
   return response({
-    models: [{ methods: [ODOO_BRIDGE_METHOD], model: ODOO_BRIDGE_MODEL }],
+    models: [{ methods: METHODS, model: ODOO_BRIDGE_MODEL }],
     modules: ["api_doc", ODOO_BRIDGE_MODULE],
   });
 }
@@ -258,10 +281,13 @@ function contractResponses(fixture: JsonValue = catalogWire): Array<Response> {
   return [
     documentationIndexResponse(),
     response({
-      methods: { [ODOO_BRIDGE_METHOD]: { api: ["model", "readonly"] } },
+      methods: Object.fromEntries(
+        METHODS.map((method) => [method, { api: ["model", "readonly"] }]),
+      ),
       model: ODOO_BRIDGE_MODEL,
     }),
     response(fixture),
+    response(stockWire),
   ];
 }
 
@@ -281,6 +307,7 @@ function odooBehind(fetch: typeof globalThis.fetch, overrides: Partial<OdooBridg
   return {
     checkContract: () => run(OdooBridge.checkContract),
     readCatalogBatch: (input?: CatalogBatchInput) => run(OdooBridge.readCatalogBatch(input)),
+    readStock: () => run(OdooBridge.readStock),
   };
 }
 
@@ -431,20 +458,16 @@ describe("Odoo bridge client", () => {
     expect(queued.calls).toHaveLength(0);
   });
 
-  it("checks the documented method and returns a normalized fixture", async () => {
+  it("checks the documented methods and returns one answer of each", async () => {
     const { odoo, queued } = bridge();
 
     const checked = Result.getOrThrow(await odoo.checkContract());
-    expect(checked).toEqual({
-      contractVersion: "mze.odoo.catalog.v1",
-      fixture: catalog,
-      method: ODOO_BRIDGE_METHOD,
-      model: ODOO_BRIDGE_MODEL,
-    });
+    expect(checked).toEqual({ catalog, stock });
     expect(queued.calls.map((call) => call.url)).toEqual([
       "https://odoo.eden.mizonaecologica.es/doc-bearer/index.json",
       `https://odoo.eden.mizonaecologica.es/doc-bearer/${ODOO_BRIDGE_MODEL}.json`,
-      `https://odoo.eden.mizonaecologica.es/json/2/${ODOO_BRIDGE_MODEL}/${ODOO_BRIDGE_METHOD}`,
+      `https://odoo.eden.mizonaecologica.es/json/2/${ODOO_BRIDGE_MODEL}/${ODOO_CATALOG_METHOD}`,
+      `https://odoo.eden.mizonaecologica.es/json/2/${ODOO_BRIDGE_MODEL}/${ODOO_STOCK_METHOD}`,
     ]);
   });
 
@@ -488,7 +511,7 @@ describe("Odoo bridge client", () => {
   it("requires the bridge module", async () => {
     const { odoo } = bridge([
       response({
-        models: [{ methods: [ODOO_BRIDGE_METHOD], model: ODOO_BRIDGE_MODEL }],
+        models: [{ methods: METHODS, model: ODOO_BRIDGE_MODEL }],
         modules: ["api_doc"],
       }),
     ]);
@@ -500,20 +523,58 @@ describe("Odoo bridge client", () => {
   });
 
   it.each([
-    { api: ["readonly"], code: "BridgeContractNotModel" },
-    { api: ["model"], code: "BridgeContractNotReadonly" },
-  ])("rejects an invalid method marker: $code", async ({ api, code }) => {
+    { api: ["readonly"], failure: { _tag: "BridgeContractNotModel" } },
+    { api: ["model"], failure: { _tag: "BridgeContractNotReadonly" } },
+  ])("rejects an invalid method marker: $failure._tag", async ({ api, failure }) => {
     const { odoo } = bridge([
       documentationIndexResponse(),
       response({
-        methods: { [ODOO_BRIDGE_METHOD]: { api } },
+        methods: { [ODOO_CATALOG_METHOD]: { api } },
         model: ODOO_BRIDGE_MODEL,
       }),
     ]);
 
-    await expect(odoo.checkContract()).resolves.toMatchObject({
+    await expect(odoo.checkContract()).resolves.toMatchObject({ _tag: "Failure", failure });
+  });
+
+  it("names the method that an older addon does not have", async () => {
+    const { odoo } = bridge([
+      documentationIndexResponse(),
+      response({
+        methods: { [ODOO_CATALOG_METHOD]: { api: ["model", "readonly"] } },
+        model: ODOO_BRIDGE_MODEL,
+      }),
+    ]);
+
+    const checked = await odoo.checkContract();
+    expect(checked).toMatchObject({
       _tag: "Failure",
-      failure: { _tag: code },
+      failure: {
+        _tag: "BridgeContractMissing",
+        message: "The Odoo Bridge Contract method read_stock is missing.",
+      },
+    });
+  });
+
+  it("reads the stock of every Variant in one request", async () => {
+    const { odoo, queued } = bridge([response(stockWire)]);
+
+    expect(Result.getOrThrow(await odoo.readStock())).toEqual(stock);
+    expect(queued.calls.map(({ method, url }) => [method, new URL(url).pathname])).toEqual([
+      ["POST", "/json/2/mze.medusa.bridge/read_stock"],
+    ]);
+    await expect(queued.calls[0]?.json()).resolves.toEqual({});
+  });
+
+  it.each([
+    { name: "a quantity that is not a decimal", variants: [{ ...stockWire.variants[0], free: 4 }] },
+    { name: "no quantity", variants: [{ integration_key: stockWire.variants[0].integration_key }] },
+  ])("rejects stock with $name", async ({ variants }) => {
+    const { odoo } = bridge([response({ ...stockWire, variants })]);
+
+    await expect(odoo.readStock()).resolves.toMatchObject({
+      _tag: "Failure",
+      failure: { _tag: "InvalidStockResponse", isRetryable: false },
     });
   });
 
