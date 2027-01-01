@@ -3,8 +3,10 @@ import { Schema } from "effect";
 export const ODOO_BRIDGE_MODEL = "mze.medusa.bridge" as const;
 export const ODOO_BRIDGE_MODULE = "mze_medusa_bridge" as const;
 export const ODOO_CATALOG_METHOD = "read_catalog_batch" as const;
+export const ODOO_IMAGE_METHOD = "read_image" as const;
 export const ODOO_STOCK_METHOD = "read_stock" as const;
-export const ODOO_CATALOG_CONTRACT_VERSION = "mze.odoo.catalog.v2" as const;
+export const ODOO_CATALOG_CONTRACT_VERSION = "mze.odoo.catalog.v3" as const;
+export const ODOO_IMAGE_CONTRACT_VERSION = "mze.odoo.image.v1" as const;
 export const ODOO_STOCK_CONTRACT_VERSION = "mze.odoo.stock.v1" as const;
 
 const OdooDateTime = Schema.String.check(
@@ -91,6 +93,8 @@ export type CatalogBatchRequest = Schema.Schema.Type<typeof CatalogBatchRequestS
 export type CatalogBatchRequestEncoded = Schema.Codec.Encoded<typeof CatalogBatchRequestSchema>;
 
 export const CatalogAttributeValueSchema = Schema.Struct({
+  /** Such as `#b5651d`. Only for the attributes that Odoo shows with colours. */
+  color: Schema.NullOr(Schema.NonEmptyString),
   id: OdooAttributeValueIdSchema,
   name: Schema.NonEmptyString,
   templateValueId: OdooTemplateAttributeValueIdSchema,
@@ -121,36 +125,16 @@ export type CatalogVariantAttributeValue = Schema.Schema.Type<
   typeof CatalogVariantAttributeValueSchema
 >;
 
-const CatalogTemplateMediaReferenceSchema = Schema.Struct({
-  field: Schema.Literal("image_1920"),
-  model: Schema.Literal("product.template"),
-  recordId: OdooProductIdSchema,
-  writeDate: OdooDateTime,
-}).pipe(
-  Schema.encodeKeys({
-    recordId: "record_id",
-    writeDate: "write_date",
-  }),
-);
+/** What an image is, in a few characters. Another image has another one, and none is `null`. */
+const ImageChecksum = Schema.NullOr(Schema.NonEmptyString);
 
-const CatalogVariantMediaReferenceSchema = Schema.Struct({
-  field: Schema.Literal("image_variant_1920"),
-  model: Schema.Literal("product.product"),
-  recordId: OdooVariantIdSchema,
-  writeDate: OdooDateTime,
-}).pipe(
-  Schema.encodeKeys({
-    recordId: "record_id",
-    writeDate: "write_date",
-  }),
-);
+/** One line of the list in Odoo. */
+export const SupplierBrandSchema = Schema.Struct({
+  integrationKey: OdooIntegrationKeySchema,
+  name: Schema.NonEmptyString,
+}).pipe(Schema.encodeKeys({ integrationKey: "integration_key" }));
 
-export const CatalogMediaReferenceSchema = Schema.Union([
-  CatalogTemplateMediaReferenceSchema,
-  CatalogVariantMediaReferenceSchema,
-]);
-
-export type CatalogMediaReference = Schema.Schema.Type<typeof CatalogMediaReferenceSchema>;
+export type SupplierBrand = Schema.Schema.Type<typeof SupplierBrandSchema>;
 
 export const CatalogTaxSchema = Schema.Struct({
   amount: DecimalSchema,
@@ -216,8 +200,9 @@ export const CatalogVariantSchema = Schema.Struct({
   barcode: Schema.NullOr(Schema.NonEmptyString),
   id: OdooVariantIdSchema,
   integrationKey: OdooIntegrationKeySchema,
+  /** Only its own image. Without one, Odoo shows the image of the Product. */
+  image: ImageChecksum,
   internalReference: Schema.NullOr(Schema.NonEmptyString),
-  media: Schema.Array(CatalogVariantMediaReferenceSchema),
   model: Schema.Literal("product.product"),
   name: Schema.NonEmptyString,
   price: DecimalSchema,
@@ -242,13 +227,15 @@ export const CatalogTemplateSchema = Schema.Struct({
   attributes: Schema.Array(CatalogAttributeSchema),
   description: Schema.NullOr(Schema.String),
   id: OdooProductIdSchema,
+  image: ImageChecksum,
   integrationKey: OdooIntegrationKeySchema,
-  media: Schema.Array(CatalogTemplateMediaReferenceSchema),
   model: Schema.Literal("product.template"),
   name: Schema.NonEmptyString,
   /** What a Shopper pays, under each fiscal position of the batch. */
   positionTaxes: Schema.Array(PositionTaxSchema),
   saleOk: Schema.Boolean,
+  /** The key of one that is in `supplierBrands`. */
+  supplierBrand: Schema.NullOr(OdooIntegrationKeySchema),
   /** What Odoo has on the Product. They say what its price contains. */
   taxes: Schema.Array(CatalogTaxSchema),
   writeDate: OdooDateTime,
@@ -257,6 +244,7 @@ export const CatalogTemplateSchema = Schema.Struct({
     integrationKey: "integration_key",
     positionTaxes: "position_taxes",
     saleOk: "sale_ok",
+    supplierBrand: "supplier_brand",
     writeDate: "write_date",
   }),
 );
@@ -288,6 +276,8 @@ export const CatalogBatchSchema = Schema.Struct({
   nextCursor: Schema.NullOr(SourceRevisionSchema),
   priceList: CatalogPriceListSchema,
   pricedAt: OdooDateTime,
+  /** The whole list on every page, also those without a Product. */
+  supplierBrands: Schema.Array(SupplierBrandSchema),
 }).pipe(
   Schema.encodeKeys({
     contractVersion: "contract_version",
@@ -296,6 +286,7 @@ export const CatalogBatchSchema = Schema.Struct({
     nextCursor: "next_cursor",
     priceList: "price_list",
     pricedAt: "priced_at",
+    supplierBrands: "supplier_brands",
   }),
 );
 
@@ -306,6 +297,17 @@ export type CatalogBatchEncoded = Schema.Codec.Encoded<typeof CatalogBatchSchema
 export function decodeCatalogBatch(input: CatalogBatchEncoded): CatalogBatch {
   return Schema.decodeUnknownSync(CatalogBatchSchema)(input);
 }
+
+/** The image of one Product or Variant, as somebody uploaded it. */
+export const ImageSchema = Schema.Struct({
+  checksum: Schema.NonEmptyString,
+  content: Schema.Uint8ArrayFromBase64,
+  contractVersion: Schema.Literal(ODOO_IMAGE_CONTRACT_VERSION),
+  mimeType: Schema.NonEmptyString,
+}).pipe(Schema.encodeKeys({ contractVersion: "contract_version", mimeType: "mime_type" }));
+
+export type Image = Schema.Schema.Type<typeof ImageSchema>;
+export type ImageEncoded = Schema.Codec.Encoded<typeof ImageSchema>;
 
 export const VariantStockSchema = Schema.Struct({
   /**
@@ -336,7 +338,7 @@ export const StockReadingSchema = Schema.Struct({
 export type StockReading = Schema.Schema.Type<typeof StockReadingSchema>;
 export type StockReadingEncoded = Schema.Codec.Encoded<typeof StockReadingSchema>;
 
-/** One real answer of each method, as proof that Odoo keeps the contract. */
+/** One real answer with the catalog and one with the stock, as proof that Odoo keeps the contract. */
 export interface BridgeContractCheck {
   readonly catalog: CatalogBatch;
   readonly stock: StockReading;

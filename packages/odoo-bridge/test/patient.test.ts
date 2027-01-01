@@ -11,6 +11,7 @@ const failingWith = Effect.fnUntraced(function* (error: ReadCatalogBatchError) {
   const asked = yield* Ref.make<ReadonlyArray<number>>([]);
   const layer = Layer.succeed(OdooBridge.Service, {
     checkContract: () => Effect.die("not used"),
+    readImage: () => Effect.die("not used"),
     readInvoices: () => Effect.die("not used"),
     readStock: () => Effect.die("not used"),
     send: () => Effect.die("not used"),

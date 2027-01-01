@@ -8,10 +8,18 @@ import {
   ODOO_BRIDGE_MODEL,
   ODOO_BRIDGE_MODULE,
   ODOO_CATALOG_METHOD,
+  ODOO_IMAGE_METHOD,
   ODOO_STOCK_METHOD,
+  OdooIntegrationKeySchema,
   decodeCatalogBatch,
 } from "~/contract";
-import type { CatalogBatchEncoded, CatalogBatchInput, StockReadingEncoded } from "~/contract";
+import type {
+  CatalogBatchEncoded,
+  CatalogBatchInput,
+  ImageEncoded,
+  OdooIntegrationKey,
+  StockReadingEncoded,
+} from "~/contract";
 import * as OdooBridge from "~/odoo-bridge";
 import { ODOO_INVOICES_METHOD, OperationSchema } from "~/order-contract";
 import type {
@@ -30,7 +38,7 @@ const options = {
 } as const satisfies OdooBridge.Options;
 
 const catalogWire = {
-  contract_version: "mze.odoo.catalog.v2",
+  contract_version: "mze.odoo.catalog.v3",
   delivery_taxes: [{ position_id: 1, tax: { name: "IGIC", percent: "7.0000" } }],
   fiscal_positions: [{ id: 1, name: "Canary Islands", provinces: ["es-gc", "es-tf"] }],
   items: [
@@ -43,29 +51,22 @@ const catalogWire = {
             id: 11,
             name: "Colour",
             values: [
-              { id: 21, name: "Amber", template_value_id: 31 },
-              { id: 22, name: "Clear", template_value_id: 32 },
+              { id: 21, name: "Amber", color: "#b5651d", template_value_id: 31 },
+              { id: 22, name: "Clear", color: null, template_value_id: 32 },
             ],
             variant_creation_mode: "always",
           },
           {
             id: 12,
             name: "Gift message",
-            values: [{ id: 23, name: "Included", template_value_id: 33 }],
+            values: [{ id: 23, name: "Included", color: null, template_value_id: 33 }],
             variant_creation_mode: "never",
           },
         ],
         description: null,
         id: 352,
         integration_key: "3f8c5e48-4aa9-4a77-b4f4-1f9ff22e1182",
-        media: [
-          {
-            field: "image_1920",
-            model: "product.template",
-            record_id: 352,
-            write_date: "2026-08-08T11:40:28Z",
-          },
-        ],
+        image: "0f1a",
         model: "product.template",
         name: "A-TOPIC GEL",
         position_taxes: [
@@ -73,6 +74,7 @@ const catalogWire = {
           { position_id: 2, tax: null },
         ],
         sale_ok: true,
+        supplier_brand: "7d1c9c6e-1b1f-4d52-8f0e-3f1f0a6f8a01",
         taxes: [
           {
             amount: "7.0000",
@@ -96,7 +98,7 @@ const catalogWire = {
           default_code: "ATOPIC-001",
           id: 823,
           integration_key: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52",
-          media: [],
+          image: null,
           model: "product.product",
           name: "A-TOPIC GEL (Amber)",
           price: "20.75",
@@ -111,14 +113,7 @@ const catalogWire = {
           default_code: "ATOPIC-002",
           id: 824,
           integration_key: "a3470647-b7cd-47e4-b038-77f8a4bfe24c",
-          media: [
-            {
-              field: "image_variant_1920",
-              model: "product.product",
-              record_id: 824,
-              write_date: "2026-08-09T12:00:00Z",
-            },
-          ],
+          image: "2b3c",
           model: "product.product",
           name: "A-TOPIC GEL (Clear)",
           price: "22.50",
@@ -132,10 +127,13 @@ const catalogWire = {
   next_cursor: null,
   price_list: { currency: "EUR", id: 1, name: "Public Pricelist" },
   priced_at: "2026-08-10T09:30:00Z",
+  supplier_brands: [
+    { integration_key: "7d1c9c6e-1b1f-4d52-8f0e-3f1f0a6f8a01", name: "Aloe del Sur" },
+  ],
 } as const satisfies CatalogBatchEncoded;
 
 const catalog = {
-  contractVersion: "mze.odoo.catalog.v2",
+  contractVersion: "mze.odoo.catalog.v3",
   deliveryTaxes: [{ positionId: 1, tax: { name: "IGIC", percent: "7.0000" } }],
   fiscalPositions: [{ id: 1, name: "Canary Islands", provinces: ["es-gc", "es-tf"] }],
   items: [
@@ -148,29 +146,22 @@ const catalog = {
             id: 11,
             name: "Colour",
             values: [
-              { id: 21, name: "Amber", templateValueId: 31 },
-              { id: 22, name: "Clear", templateValueId: 32 },
+              { id: 21, name: "Amber", color: "#b5651d", templateValueId: 31 },
+              { id: 22, name: "Clear", color: null, templateValueId: 32 },
             ],
             variantCreationMode: "always",
           },
           {
             id: 12,
             name: "Gift message",
-            values: [{ id: 23, name: "Included", templateValueId: 33 }],
+            values: [{ id: 23, name: "Included", color: null, templateValueId: 33 }],
             variantCreationMode: "never",
           },
         ],
         description: null,
         id: 352,
         integrationKey: "3f8c5e48-4aa9-4a77-b4f4-1f9ff22e1182",
-        media: [
-          {
-            field: "image_1920",
-            model: "product.template",
-            recordId: 352,
-            writeDate: "2026-08-08T11:40:28Z",
-          },
-        ],
+        image: "0f1a",
         model: "product.template",
         name: "A-TOPIC GEL",
         positionTaxes: [
@@ -178,6 +169,7 @@ const catalog = {
           { positionId: 2, tax: null },
         ],
         saleOk: true,
+        supplierBrand: "7d1c9c6e-1b1f-4d52-8f0e-3f1f0a6f8a01",
         taxes: [
           {
             amount: "7.0000",
@@ -201,7 +193,7 @@ const catalog = {
           id: 823,
           integrationKey: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52",
           internalReference: "ATOPIC-001",
-          media: [],
+          image: null,
           model: "product.product",
           name: "A-TOPIC GEL (Amber)",
           price: "20.75",
@@ -216,14 +208,7 @@ const catalog = {
           id: 824,
           integrationKey: "a3470647-b7cd-47e4-b038-77f8a4bfe24c",
           internalReference: "ATOPIC-002",
-          media: [
-            {
-              field: "image_variant_1920",
-              model: "product.product",
-              recordId: 824,
-              writeDate: "2026-08-09T12:00:00Z",
-            },
-          ],
+          image: "2b3c",
           model: "product.product",
           name: "A-TOPIC GEL (Clear)",
           price: "22.50",
@@ -237,6 +222,9 @@ const catalog = {
   nextCursor: null,
   priceList: { currency: "EUR", id: 1, name: "Public Pricelist" },
   pricedAt: "2026-08-10T09:30:00Z",
+  supplierBrands: [
+    { integrationKey: "7d1c9c6e-1b1f-4d52-8f0e-3f1f0a6f8a01", name: "Aloe del Sur" },
+  ],
 } as const;
 
 const stockWire = {
@@ -357,7 +345,7 @@ const invoiceWire = {
   verifactu_url: null,
 } as const satisfies InvoiceEncoded;
 
-const READS = [ODOO_CATALOG_METHOD, ODOO_STOCK_METHOD, ODOO_INVOICES_METHOD];
+const READS = [ODOO_CATALOG_METHOD, ODOO_IMAGE_METHOD, ODOO_STOCK_METHOD, ODOO_INVOICES_METHOD];
 const WRITES = ["accept_order", "send_parcel", "cancel_order", "refund_order"];
 const METHODS = [...READS, ...WRITES];
 
@@ -429,6 +417,7 @@ function odooBehind(fetch: typeof globalThis.fetch, overrides: Partial<OdooBridg
     checkContract: () => run(OdooBridge.checkContract),
     readCatalogBatch: (input?: CatalogBatchInput) => run(OdooBridge.readCatalogBatch(input)),
     readInvoices: (orderId: string) => run(OdooBridge.readInvoices(orderId)),
+    readImage: (integrationKey: OdooIntegrationKey) => run(OdooBridge.readImage(integrationKey)),
     readStock: (orderIds?: ReadonlyArray<string>) => run(OdooBridge.readStock(orderIds)),
     send: (operation: Operation) => run(OdooBridge.send(operation)),
   };
@@ -605,6 +594,28 @@ describe("Odoo bridge client", () => {
     await expect(queued.calls[0]?.json()).resolves.toEqual({ cursor: null, limit: 1 });
   });
 
+  it("reads the image of one Variant", async () => {
+    const VARIANT = OdooIntegrationKeySchema.make("a3470647-b7cd-47e4-b038-77f8a4bfe24c");
+    const { odoo, queued } = bridge([
+      response({
+        checksum: "2b3c",
+        content: Buffer.from("a picture").toString("base64"),
+        contract_version: "mze.odoo.image.v1",
+        mime_type: "image/webp",
+      } satisfies ImageEncoded),
+    ]);
+
+    expect(Result.getOrThrow(await odoo.readImage(VARIANT))).toEqual({
+      checksum: "2b3c",
+      content: new Uint8Array(Buffer.from("a picture")),
+      contractVersion: "mze.odoo.image.v1",
+      mimeType: "image/webp",
+    });
+    await expect(queued.calls[0]?.json()).resolves.toEqual({
+      integration_key: VARIANT,
+    });
+  });
+
   it("uses an Item Source Revision as the next read cursor", async () => {
     const { odoo, queued } = bridge([response(catalogWire), response(catalogWire)]);
 
@@ -674,7 +685,7 @@ describe("Odoo bridge client", () => {
       _tag: "Failure",
       failure: {
         _tag: "BridgeContractMissing",
-        message: "The Odoo Bridge Contract method read_stock is missing.",
+        message: "The Odoo Bridge Contract method read_image is missing.",
       },
     });
   });

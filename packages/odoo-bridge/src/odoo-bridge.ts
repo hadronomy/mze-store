@@ -5,12 +5,15 @@ import type {
   BridgeContractCheck,
   CatalogBatch,
   CatalogBatchInput,
+  Image,
+  OdooIntegrationKey,
   StockReading,
 } from "./contract";
 import type {
   CheckContractError,
   ConfigurationError,
   ReadCatalogBatchError,
+  ReadImageError,
   ReadInvoicesError,
   ReadStockError,
   SendError,
@@ -19,6 +22,7 @@ import type { Accepted, Invoice, Operation } from "./order-contract";
 import { readCatalogBatch as readCatalogBatchRequest } from "~/internal/catalog";
 import { checkContract as checkContractRequest } from "~/internal/contract-check";
 import { configureHttpClient } from "~/internal/http-client";
+import { readImage as readImageRequest } from "~/internal/image";
 import { decodeSettings } from "~/internal/options";
 import type { Options as OdooBridgeOptions } from "~/internal/options";
 import { readInvoices as readInvoicesRequest, send as sendRequest } from "~/internal/orders";
@@ -31,6 +35,8 @@ export interface Interface {
   readonly readCatalogBatch: (
     input?: CatalogBatchInput,
   ) => Effect.Effect<CatalogBatch, ReadCatalogBatchError>;
+  /** The image of a Product or a Variant. The catalog names it by its checksum, so most are not read again. */
+  readonly readImage: (integrationKey: OdooIntegrationKey) => Effect.Effect<Image, ReadImageError>;
   /** The Invoice of an Order and its credit notes. Empty when Odoo does not know the Order. */
   readonly readInvoices: (
     orderId: string,
@@ -67,6 +73,12 @@ export const make = Effect.fn("OdooBridge.make")(function* (options: Options) {
     return yield* checkContractRequest(client, settings);
   });
 
+  const readImage = Effect.fn("OdooBridge.readImage")(function* (
+    integrationKey: OdooIntegrationKey,
+  ) {
+    return yield* readImageRequest(client, settings, integrationKey);
+  });
+
   const readInvoices = Effect.fn("OdooBridge.readInvoices")(function* (orderId: string) {
     return yield* readInvoicesRequest(client, settings, orderId);
   });
@@ -81,7 +93,7 @@ export const make = Effect.fn("OdooBridge.make")(function* (options: Options) {
     return yield* sendRequest(client, settings, operation);
   });
 
-  return Service.of({ checkContract, readCatalogBatch, readInvoices, readStock, send });
+  return Service.of({ checkContract, readCatalogBatch, readImage, readInvoices, readStock, send });
 });
 
 export const layer = (
@@ -120,6 +132,11 @@ export const readCatalogBatch = (
   input?: CatalogBatchInput,
 ): Effect.Effect<CatalogBatch, ReadCatalogBatchError, Service> =>
   Effect.flatMap(Service, (bridge) => bridge.readCatalogBatch(input));
+
+export const readImage = (
+  integrationKey: OdooIntegrationKey,
+): Effect.Effect<Image, ReadImageError, Service> =>
+  Effect.flatMap(Service, (bridge) => bridge.readImage(integrationKey));
 
 export const readInvoices = (
   orderId: string,
