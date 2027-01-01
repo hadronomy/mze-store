@@ -4,12 +4,16 @@ import {
   validateAndTransformBody,
   validateAndTransformQuery,
 } from "@medusajs/framework/http";
+import { guard } from "~/access/guard";
+import { onlyTheBell, onlyWhatTheySee } from "~/access/narrow";
 import {
   CatalogLogQuerySchema,
   StartCatalogImportSchema,
 } from "~/api/admin/catalog/imports/schema";
 import { EditInformationSchema } from "~/api/admin/catalog/information/schema";
+import { PublishSchema } from "~/api/admin/catalog/publishing/schema";
 import { SaveAttributeRolesSchema } from "~/api/admin/catalog/roles/schema";
+import { SavePauseSchema } from "~/api/admin/checkout/pause/schema";
 import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
 import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
 import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
@@ -24,6 +28,20 @@ import { TaxRateChangeListQuerySchema } from "~/modules/tax-rate-audit/schema";
 
 export default defineMiddlewares({
   routes: [
+    // Without a method, Medusa runs it before all the others. It must see every request.
+    { matcher: "/admin", middlewares: [guard] },
+    { matcher: "/admin/notifications", methods: ["GET"], middlewares: [onlyTheBell] },
+    { matcher: "/admin/search", methods: ["GET"], middlewares: [onlyWhatTheySee] },
+    {
+      matcher: "/admin/catalog/publishing",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(PublishSchema)],
+    },
+    {
+      matcher: "/admin/checkout/pause",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SavePauseSchema)],
+    },
     {
       matcher: "/store/search",
       middlewares: [configureStoreSearch({ allowed_indexes: { product: true } })],

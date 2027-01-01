@@ -147,6 +147,9 @@ export default defineConfig({
       resolve: "./src/modules/tax-rate-audit",
     },
     {
+      resolve: "./src/modules/access",
+    },
+    {
       resolve: "./src/modules/catalog",
     },
     {
