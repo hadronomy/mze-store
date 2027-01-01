@@ -2,7 +2,8 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { z } from "@medusajs/framework/zod";
 import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import type { LogResponse } from "~/api/admin/catalog/types";
+import type { CatalogProductResponse, LogResponse } from "~/api/admin/catalog/types";
+import type { OdooResponse } from "~/api/admin/odoo/types";
 import { allowIncomplete } from "~/catalog/publishing";
 import { readCheckout } from "~/checkout/read-settings";
 import { CATALOG_MODULE } from "~/modules/catalog";
@@ -12,8 +13,9 @@ import { seedTerritoryProbe } from "~/territory/probe";
 import { seedTerritory } from "~/territory/seed";
 import type { SeededTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
-import { odooItem, odooTaxes, startOdoo } from "../utils/odoo";
+import { FISCAL_POSITIONS, odooItem, odooTaxes, startOdoo } from "../utils/odoo";
 import { signInAsOperator } from "../utils/operator";
+import { createSoap, IN_MADRID, IN_TENERIFE, shopperOf } from "../utils/shopper";
 import { until } from "../utils/until";
 
 jest.setTimeout(120 * 1000);
@@ -135,6 +137,88 @@ medusaIntegrationTestRunner({
       expect(await importNow()).toMatchObject({ state: "done", updated: 1 });
       expect(await pricesOf(id)).toEqual({ "es-gc": 10.3, "es-tf": 10.3, "es-m": 11 });
       expect(await importNow()).toMatchObject({ updated: 0, unchanged: 1 });
+    });
+
+    it("tells an Operator what a Shopper pays in each zone", async () => {
+      const priced = async (id: string) => {
+        const { data } = await api.get(`/admin/catalog/products/${id}`, operator);
+        const response: CatalogProductResponse = data;
+
+        return response.shopper_prices;
+      };
+      const { id } = await sell(3, 10);
+      expect(await priced(id)).toEqual([
+        {
+          place: "Canarias",
+          price: { tax: { name: "IGIC", percent: 3 }, lowest: 10.3, highest: 10.3 },
+        },
+        {
+          place: "Peninsula and Baleares",
+          price: { tax: { name: "IVA", percent: 10 }, lowest: 11, highest: 11 },
+        },
+      ]);
+
+      odoo.fiscalPositions = FISCAL_POSITIONS.slice(0, 1);
+      await importNow();
+      expect(await priced(id)).toEqual([
+        {
+          place: "Canarias",
+          price: { tax: { name: "IGIC", percent: 3 }, lowest: 10.3, highest: 10.3 },
+        },
+        { place: "Peninsula and Baleares", price: null },
+      ]);
+    });
+
+    it("takes no Order for a Province without a tax, and says so", async () => {
+      await sell(7, 21);
+      const shop = shopperOf(
+        api.defaults.baseURL ?? "",
+        seeded,
+        await createSoap(getContainer(), seeded),
+        publishableKey,
+      );
+      const refused = {
+        status: 400,
+        message: expect.stringContaining("needs a Province where the shop can sell"),
+      };
+      const payFor = async (address: typeof IN_MADRID, how: string) => {
+        const { id } = await shop.fillCart(address);
+        await shop.choose(id, how);
+
+        return shop.startPayment(id);
+      };
+      const gaps = async () => {
+        const { data } = await api.get("/admin/odoo", operator);
+        const response: OdooResponse = data;
+
+        return response.tax_gaps;
+      };
+      expect(await gaps()).toEqual([]);
+      // A Cart that passes our check stops at Stripe, which this suite does not start.
+      await expect(payFor(IN_MADRID, "Envío a domicilio")).rejects.not.toMatchObject(refused);
+
+      odoo.fiscalPositions = FISCAL_POSITIONS.slice(0, 1);
+      await importNow();
+      expect(await gaps()).toEqual([{ reason: "no rule", places: ["Peninsula and Baleares"] }]);
+      const { no_delivery_to: closed } = await shop.checkout();
+      expect(closed).toContain("es-m");
+      expect(closed).not.toContain("es-tf");
+      await expect(payFor(IN_MADRID, "Envío a domicilio")).rejects.toMatchObject(refused);
+      await expect(payFor(IN_TENERIFE, "Envío a domicilio")).rejects.not.toMatchObject(refused);
+
+      odoo.fiscalPositions = FISCAL_POSITIONS;
+      odoo.deliveryTaxes = [];
+      await importNow();
+      expect(await gaps()).toEqual([
+        { reason: "no delivery tax", places: ["Canarias", "Peninsula and Baleares"] },
+      ]);
+      await expect(payFor(IN_TENERIFE, "Envío a domicilio")).rejects.toMatchObject(refused);
+      await expect(payFor(IN_TENERIFE, "Recogida en la tienda")).rejects.not.toMatchObject(refused);
+
+      odoo.deliveryTaxes = odooTaxes(7, 21);
+      await importNow();
+      expect(await gaps()).toEqual([]);
+      expect((await shop.checkout()).no_delivery_to).toEqual([]);
     });
 
     it("keeps the price of a delivery when its tax changes", async () => {

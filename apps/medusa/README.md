@@ -187,6 +187,11 @@ Do not use **Settings → Locations & Shipping** for the areas of a zone. That p
 knows only countries, so the server refuses what it saves. See
 [ADR-0041](../../docs/adr/0041-one-page-owns-what-the-checkout-offers.md).
 
+A zone can say **Closed, because Odoo has no tax for it**. The checkout then refuses a
+payment there, and **Settings → Odoo** says what to correct. `GET /store/checkout` lists
+these Provinces in `no_delivery_to`, so the storefront can tell a Shopper in time. The
+zone opens alone with the next import after the correction.
+
 ## The Catalog page
 
 **Products > Catalog** in the admin brings Odoo into the shop. The top of the

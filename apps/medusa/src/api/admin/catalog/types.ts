@@ -113,6 +113,19 @@ export interface PreviewResponse {
   readonly problems: Problems;
 }
 
+/** What a Shopper pays in one place, with the tax inside. */
+export interface ShopperPrice {
+  /** A Service Zone, or the Provinces of it with this tax. */
+  readonly place: string;
+  /** `null` where Odoo has no tax, so the shop sells nothing. */
+  readonly price: {
+    readonly tax: { readonly name: string; readonly percent: number };
+    /** The cheapest Variant and the most expensive one. */
+    readonly lowest: number;
+    readonly highest: number;
+  } | null;
+}
+
 export interface CatalogProductResponse {
   readonly currency_code: string;
   readonly is_in_odoo: boolean;
@@ -120,4 +133,6 @@ export interface CatalogProductResponse {
   readonly missing: ReadonlyArray<string>;
   readonly waiting: ReadonlyArray<WaitingPrice>;
   readonly waits_to_leave: boolean;
+  /** Nothing while no Variant has a price. */
+  readonly shopper_prices: ReadonlyArray<ShopperPrice>;
 }

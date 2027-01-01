@@ -5,8 +5,12 @@ import type {
   OrdersStatus,
   StockStatus,
   Stretch,
+  TaxGap,
 } from "~/api/admin/odoo/types";
 import { readOperators } from "~/catalog/operators";
+import { readCheckout } from "~/checkout/read-settings";
+import { placesOf } from "~/checkout/settings";
+import { readUntaxed } from "~/checkout/untaxed";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { ODOO_MODULE } from "~/modules/odoo";
@@ -25,12 +29,13 @@ export async function readOdoo(container: MedusaContainer): Promise<OdooResponse
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
   const now = new Date();
   const from = new Date(now.getTime() - DAY_MS);
-  const [contacts, changes, latestImport, stock, orders] = await Promise.all([
+  const [contacts, changes, latestImport, stock, orders, gaps] = await Promise.all([
     odoo.contactsSince(from),
     catalog.changesSince(from),
     catalog.latestImport(),
     describeStock(container, now),
     describeOrders(container, now),
+    describeTaxGaps(container),
   ]);
   const status = await describeStatus(
     container,
@@ -46,6 +51,7 @@ export async function readOdoo(container: MedusaContainer): Promise<OdooResponse
     latest_change: changes.latest,
     stock,
     orders,
+    tax_gaps: gaps,
     day: {
       from: from.toISOString(),
       until: now.toISOString(),
@@ -107,6 +113,24 @@ async function describeOrders(container: MedusaContainer, now: Date): Promise<Or
     waiting_count: new Set(waiting.map(({ order_id: id }) => id)).size,
     problems: problems.map(({ orderId, title, reason }) => ({ order_id: orderId, title, reason })),
   };
+}
+
+/** The Untaxed Provinces where the shop wants to deliver. */
+async function describeTaxGaps(container: MedusaContainer): Promise<ReadonlyArray<TaxGap>> {
+  const untaxed = await readUntaxed(container);
+  if (untaxed.length === 0) {
+    return [];
+  }
+  const { response } = await readCheckout(container);
+
+  return [...Map.groupBy(untaxed, ({ reason }) => reason)].flatMap(([reason, group]) => {
+    const places = placesOf(
+      response.settings.zones,
+      group.map(({ province }) => province),
+    );
+
+    return places.length === 0 ? [] : { reason, places };
+  });
 }
 
 async function describeStatus(

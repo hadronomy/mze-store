@@ -8,6 +8,7 @@ import { CURRENCY } from "~/territory/spain";
 import { readPause } from "./pause";
 import { withTax, zoneTax } from "./settings";
 import type { CheckoutSettingsResponse, ProvinceTax, Rate } from "./settings";
+import { readUntaxed } from "./untaxed";
 
 const Text = z.string().nullish();
 
@@ -139,7 +140,7 @@ async function readTaxes(container: MedusaContainer): Promise<ReadonlyArray<Prov
 
 /** Reads what an Operator decides about the checkout, from the rows that Medusa charges with. */
 export async function readCheckout(container: MedusaContainer): Promise<Checkout> {
-  const [{ data }, taxes, { pause }] = await Promise.all([
+  const [{ data }, taxes, untaxed, { pause }] = await Promise.all([
     container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "fulfillment_set",
       fields: [
@@ -158,6 +159,7 @@ export async function readCheckout(container: MedusaContainer): Promise<Checkout
       ],
     }),
     readTaxes(container),
+    readUntaxed(container),
     readPause(container),
   ]);
   const sets = z.array(StoredSet).parse(data);
@@ -210,6 +212,7 @@ export async function readCheckout(container: MedusaContainer): Promise<Checkout
       pause,
     },
     taxes,
+    untaxed,
     pickup_provinces: pickupZone ? provincesOf(pickupZone) : [],
     other_options: zones.flatMap(({ zone, options, rates }) =>
       options.flatMap(({ name }, index) => (rates[index] ? [] : [`${name} (${zone.name})`])),
