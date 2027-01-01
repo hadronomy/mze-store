@@ -109,6 +109,9 @@ export default defineConfig({
       resolve: "./src/modules/catalog",
     },
     {
+      resolve: "./src/modules/information",
+    },
+    {
       resolve: "./src/modules/odoo",
       options: {
         connection: {

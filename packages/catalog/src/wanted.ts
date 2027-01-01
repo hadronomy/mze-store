@@ -1,10 +1,10 @@
 import { Array, HashMap, HashSet, Option, Result, Struct } from "effect";
+import * as Information from "./information";
 import * as Lines from "./lines";
 import { Listing, Product, Variant } from "./listing";
 import type { ListingChange, Listings, Price, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
 import * as Relation from "./relation";
-import type { Rules } from "./tax";
 
 /** One Product that an import cannot take, and why. */
 export interface Problem {
@@ -18,7 +18,7 @@ export interface Input {
   readonly sold: ReadonlyArray<Offer.Identified>;
   /** What Odoo sells, and nobody can arrange. Its Products stay as they are. */
   readonly refused: ReadonlyArray<Problem>;
-  readonly rules: Rules;
+  readonly book: Offer.Book;
   /** Every Product that came from Odoo, sold or not, and its Odoo ID. An import leaves the others alone. */
   readonly imported: ReadonlyMap<ProductId, number>;
   /** The Variants in open Orders. */
@@ -53,7 +53,7 @@ export const from = ({
   live,
   sold,
   refused,
-  rules,
+  book,
   imported,
   ordered,
   approved,
@@ -62,7 +62,7 @@ export const from = ({
   const shelf = new Map(Offer.all(live).map((offer) => [offer.product.id, offer]));
   const candidates = sold.map((identified): Candidate => {
     const now = shelf.get(identified.id);
-    const next = Offer.make(identified, rules).pipe(
+    const next = Offer.make(identified, book).pipe(
       Result.map((offer) => (now ? keepingOperatorsPart(now, offer, approved) : offer)),
       Result.flatMap((offer) =>
         keepingOrders(
@@ -145,8 +145,7 @@ export const undo = ({ live, change, ordered, odooIds, renewed }: UndoInput): De
     const before: Offer.Offer = {
       product: Option.match(HashMap.get(change.Product, id), {
         onNone: () => now.product,
-        onSome: (edit) =>
-          Struct.assign(productBefore(edit), Struct.pick(now.product, ["title", "status"])),
+        onSome: (edit) => keepingOwn(now.product, productBefore(edit)),
       }),
       variants: [
         ...now.variants.flatMap((variant) =>
@@ -258,7 +257,14 @@ const refusals = (
   );
 };
 
-/** The Operator owns the title and the status, and approves what a Published Product costs. */
+/** Everything of `next`, except for what an Operator decides about a Product or wrote on it. */
+const keepingOwn = (now: Product, next: Product): Product => ({
+  ...Struct.omit(next, Information.fields),
+  ...Information.follow(now, next.odoo),
+  status: now.status,
+});
+
+/** The Operator owns what they wrote and the status, and approves what a Published Product costs. */
 const keepingOperatorsPart = (
   now: Offer.Offer,
   { product, variants }: Offer.Offer,
@@ -266,7 +272,7 @@ const keepingOperatorsPart = (
 ): Offer.Offer => {
   const live = new Map(now.variants.map((variant) => [variant.id, variant]));
   return {
-    product: Struct.assign(product, Struct.pick(now.product, ["title", "status"])),
+    product: keepingOwn(now.product, product),
     variants:
       now.product.status === "published"
         ? variants.map((variant) =>

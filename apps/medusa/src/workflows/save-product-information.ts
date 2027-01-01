@@ -1,0 +1,56 @@
+import type { WorkflowData } from "@medusajs/framework/workflows-sdk";
+import { createStep, createWorkflow, StepResponse } from "@medusajs/framework/workflows-sdk";
+import { INFORMATION_MODULE } from "~/modules/information";
+import type { InformationModuleService } from "~/modules/information";
+import type { StoredBrand, StoredInformation } from "~/modules/information/service";
+
+const saveInformationStep = createStep(
+  "save-product-information",
+  async (records: ReadonlyArray<StoredInformation>, { container }) => {
+    const information = container.resolve<InformationModuleService>(INFORMATION_MODULE);
+    const products = records.map(({ product_id }) => product_id);
+    const before = await information.listProductInformations({ product_id: products });
+    await information.writeInformation(records);
+
+    return new StepResponse(undefined, { before, products });
+  },
+  async (saved, { container }) => {
+    if (!saved) {
+      return;
+    }
+    const { before, products } = saved;
+    const information = container.resolve<InformationModuleService>(INFORMATION_MODULE);
+    const existed = new Set(before.map(({ product_id }) => product_id));
+    const added = await information.listProductInformations(
+      { product_id: products.filter((id) => !existed.has(id)) },
+      { select: ["id"] },
+    );
+    await information.deleteProductInformations(added.map(({ id }) => id));
+    await information.writeInformation(before);
+  },
+);
+
+/** Saves what the shop knows about Products, and Medusa has no field for. */
+export const saveProductInformationWorkflow = createWorkflow(
+  "save-product-information",
+  (records: WorkflowData<ReadonlyArray<StoredInformation>>) => {
+    saveInformationStep(records);
+  },
+);
+
+const bringBrandsStep = createStep(
+  "bring-supplier-brands",
+  async (brands: ReadonlyArray<StoredBrand>, { container }) => {
+    await container.resolve<InformationModuleService>(INFORMATION_MODULE).bringBrands(brands);
+
+    return new StepResponse(undefined);
+  },
+);
+
+/** Brings the list of Supplier Brands from Odoo. */
+export const bringSupplierBrandsWorkflow = createWorkflow(
+  "bring-supplier-brands",
+  (brands: WorkflowData<ReadonlyArray<StoredBrand>>) => {
+    bringBrandsStep(brands);
+  },
+);

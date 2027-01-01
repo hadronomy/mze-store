@@ -152,6 +152,10 @@ _Avoid_: pending removal, soft delete, orphan
 The pair of one Odoo record and the one Medusa record that stands for it.
 _Avoid_: link, external ID, reference
 
+**Own value**:
+A title, a text or a Supplier Brand that an Operator wrote, and that differs from what Odoo says. An import leaves it alone. Every other value follows Odoo.
+_Avoid_: override, manual value, locked field
+
 **Attribute Role**:
 What one attribute of an Odoo Product is in the shop. An Operator decides it for each Product. It is one of three: **Own Product** (each value is a Product with its own page), **Choice** (a Shopper selects a value on the page) or **Heading** (it groups the values of a Choice, such as the finish above the colours of a lipstick).
 _Avoid_: split rule, attribute type, variant mode
@@ -230,7 +234,7 @@ _Avoid_: oversell, backorder, conflict
 Four words that all sound like "how it looks" and mean four separate things.
 
 **Supplier Brand**:
-A manufacturer whose goods the shop resells — Khadi, Organic India, Dr. Hauschka. A Shopper filters by it, so it is a facet, not decoration. Never shortened to "brand" on its own: that word alone means the shop's own identity.
+A manufacturer whose goods the shop resells — Khadi, Organic India, Dr. Hauschka. A Shopper filters by it, so it is a facet, not decoration. Never shortened to "brand" on its own: that word alone means the shop's own identity. The list of them is in Odoo.
 _Avoid_: brand, vendor, maker, marca
 
 **Surface**:

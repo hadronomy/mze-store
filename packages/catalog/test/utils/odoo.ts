@@ -7,6 +7,8 @@ const WRITTEN_AT = "2026-08-08T11:40:28Z";
 const keyOf = (group: string, id: number) =>
   `00000000-0000-4000-${group}-${String(id).padStart(12, "0")}`;
 
+export const brandKey = (id: number) => keyOf("a000", id);
+
 /** What a test says about a Variant. `values` lists its attribute values, such as `{ Size: "250 ml" }`. */
 export interface VariantSketch {
   readonly id: number;
@@ -19,6 +21,9 @@ export interface VariantSketch {
 export interface ProductSketch {
   readonly id: number;
   readonly name?: string;
+  readonly description?: string;
+  /** Which `brandKey` it has. */
+  readonly brand?: number;
   readonly sold?: boolean;
   /** Value to its colour. */
   readonly colors?: Readonly<Record<string, string>>;
@@ -75,6 +80,8 @@ const mapNonEmpty = <A, B>(all: ReadonlyArray<A>, f: (one: A) => B): readonly [B
 export const itemOf = ({
   id,
   name = `Product ${id}`,
+  description,
+  brand,
   sold = true,
   colors = {},
   taxes = [],
@@ -100,7 +107,7 @@ export const itemOf = ({
           variant_creation_mode: "always",
         };
       }),
-      description: null,
+      description: description ?? null,
       id,
       integration_key: keyOf("8000", id),
       image: null,
@@ -108,7 +115,7 @@ export const itemOf = ({
       name,
       position_taxes: positionTaxes,
       sale_ok: true,
-      supplier_brand: null,
+      supplier_brand: brand === undefined ? null : brandKey(brand),
       taxes,
       write_date: WRITTEN_AT,
     },

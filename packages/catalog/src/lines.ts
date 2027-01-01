@@ -12,6 +12,10 @@ export const Kind = Schema.Literals([
   "came back",
   "new Variant",
   "removed Variant",
+  "title",
+  /** Too long for a line, so it has no values. */
+  "text",
+  "Supplier Brand",
   "options",
   "SKU",
   "barcode",
@@ -131,6 +135,16 @@ const linesOfFate = (fate: Fate): ReadonlyArray<Line> => {
   }
 };
 
+const linesOfInformation = Relation.Edit(Product).match({
+  Added: (): ReadonlyArray<Line> => [],
+  Changed: ({ before, after }): ReadonlyArray<Line> => [
+    ...changed("title", before.title, after.title),
+    ...(before.text === after.text ? [] : [{ kind: "text" } as const]),
+    ...changed("Supplier Brand", before.supplierBrand?.name, after.supplierBrand?.name),
+  ],
+  Removed: (): ReadonlyArray<Line> => [],
+});
+
 const taxOf = ({ taxes }: Product) => (taxes === undefined ? undefined : Taxes.titleOf(taxes));
 const linesOfTax = Relation.Edit(Product).match({
   Added: (): ReadonlyArray<Line> => [],
@@ -186,7 +200,10 @@ export const of = (change: ListingChange): ReadonlyArray<Group> => {
 
     const lines = [
       ...linesOfFate(fate),
-      ...Option.match(own, { onNone: () => [], onSome: (edit) => linesOfTax(edit) }),
+      ...Option.match(own, {
+        onNone: () => [],
+        onSome: (edit) => [...linesOfInformation(edit), ...linesOfTax(edit)],
+      }),
       ...edits
         .map((edit) => ({ edit, variant: nameOf(variantOf(edit)) }))
         .toSorted((one, other) => byTitle(one.variant, other.variant))

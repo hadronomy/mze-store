@@ -1,11 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Equal, HashMap, HashSet, Option, Ref, Result, Schema } from "effect";
 import * as Import from "~/import";
+import * as Information from "~/information";
 import * as Lines from "~/lines";
 import { Listing, Product, ProductId, SalesChannelId, Sku, Variant, VariantId } from "~/listing";
 import type { Listings, Proposal } from "~/listing";
 import * as Offer from "~/offer";
-import { CANARY, IGIC, PENINSULA, itemOf, rolesOf, taxed } from "./utils/odoo";
+import { brandKey, CANARY, IGIC, PENINSULA, itemOf, rolesOf, taxed } from "./utils/odoo";
 import type { ProductSketch } from "./utils/odoo";
 import { makeWorld } from "./utils/shop";
 
@@ -24,6 +25,26 @@ const world = Effect.gen(function* () {
     yield* all.store.write({
       remove: { Product: [], Variant: [] },
       put: { Product: [{ ...found, status: "published", title: `${title}!` }], Variant: [] },
+      next: live,
+    } as never);
+  });
+
+  /** The same on every Product. `undefined` takes a field away. */
+  const write = Effect.fnUntraced(function* (own: {
+    readonly title?: string;
+    readonly text?: string | undefined;
+    readonly supplierBrand?: Information.SupplierBrand | undefined;
+  }) {
+    const live = yield* all.store.read;
+    const Product = HashMap.toValues(live.Product).map(
+      (product) =>
+        Object.fromEntries(
+          Object.entries({ ...product, ...own }).filter(([, value]) => value !== undefined),
+        ) as never,
+    );
+    yield* all.store.write({
+      remove: { Product: [], Variant: [] },
+      put: { Product, Variant: [] },
       next: live,
     } as never);
   });
@@ -62,7 +83,120 @@ const world = Effect.gen(function* () {
     Effect.provide(all.layer),
   );
 
-  return { ...all, importFrom, approve, takeOut, proposals, publish, decide, log, undo };
+  return { ...all, importFrom, approve, takeOut, proposals, publish, write, decide, log, undo };
+});
+
+describe("Information", () => {
+  const product = (said: Partial<ProductSketch>) => ({
+    id: 1,
+    variants: [{ id: 10 }] as const,
+    ...said,
+  });
+  const brands = (florsol = "Florsol") => ({
+    supplier_brands: [
+      { integration_key: brandKey(1), name: florsol },
+      { integration_key: brandKey(2), name: "Luna" },
+    ],
+  });
+  const shown = ({ store }: Effect.Success<typeof world>) =>
+    Effect.map(store.read, ({ Product }) =>
+      HashMap.toValues(Product).map(({ title, text, supplierBrand }) => [
+        title,
+        text,
+        supplierBrand?.name,
+      ]),
+    );
+  const luna = { id: Information.SupplierBrandId.make(`sbrand_${brandKey(2)}`), name: "Luna" };
+
+  it.effect("follows Odoo, and says so in the log", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* all.importFrom(product({ name: "Aloe", description: "Soft.", brand: 1 }));
+      expect(yield* shown(all)).toEqual([["Aloe", "Soft.", "Florsol"]]);
+
+      yield* all.importFrom(product({ name: "Aloe vera", description: " ", brand: 2 }));
+      expect(yield* shown(all)).toEqual([["Aloe vera", undefined, "Luna"]]);
+      expect(yield* all.log).toEqual([
+        "Aloe vera title Aloe → Aloe vera",
+        "Aloe vera text →",
+        "Aloe vera Supplier Brand Florsol → Luna",
+      ]);
+
+      yield* all.undo;
+      expect(yield* shown(all)).toEqual([["Aloe", "Soft.", "Florsol"]]);
+    }),
+  );
+
+  it.effect("keeps what an Operator wrote, until Odoo says the same", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* all.importFrom(product({ name: "Aloe", description: "Soft.", brand: 1 }));
+      yield* all.write({ title: "My aloe", supplierBrand: luna });
+
+      const report = yield* all.importFrom(
+        product({ name: "ALOE", description: "New.", brand: 1 }),
+      );
+      expect(report).toMatchObject({ updated: 1 });
+      expect(yield* shown(all)).toEqual([["My aloe", "New.", "Luna"]]);
+
+      // Only Odoo has other words, so an Operator has nothing to read.
+      expect(
+        yield* all.importFrom(product({ name: "ALOE 1", description: "New.", brand: 1 })),
+      ).toMatchObject({ updated: 0, unchanged: 1 });
+
+      yield* all.importFrom(product({ name: "My aloe", description: "New.", brand: 2 }));
+      yield* all.importFrom(product({ name: "Aloe", description: "New.", brand: 1 }));
+      expect(yield* shown(all)).toEqual([["Aloe", "New.", "Florsol"]]);
+    }),
+  );
+
+  it.effect("leaves a text empty that an Operator took away", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* all.importFrom(product({ name: "Aloe", description: "Soft." }));
+      yield* all.write({ text: undefined });
+      yield* all.importFrom(product({ name: "Aloe", description: "Softer." }));
+
+      expect(yield* shown(all)).toEqual([["Aloe", undefined, undefined]]);
+    }),
+  );
+
+  it.effect("gives a brand its new name everywhere", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* all.importFrom(product({ brand: 1 }));
+      yield* Ref.set(all.answer, brands("Flor de Sol"));
+      yield* all.importFrom(product({ brand: 1 }));
+
+      expect(yield* all.log).toEqual(["Product 1 Supplier Brand Florsol → Flor de Sol"]);
+      expect((yield* Ref.get(all.followed))!.supplierBrands.map(({ name }) => name)).toEqual([
+        "Flor de Sol",
+        "Luna",
+      ]);
+    }),
+  );
+
+  const Word = Schema.Literals(["", "a", "b", "c"]);
+  const Event = Schema.Struct({ by: Schema.Literals(["Odoo", "Operator"]), says: Word });
+  it.prop("is two layers, of which the Operator's wins", [Schema.Array(Event)], ([events]) => {
+    const textOf = (says: string) => (says === "" ? null : { text: says });
+    let now: Information.Information = { title: "Aloe", odoo: {} };
+    const layers = { odoo: "", own: undefined as string | undefined };
+    for (const { by, says } of events) {
+      if (by === "Odoo") {
+        now = Information.follow(now, textOf(says) ?? {});
+        layers.odoo = says;
+      } else {
+        now = { title: now.title, odoo: now.odoo, ...textOf(says) };
+        layers.own = says;
+      }
+      if (layers.own === layers.odoo) {
+        layers.own = undefined;
+      }
+      expect(now.text ?? "").toBe(layers.own ?? layers.odoo);
+      expect(Information.isOwn(now, "text")).toBe(layers.own !== undefined);
+    }
+  });
 });
 
 describe("Taxes", () => {
@@ -650,6 +784,7 @@ describe("Import", () => {
         status: "published",
         channel: SalesChannelId.make("web"),
         options: { Form: ["Default"] },
+        odoo: {},
       });
       const variant = Variant.make({
         id: VariantId.make("by-hand"),
@@ -705,6 +840,8 @@ describe("Import", () => {
 
 const Sketch = Schema.Struct({
   sold: Schema.Boolean,
+  description: Schema.Literals(["", "One.", "Two."]),
+  brand: Schema.NullOr(Schema.Literals([1, 2])),
   isDivided: Schema.Boolean,
   variants: Schema.Array(
     Schema.Struct({
@@ -727,11 +864,13 @@ const History = Schema.Array(Catalog).check(Schema.isMinLength(1), Schema.isMaxL
 
 const productsOf = (catalog: typeof Catalog.Type): ReadonlyArray<ProductSketch> =>
   ([1, 2, 3] as const).map((id) => {
-    const { sold, variants } = catalog[id];
+    const { sold, description, brand, variants } = catalog[id];
     const slots = [...new Map(variants.map((variant) => [variant.slot, variant])).values()];
     return {
       id,
       sold,
+      description,
+      ...(brand === null ? null : { brand }),
       variants: slots.map(({ slot, ...variant }) => ({
         ...variant,
         id: id * 10 + slot,

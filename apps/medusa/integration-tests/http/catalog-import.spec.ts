@@ -647,8 +647,8 @@ medusaIntegrationTestRunner({
         await publish(cream.id);
         await api.post(`/admin/products/${(await productOf(133)).id}`, WRITTEN, operator);
         await importFrom(
-          odooItem(132, {}, [odooVariant(1320, { price: "0.00" })]),
-          odooItem(133),
+          odooItem(132, { name: "Cream" }, [odooVariant(1320, { price: "0.00" })]),
+          odooItem(133, { name: "Draft" }),
           odooItem(134),
           odooItem(135, {}, [odooVariant(1350), odooVariant(1351)]),
         );
@@ -679,7 +679,7 @@ medusaIntegrationTestRunner({
 
         await approve({ variant_id: cream.variants["SKU-1320"]?.id, price: null });
         await finishedImport();
-        await importFrom(odooItem(132, {}, [odooVariant(1320, { price: "10.00" })]));
+        await importFrom(odooItem(132, { name: "Cream" }, [odooVariant(1320, { price: "10.00" })]));
         for (const kind of ["price", "new Variant"]) {
           expect(await read(`?kind=${kind}`)).toMatchObject({
             waiting: [{ product_title: "Cream", before: null, after: 10 }],

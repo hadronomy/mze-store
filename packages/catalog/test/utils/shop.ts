@@ -8,15 +8,19 @@ import type * as Relation from "~/relation";
 import type { Roles } from "~/roles";
 import * as Shop from "~/shop";
 import { Place } from "~/tax";
-import type { Rules } from "~/tax";
-import { EMPTY_BATCH } from "./odoo";
+import { brandKey, EMPTY_BATCH } from "./odoo";
 
 /** Odoo, the shop and the history, in memory. The shop refuses a taken name at every row. */
 export const makeWorld = Effect.gen(function* () {
   const store = yield* Listing.memory;
   const items = yield* Ref.make<ReadonlyArray<CatalogItem>>([]);
-  const answer = yield* Ref.make<Partial<CatalogBatchEncoded>>({});
-  const followed = yield* Ref.make<Pick<Rules, "delivery" | "untaxed"> | undefined>(undefined);
+  const answer = yield* Ref.make<Partial<CatalogBatchEncoded>>({
+    supplier_brands: [
+      { integration_key: brandKey(1), name: "Florsol" },
+      { integration_key: brandKey(2), name: "Luna" },
+    ],
+  });
+  const followed = yield* Ref.make<Shop.Common | undefined>(undefined);
   const changes = yield* Ref.make<ReadonlyArray<ListingChange>>([]);
   const mappings = yield* Ref.make<ReadonlyMap<string, History.Mapping>>(new Map());
   const roles = yield* Ref.make<ReadonlyMap<string, Roles>>(new Map());
@@ -46,7 +50,7 @@ export const makeWorld = Effect.gen(function* () {
         { place: Place.make("es-gc"), provinces: ["es-gc"] },
         { place: Place.make("es-tf"), provinces: ["es-tf"] },
       ],
-      follow: ({ delivery, untaxed }) => Ref.set(followed, { delivery, untaxed }),
+      follow: (common) => Ref.set(followed, common),
       ordered: Ref.get(ordered),
       nextProductId: Effect.map(next, (n) => ProductId.make(`prod_${n}`)),
       nextVariantId: Effect.map(next, (n) => VariantId.make(`variant_${n}`)),

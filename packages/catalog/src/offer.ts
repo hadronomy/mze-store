@@ -1,5 +1,6 @@
 import type { CatalogItem, CatalogVariant } from "@mze-store/odoo-bridge";
 import { Array, Equal, HashMap, Record, Result } from "effect";
+import type { SupplierBrand } from "./information";
 import { Barcode, Sku, Variant } from "./listing";
 import type { Choice, Listings, Product, ProductId, SalesChannelId, VariantId } from "./listing";
 import { withoutTax } from "./price";
@@ -73,13 +74,20 @@ export const factsOf = (item: CatalogItem): Facts => ({
   })),
 });
 
+/** What Odoo says about all its Products. */
+export interface Book {
+  readonly rules: Taxes.Rules;
+  /** By Integration Key. */
+  readonly supplierBrands: ReadonlyMap<string, SupplierBrand>;
+}
+
 /**
  * Reads one part of an Odoo Product as the shop would sell it. A failure says
  * what to correct in Odoo.
  */
 export const make = (
   { id, channel, item: { template }, part, variants: identified }: Identified,
-  rules: Taxes.Rules,
+  { rules, supplierBrands }: Book,
 ): Result.Result<Offer, string> =>
   Result.gen(function* () {
     const taxes = yield* Taxes.classOf(rules, template);
@@ -109,10 +117,20 @@ export const make = (
       ),
     );
 
+    const text = template.description?.trim();
+    const supplierBrand =
+      template.supplierBrand === null ? undefined : supplierBrands.get(template.supplierBrand);
+    const odoo = {
+      title: [template.name, ...part.names].join(" "),
+      ...(text ? { text } : null),
+      ...(supplierBrand === undefined ? null : { supplierBrand }),
+    };
+
     return {
       product: {
         id,
-        title: [template.name, ...part.names].join(" "),
+        ...odoo,
+        odoo,
         status: "draft",
         channel,
         ...(taxes === undefined ? null : { taxes }),
