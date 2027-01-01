@@ -5,7 +5,9 @@ import { Offer } from "@mze-store/catalog";
 import { OperationRefused, OperationSchema } from "@mze-store/odoo-bridge";
 import type { Operation, OperationEncoded, OperationKind } from "@mze-store/odoo-bridge";
 import { Schema } from "effect";
+import { isDeepStrictEqual } from "node:util";
 import { AddressSchema, readShop } from "~/checkout/shop";
+import { BuyerMetadataSchema } from "~/checkout/tax-id";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import type { Sync } from "~/modules/odoo/service";
@@ -30,7 +32,7 @@ const Text = z.string().nullish();
 const Amount = z.coerce.number();
 const TaxLines = z.array(z.object({ rate: Amount }));
 
-const BuyerAddress = AddressSchema.extend({
+const PostalAddress = AddressSchema.extend({
   first_name: Text,
   last_name: Text,
   company: Text,
@@ -61,8 +63,8 @@ const PaidOrder = z.object({
       tax_lines: TaxLines,
     }),
   ),
-  shipping_address: BuyerAddress,
-  billing_address: BuyerAddress.nullish(),
+  shipping_address: PostalAddress,
+  billing_address: PostalAddress.extend({ metadata: BuyerMetadataSchema }).nullish(),
   payment_collections: z.array(
     z.object({
       payments: z.array(z.object({ id: z.string(), captured_at: z.coerce.date().nullish() })),
@@ -108,7 +110,7 @@ async function keysOf(container: MedusaContainer, variantIds: ReadonlyArray<stri
   };
 }
 
-const contactOf = (address: z.infer<typeof BuyerAddress>, email: string | null): Contact => ({
+const contactOf = (address: z.infer<typeof PostalAddress>, email: string | null): Contact => ({
   name: address.company || [address.first_name, address.last_name].filter(Boolean).join(" "),
   street: address.address_1 ?? "",
   street2: address.address_2 || null,
@@ -205,6 +207,12 @@ async function orderRequest(container: MedusaContainer, { key: id }: Sync): Prom
 
   const email = order.email ?? null;
   const home = contactOf(order.shipping_address, email);
+  const { billing_address: buyer } = order;
+  const customer = buyer
+    ? { ...contactOf(buyer, email), tax_id: buyer.metadata?.tax_id ?? null }
+    : home;
+  // Odoo keeps one contact for a buyer who also gets the Parcel, and two for others.
+  const isSamePlace = isDeepStrictEqual({ ...customer, tax_id: null }, home);
   const isPickup =
     (await readShop(container, order.shipping_methods[0]?.shipping_option_id ?? "")) !== undefined;
 
@@ -212,8 +220,8 @@ async function orderRequest(container: MedusaContainer, { key: id }: Sync): Prom
     id,
     number: String(order.display_id),
     currency: order.currency_code.toUpperCase(),
-    customer: order.billing_address ? contactOf(order.billing_address, email) : home,
-    deliver_to: isPickup ? null : home,
+    customer,
+    deliver_to: isPickup ? null : isSamePlace ? customer : home,
     lines: [first, ...rest],
     total: writeCents(cents.reduce((sum, amount) => sum + amount, 0)),
     payment: await describePayment(payment, payment.captured_at ?? new Date()),

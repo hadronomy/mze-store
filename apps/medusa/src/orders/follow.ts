@@ -82,6 +82,13 @@ async function nextDue(container: MedusaContainer): Promise<Sync | undefined> {
 
 const isRefusal = Schema.is(OperationRefused);
 
+/** An Order that the contract with Odoo does not allow stops by itself, and the others go on. */
+const check = (sync: Pick<Sync, "kind" | "request">) =>
+  Effect.try({
+    try: () => readOperation(sync),
+    catch: (error) => new OperationRefused({ code: "invalid", reason: messageOf(error) }),
+  });
+
 /** Saves the request before its first journey, so that every try says the same. */
 const operationOf = (container: MedusaContainer, sync: Sync) =>
   sync.request === null
@@ -90,12 +97,16 @@ const operationOf = (container: MedusaContainer, sync: Sync) =>
         catch: (error) =>
           isRefusal(error) ? error : new RequestNotReady({ message: messageOf(error) }),
       }).pipe(
-        Effect.tap((request) =>
+        Effect.bindTo("request"),
+        Effect.bind("operation", ({ request }) =>
+          check({ kind: sync.kind, request: { ...request } }),
+        ),
+        Effect.tap(({ request }) =>
           Effect.promise(() => odooOf(container).updateSyncRecords({ id: sync.id, request })),
         ),
-        Effect.map((request) => readOperation({ kind: sync.kind, request: { ...request } })),
+        Effect.map(({ operation }) => operation),
       )
-    : Effect.sync(() => readOperation(sync));
+    : check(sync);
 
 const accept = ({ sale, invoice }: Accepted) => ({
   state: "accepted" as const,

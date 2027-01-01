@@ -56,6 +56,13 @@ shows a rounded amount on each line. Medusa therefore gives the missing cents to
 that lost most of one, and sends each line with the tax inside. Odoo takes these amounts as
 they are. The Invoice is exactly what the Shopper paid.
 
+### The tax ID is optional
+
+A Shopper who wants a _factura completa_ gives a tax ID, for a person or a company. Medusa has
+no field for it, so it is `tax_id` in the metadata of the billing address. The checkout checks
+the control letter before the payment, because a wrong one stops the Invoice after it. Without a
+tax ID, Odoo makes a _factura simplificada_.
+
 ### A sold piece counts once
 
 Odoo takes the pieces of an Order out of its free stock as soon as it has the Order. Medusa has

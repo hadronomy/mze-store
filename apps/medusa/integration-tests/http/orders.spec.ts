@@ -73,8 +73,12 @@ medusaIntegrationTestRunner({
       quantity = 1,
       address: Address = IN_TENERIFE,
       option = "Envío a domicilio",
+      buyer?: Parameters<typeof shopper.billTo>[1],
     ) => {
       const { id } = await shopper.fillCart(address, quantity);
+      if (buyer) {
+        await shopper.billTo(id, buyer);
+      }
       await shopper.choose(id, option);
       await stripe.pay(String((await shopper.startPayment(id)).data.id));
       const bought = await shopper.complete(id);
@@ -198,6 +202,33 @@ medusaIntegrationTestRunner({
       expect(odoo.sales.operations).toMatchObject([
         { request: { deliver_to: null, lines: [{ total: "10.70" }, { total: "0.00" }] } },
         { request: { lines: [{ tax_rate: "21", total: "12.10" }, { tax_rate: "21" }] } },
+      ]);
+    });
+
+    it("names a company and its tax ID on the Invoice, and sends the Parcel to the Shopper", async () => {
+      const company = { company: "Herbolario Teide S.L.", address_1: "Calle Mayor 1" };
+      const both = { ...IN_TENERIFE, taxId: "12345678-z" };
+      const office = { ...IN_TENERIFE, ...company, taxId: " b58378431 " };
+      for (const buyer of [office, both]) {
+        const { id } = await buy(1, IN_TENERIFE, "Envío a domicilio", buyer);
+        await recordOf(id, "order", "accepted");
+      }
+
+      const shopperHome = { name: "Carmen Pérez", street: "Calle Ejemplo 12" };
+      expect(odoo.sales.operations).toMatchObject([
+        {
+          request: {
+            customer: { name: company.company, street: "Calle Mayor 1", tax_id: "B58378431" },
+            deliver_to: { ...shopperHome, tax_id: null },
+          },
+        },
+        {
+          // One person, so Odoo keeps one contact.
+          request: {
+            customer: { ...shopperHome, tax_id: "12345678Z" },
+            deliver_to: { ...shopperHome, tax_id: "12345678Z" },
+          },
+        },
       ]);
     });
 

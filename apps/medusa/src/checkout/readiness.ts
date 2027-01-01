@@ -2,22 +2,29 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { provinceCodeSchema, provinceOfPostalCode } from "@mze-store/territory/spain";
 import { readShop } from "./shop";
+import { BuyerMetadataSchema } from "./tax-id";
+
+interface Address {
+  readonly first_name?: string | null;
+  readonly last_name?: string | null;
+  readonly company?: string | null;
+  readonly address_1?: string | null;
+  readonly city?: string | null;
+  readonly postal_code?: string | null;
+  readonly province?: string | null;
+  readonly phone?: string | null;
+}
 
 /** The part of a Cart that decides if a Shopper can pay for it. */
 interface Candidate {
   readonly email?: string | null;
-  readonly shipping_address?: {
-    readonly first_name?: string | null;
-    readonly last_name?: string | null;
-    readonly address_1?: string | null;
-    readonly city?: string | null;
-    readonly postal_code?: string | null;
-    readonly province?: string | null;
-    readonly phone?: string | null;
-  } | null;
+  readonly shipping_address?: Address | null;
+  /** Whom the Invoice names, when that is not who gets the Order. */
+  readonly billing_address?: Address | null;
   readonly shipping_methods?: ReadonlyArray<unknown> | null;
   /** A carrier brings the Order. */
   readonly isDelivery: boolean;
+  readonly hasWrongTaxId: boolean;
 }
 
 const isWritten = (value: string | null | undefined) => Boolean(value?.trim());
@@ -54,6 +61,17 @@ const NEEDS = [
       !isDelivery || (address?.phone?.replaceAll(/\D/gu, "").length ?? 0) >= 9,
   },
   {
+    need: "a name and a full address for the Invoice",
+    isMet: ({ billing_address: buyer }) =>
+      !buyer ||
+      ((isWritten(buyer.company) || (isWritten(buyer.first_name) && isWritten(buyer.last_name))) &&
+        [buyer.address_1, buyer.city, buyer.postal_code].every(isWritten)),
+  },
+  {
+    need: "a correct tax ID, or none",
+    isMet: ({ hasWrongTaxId }) => !hasWrongTaxId,
+  },
+  {
     need: "a way to receive the Order",
     isMet: ({ shipping_methods: methods }) => Boolean(methods?.length),
   },
@@ -65,15 +83,23 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
 export async function refuseUnready(container: MedusaContainer, cartId: string): Promise<void> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
-    fields: ["email", "shipping_address.*", "shipping_methods.shipping_option_id"],
+    fields: [
+      "email",
+      "shipping_address.*",
+      "billing_address.*",
+      "shipping_methods.shipping_option_id",
+    ],
     filters: { id: cartId },
   });
   const missing: Array<string> = [];
   for (const cart of data) {
     const optionId = cart.shipping_methods?.[0]?.shipping_option_id;
     const isDelivery = Boolean(optionId) && !(await readShop(container, optionId ?? ""));
+    const hasWrongTaxId = !BuyerMetadataSchema.safeParse(cart.billing_address?.metadata).success;
     missing.push(
-      ...NEEDS.flatMap(({ need, isMet }) => (isMet({ ...cart, isDelivery }) ? [] : need)),
+      ...NEEDS.flatMap(({ need, isMet }) =>
+        isMet({ ...cart, isDelivery, hasWrongTaxId }) ? [] : need,
+      ),
     );
   }
   if (missing.length > 0) {

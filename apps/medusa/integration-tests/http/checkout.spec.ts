@@ -99,6 +99,25 @@ medusaIntegrationTestRunner({
         await expect(shopper.startPayment(id)).rejects.not.toMatchObject(refused("phone"));
       });
 
+      it("takes a tax ID for the Invoice, and refuses a wrong one or half an address", async () => {
+        const { id } = await shopper.fillCart(IN_TENERIFE);
+        await shopper.choose(id, "Envío a domicilio");
+
+        await shopper.billTo(id, { ...IN_TENERIFE, taxId: "12345678A" });
+        await expect(shopper.startPayment(id)).rejects.toMatchObject(
+          refused("This Cart needs a correct tax ID, or none."),
+        );
+        await shopper.billTo(id, { ...IN_TENERIFE, city: "", taxId: "12345678Z" });
+        await expect(shopper.startPayment(id)).rejects.toMatchObject(
+          refused("This Cart needs a name and a full address for the Invoice."),
+        );
+        // These pass our check, and stop at Stripe, which this suite does not start.
+        for (const taxId of ["12345678Z", ""]) {
+          await shopper.billTo(id, { ...IN_TENERIFE, taxId });
+          await expect(shopper.startPayment(id)).rejects.not.toMatchObject(refused("needs"));
+        }
+      });
+
       it("refuses a postal code in another Province", async () => {
         const { id } = await shopper.fillCart({ ...IN_TENERIFE, postal_code: "28001" });
         await shopper.choose(id, "Envío a domicilio");
