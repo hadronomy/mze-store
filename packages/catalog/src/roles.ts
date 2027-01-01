@@ -1,4 +1,5 @@
 import { Array, Result, Schema } from "effect";
+import { wordsOf } from "./words";
 
 /** What an Odoo attribute is in the shop. */
 export const Role = Schema.Literals([
@@ -332,15 +333,9 @@ const toldApart = (titles: ReadonlyArray<string>): Result.Result<void, string> =
 const MEASURE = /^\d+(?:[.,]\d+)?\s*(?:ml|cl|l|g|gr|kg|cm|mm|m|%)$/iu;
 const isMeasured = ({ values }: Attribute) => values.every(({ name }) => MEASURE.test(name.trim()));
 
-/** Plain words, without accents and plurals: “Suplementos” and “SUPLEMENTO” are one. */
-const wordsOf = (text: string) =>
-  text
-    .normalize("NFD")
-    .replaceAll(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .split(/[^\p{Letter}\p{Number}]+/u)
-    .map((word) => word.replace(/s$/u, ""))
-    .filter((word) => word.length > 2 && word !== "tipo");
+/** The words that say something. “Tipo” is in the name of many attributes. */
+const sayingWords = (text: string) =>
+  wordsOf(text).filter((word) => word.length > 2 && word !== "tipo");
 
 const decided = (attributes: ReadonlyArray<Attribute>, role: Role): Roles =>
   Object.fromEntries(attributes.map(({ id }) => [id, { role }]));
@@ -356,9 +351,9 @@ const ESSENTIAL_OIL = "esencial";
  */
 export const suggest = (facts: Facts): Roles => {
   const attributes = inUse(facts).filter(({ values }) => values.length > 1);
-  const product = new Set(wordsOf(facts.name));
+  const product = new Set(sayingWords(facts.name));
   const isGoods = (attribute: Attribute) => {
-    const words = wordsOf(titleOf(attribute));
+    const words = sayingWords(titleOf(attribute));
     return (
       !isMeasured(attribute) &&
       ((words.length > 0 && words.every((word) => product.has(word))) ||

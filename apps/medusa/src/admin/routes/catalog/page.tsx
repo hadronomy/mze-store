@@ -12,6 +12,7 @@ import { PRESS, STALE } from "../../components/catalog/motion";
 import { HEAD, LANE, Row } from "../../components/catalog/row";
 import { Search } from "../../components/catalog/search";
 import { SelectBlock } from "../../components/catalog/select-block";
+import { CatalogTabs } from "../../components/catalog/tabs";
 import { overview, useCatalogImports, usePreview, usePublish } from "../../lib/catalog";
 import type { CatalogImports } from "../../lib/catalog";
 import { useCatalogFilters } from "../../lib/catalog-filters";
@@ -33,6 +34,7 @@ function CatalogPage(): ReactNode {
 
   return (
     <div className="flex flex-col gap-y-3">
+      <CatalogTabs />
       <Container className="p-0">
         <DataTable instance={filters.table}>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">

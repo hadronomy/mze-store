@@ -21,6 +21,7 @@ import {
   spread,
   withDecision,
   withRole,
+  withSuggestions,
 } from "../../lib/attribute-roles";
 import type { CatalogImports } from "../../lib/catalog";
 import { Section } from "../section";
@@ -196,17 +197,6 @@ export function AttributeRoles({ productId, division, imports }: AttributeRolesP
     </Section>
   );
 }
-
-const withSuggestions = (
-  roles: Roles,
-  attributes: ReadonlyArray<Attribute>,
-  suggestions: ReadonlyMap<string, Role>,
-) =>
-  attributes.reduce((decided, attribute) => {
-    const role = suggestions.get(attribute.id);
-
-    return role === undefined ? decided : withRole(decided, attribute, role);
-  }, roles);
 
 interface AttributeLineProps {
   readonly attribute: Attribute;

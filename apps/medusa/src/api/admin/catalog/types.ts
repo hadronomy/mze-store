@@ -171,6 +171,26 @@ export interface ProductInformation {
   readonly news: ReadonlyArray<Information.Field>;
 }
 
+/** One row of the sheet, which has the facts that many Products need. */
+export interface SheetProduct extends Omit<ProductInformation, "odoo"> {
+  readonly id: string;
+  readonly title: string;
+  readonly thumbnail: string | null;
+  readonly status: string;
+  readonly odoo_key: string;
+  readonly odoo: Pick<NonNullable<ProductInformation["odoo"]>, "title" | "supplier_brand"> | null;
+  /** The content of each Variant, when the choices of a Shopper say it. Empty when they do not. */
+  readonly choice_contents: ReadonlyArray<Content.Content>;
+  /** What the names say. Nobody checked it. */
+  readonly hints: Pick<ProductInformation, "supplier_brand" | "kind" | "content">;
+}
+
+export interface SheetResponse {
+  readonly products: ReadonlyArray<SheetProduct>;
+  /** Those with more than one Variant, because the others have nothing to choose. */
+  readonly odoo_products: ReadonlyArray<OdooProductRoles>;
+}
+
 export interface CatalogProductResponse {
   readonly currency_code: string;
   readonly is_in_odoo: boolean;

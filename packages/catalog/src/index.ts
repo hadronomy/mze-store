@@ -1,4 +1,5 @@
 export * as Content from "./content";
+export * as Hints from "./hints";
 export * as History from "./history";
 export * as Import from "./import";
 export * as Information from "./information";

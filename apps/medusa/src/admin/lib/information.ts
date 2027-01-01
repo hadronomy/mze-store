@@ -18,7 +18,7 @@ export const KIND_NAMES = {
 } as const satisfies Record<Kind, string>;
 
 /** What an Operator decides about one Product. An absent field stays as it is. */
-export type Edit = { readonly id: string } & Partial<
+export type Edit = { readonly id: string; readonly title?: string } & Partial<
   Pick<ProductInformation, "kind" | "latin_name" | "content"> & {
     readonly supplier_brand_id: string | null;
     readonly use_odoo: ReadonlyArray<Field>;

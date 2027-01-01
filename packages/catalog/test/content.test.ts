@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { format, parse, readIn, Unit } from "~/content";
+import { format, inChoices, parse, readIn, Unit } from "~/content";
 
 const Amount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99_999 }));
 
@@ -36,5 +36,14 @@ describe("Content", () => {
 
   it.prop("writes each content in a way that it can read", [Amount, Unit], ([amount, unit]) => {
     expect(parse(format({ amount, unit }))).toEqual({ amount, unit });
+  });
+
+  it("reads the content of each Variant from its choices", () => {
+    expect(inChoices([["Rosa", "30 ml"], ["50 ml"]])).toEqual([
+      { amount: 30, unit: "ml" },
+      { amount: 50, unit: "ml" },
+    ]);
+    expect(inChoices([["30 ml"], ["Rosa"]])).toBeUndefined();
+    expect(inChoices([])).toBeUndefined();
   });
 });

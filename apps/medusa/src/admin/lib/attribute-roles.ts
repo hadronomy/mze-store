@@ -38,6 +38,58 @@ export const openSuggestions = (facts: Facts, roles: Roles): ReadonlyMap<string,
     ),
   );
 
+export const withSuggestions = (
+  roles: Roles,
+  attributes: ReadonlyArray<Attribute>,
+  suggestions: ReadonlyMap<string, Role>,
+): Roles =>
+  attributes.reduce((decided, attribute) => {
+    const role = suggestions.get(attribute.id);
+
+    return role === undefined ? decided : withRole(decided, attribute, role);
+  }, roles);
+
+const DOES = {
+  own: "Divide by",
+  choice: "Choose",
+  heading: "Group by",
+} as const satisfies Record<Role, string>;
+
+export interface RolesInShort {
+  /** What a Shopper chooses. Empty when there is nothing. */
+  readonly choices: string;
+  readonly suggestion?: { readonly text: string; readonly roles: Roles };
+}
+
+/** The roles of one Odoo Product in a few words, with the suggestion that is possible for it. */
+export const rolesInShort = ({ facts, roles }: OdooProductRoles): RolesInShort => {
+  const parts = Result.getOrElse(arrange(facts, roles), () => []);
+  const choices = new Set(
+    parts.flatMap(({ choices: all }) =>
+      all.flatMap(({ title, values }) => (values.length > 1 ? title : [])),
+    ),
+  );
+  const attributes = inUse(facts);
+  const suggestions = openSuggestions(facts, roles);
+  const next = withSuggestions(roles, attributes, suggestions);
+
+  return {
+    choices: listed.format(choices),
+    ...(suggestions.size > 0 &&
+      Result.isSuccess(arrange(facts, next)) && {
+        suggestion: {
+          text: attributes
+            .flatMap((attribute) => {
+              const role = suggestions.get(attribute.id);
+              return role === undefined ? [] : `${DOES[role]} ${titleOf(attribute)}`;
+            })
+            .join(", "),
+          roles: next,
+        },
+      }),
+  };
+};
+
 /**
  * The same decision about the same attributes on other Odoo Products. One where
  * it is not possible is not there.
