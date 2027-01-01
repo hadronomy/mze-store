@@ -13,6 +13,14 @@ import {
 } from "~/contract";
 import type { CatalogBatchEncoded, CatalogBatchInput, StockReadingEncoded } from "~/contract";
 import * as OdooBridge from "~/odoo-bridge";
+import { ODOO_INVOICES_METHOD, OperationSchema } from "~/order-contract";
+import type {
+  AnswerEncoded,
+  InvoiceEncoded,
+  InvoicesEncoded,
+  Operation,
+  OperationEncoded,
+} from "~/order-contract";
 
 const API_KEY = "odoo-test-api-key";
 const options = {
@@ -222,6 +230,7 @@ const catalog = {
 const stockWire = {
   contract_version: "mze.odoo.stock.v1",
   read_at: "2026-08-10T09:30:00Z",
+  counted_orders: ["order_1"],
   variants: [
     { free: "4.0000", integration_key: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52" },
     { free: "-1.0000", integration_key: "a3470647-b7cd-47e4-b038-77f8a4bfe24c" },
@@ -232,6 +241,7 @@ const stockWire = {
 const stock = {
   contractVersion: "mze.odoo.stock.v1",
   readAt: "2026-08-10T09:30:00Z",
+  countedOrders: ["order_1"],
   variants: [
     { free: "4.0000", integrationKey: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52" },
     { free: "-1.0000", integrationKey: "a3470647-b7cd-47e4-b038-77f8a4bfe24c" },
@@ -239,7 +249,103 @@ const stock = {
   ],
 } as const;
 
-const METHODS = [ODOO_CATALOG_METHOD, ODOO_STOCK_METHOD];
+const shopper = {
+  city: "Santa Cruz de Tenerife",
+  country: "ES",
+  email: "carmen@example.com",
+  name: "Carmen Pérez",
+  phone: null,
+  province: "TF",
+  street: "Calle Ejemplo 12",
+  street2: null,
+  tax_id: null,
+  zip: "38001",
+};
+const card = { label: "Tarjeta ···· 4242", on: "2027-01-01", reference: "pi_1" };
+
+const operations = {
+  order: {
+    currency: "EUR",
+    customer: shopper,
+    deliver_to: null,
+    id: "order_1",
+    lines: [
+      {
+        integration_key: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52",
+        name: "Jabón de aloe vera",
+        quantity: 3,
+        tax_rate: "7",
+        total: "14.00",
+      },
+      { integration_key: null, name: "Envío", quantity: 1, tax_rate: "7", total: "4.95" },
+    ],
+    number: "482913",
+    payment: card,
+    total: "18.95",
+  },
+  parcel: {
+    id: "ful_1",
+    lines: [{ integration_key: "5aa969c0-8eb2-4a68-a093-8e0f9bd66f52", quantity: 3 }],
+    order_id: "order_1",
+  },
+  cancellation: { id: "order_1", order_id: "order_1" },
+  refund: { id: "ref_1", order_id: "order_1", payment: card, reason: null, total: "5.00" },
+} as const satisfies { [Kind in OperationEncoded["kind"]]: RequestOf<Kind> };
+
+type RequestOf<Kind extends OperationEncoded["kind"]> = Extract<
+  OperationEncoded,
+  { readonly kind: Kind }
+>["request"];
+
+const operation = (kind: OperationEncoded["kind"]): Operation =>
+  Schema.decodeUnknownSync(OperationSchema)({ kind, request: operations[kind] });
+
+const accepted = {
+  contract_version: "mze.odoo.order.v1",
+  invoice: { id: 361, number: "WEB/2027/00001" },
+  sale: { id: 173, name: "S00173" },
+  status: "accepted",
+} as const satisfies AnswerEncoded;
+
+const invoiceWire = {
+  base: "17.71",
+  corrects: null,
+  customer: { ...shopper, country: "España", province: "Santa Cruz de Tenerife" },
+  id: 361,
+  issued_on: "2027-01-01",
+  issuer: {
+    city: "Santa Cruz de Tenerife",
+    country: "España",
+    name: "MIZONA ECOLÓGICA",
+    province: "Santa Cruz de Tenerife",
+    street: "Calle Ejemplo 1",
+    street2: null,
+    tax_id: "A39200019",
+    zip: "38001",
+  },
+  kind: "invoice",
+  lines: [
+    {
+      base: "13.08",
+      name: "Jabón de aloe vera",
+      quantity: 3,
+      tax_rate: "7.0000",
+      total: "14.00",
+      unit_price: "4.3600",
+    },
+  ],
+  number: "WEB/2027/00001",
+  order_number: "482913",
+  payments: [{ amount: "18.95", label: card.label, on: card.on }],
+  simplified: true,
+  taxes: [{ amount: "1.24", base: "17.71", name: "IGIC", rate: "7.0000" }],
+  total: "18.95",
+  verifactu_url: null,
+} as const satisfies InvoiceEncoded;
+
+const READS = [ODOO_CATALOG_METHOD, ODOO_STOCK_METHOD, ODOO_INVOICES_METHOD];
+const WRITES = ["accept_order", "send_parcel", "cancel_order", "refund_order"];
+const METHODS = [...READS, ...WRITES];
 
 type JsonValue =
   | boolean
@@ -281,9 +387,10 @@ function contractResponses(fixture: JsonValue = catalogWire): Array<Response> {
   return [
     documentationIndexResponse(),
     response({
-      methods: Object.fromEntries(
-        METHODS.map((method) => [method, { api: ["model", "readonly"] }]),
-      ),
+      methods: Object.fromEntries([
+        ...READS.map((method) => [method, { api: ["model", "readonly"] }]),
+        ...WRITES.map((method) => [method, { api: ["model"] }]),
+      ]),
       model: ODOO_BRIDGE_MODEL,
     }),
     response(fixture),
@@ -307,7 +414,9 @@ function odooBehind(fetch: typeof globalThis.fetch, overrides: Partial<OdooBridg
   return {
     checkContract: () => run(OdooBridge.checkContract),
     readCatalogBatch: (input?: CatalogBatchInput) => run(OdooBridge.readCatalogBatch(input)),
-    readStock: () => run(OdooBridge.readStock),
+    readInvoices: (orderId: string) => run(OdooBridge.readInvoices(orderId)),
+    readStock: (orderIds?: ReadonlyArray<string>) => run(OdooBridge.readStock(orderIds)),
+    send: (operation: Operation) => run(OdooBridge.send(operation)),
   };
 }
 
@@ -559,11 +668,11 @@ describe("Odoo bridge client", () => {
   it("reads the stock of every Variant in one request", async () => {
     const { odoo, queued } = bridge([response(stockWire)]);
 
-    expect(Result.getOrThrow(await odoo.readStock())).toEqual(stock);
+    expect(Result.getOrThrow(await odoo.readStock(["order_1", "order_2"]))).toEqual(stock);
     expect(queued.calls.map(({ method, url }) => [method, new URL(url).pathname])).toEqual([
       ["POST", "/json/2/mze.medusa.bridge/read_stock"],
     ]);
-    await expect(queued.calls[0]?.json()).resolves.toEqual({});
+    await expect(queued.calls[0]?.json()).resolves.toEqual({ orders: ["order_1", "order_2"] });
   });
 
   it.each([
@@ -576,6 +685,85 @@ describe("Odoo bridge client", () => {
       _tag: "Failure",
       failure: { _tag: "InvalidStockResponse", isRetryable: false },
     });
+  });
+
+  it.each([
+    { kind: "order", method: "accept_order", argument: "order" },
+    { kind: "parcel", method: "send_parcel", argument: "parcel" },
+    { kind: "cancellation", method: "cancel_order", argument: "cancellation" },
+    { kind: "refund", method: "refund_order", argument: "refund" },
+  ] as const)("sends the $kind with $method", async ({ kind, method, argument }) => {
+    const { odoo, queued } = bridge([response(accepted)]);
+
+    expect(Result.getOrThrow(await odoo.send(operation(kind)))).toMatchObject({
+      invoice: { id: 361, number: "WEB/2027/00001" },
+      sale: { id: 173, name: "S00173" },
+    });
+    expect(new URL(queued.calls[0]?.url ?? "").pathname).toBe(
+      `/json/2/mze.medusa.bridge/${method}`,
+    );
+    await expect(queued.calls[0]?.json()).resolves.toEqual({ [argument]: operations[kind] });
+  });
+
+  it("gives a refusal as a failure that says what to correct", async () => {
+    const { odoo } = bridge([
+      response({
+        code: "tax_differs",
+        contract_version: "mze.odoo.order.v1",
+        message: "The Shopper paid 21 % of tax.",
+        status: "refused",
+      } satisfies AnswerEncoded),
+    ]);
+
+    await expect(odoo.send(operation("order"))).resolves.toMatchObject({
+      _tag: "Failure",
+      failure: {
+        _tag: "OperationRefused",
+        code: "tax_differs",
+        isRetryable: false,
+        message: "The Shopper paid 21 % of tax.",
+      },
+    });
+  });
+
+  it("does not take an answer that it does not know for a success", async () => {
+    const { odoo } = bridge([response({ ...accepted, status: "maybe" })]);
+
+    await expect(odoo.send(operation("order"))).resolves.toMatchObject({
+      _tag: "Failure",
+      failure: { _tag: "InvalidOrderResponse" },
+    });
+  });
+
+  it.each([
+    { name: "an amount with one decimal", change: { total: "18.9" } },
+    { name: "no line", change: { lines: [] } },
+  ])("makes no Order with $name", ({ change }) => {
+    expect(() =>
+      Schema.decodeUnknownSync(OperationSchema)({
+        kind: "order",
+        request: { ...operations.order, ...change },
+      }),
+    ).toThrow();
+  });
+
+  it("reads the Invoices of an Order, and none of an Order that Odoo does not know", async () => {
+    const { odoo, queued } = bridge([
+      response({
+        contract_version: "mze.odoo.order.v1",
+        invoices: [invoiceWire],
+      } satisfies InvoicesEncoded),
+      response({
+        contract_version: "mze.odoo.order.v1",
+        invoices: null,
+      } satisfies InvoicesEncoded),
+    ]);
+
+    expect(Result.getOrThrow(await odoo.readInvoices("order_1"))).toMatchObject([
+      { issuedOn: "2027-01-01", issuer: { taxId: "A39200019" }, lines: [{ unitPrice: "4.3600" }] },
+    ]);
+    expect(Result.getOrThrow(await odoo.readInvoices("order_2"))).toEqual([]);
+    await expect(queued.calls[0]?.json()).resolves.toEqual({ order_id: "order_1" });
   });
 
   it("rejects an empty catalog fixture", async () => {
