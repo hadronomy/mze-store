@@ -77,7 +77,12 @@ medusaIntegrationTestRunner({
       ];
       odoo.free = { [PLENTY]: "12.7500", [SCARCE]: "3.0000", [UNCOUNTED]: null };
       await followOdoo(getContainer());
-      await until(async () => (await api.get("/admin/odoo", operator)).data.latest_change !== null);
+      // An import notes its change before the first Product exists, so the change alone is too early.
+      await until(async () => {
+        const { data } = await api.get("/admin/odoo", operator);
+
+        return data.latest_change !== null && !data.is_checking;
+      });
       odoo.items = odoo.items.map(({ variants: [variant], ...item }) => ({
         ...item,
         variants: [{ ...variant, sale_ok: variant.id !== UNSOLD }],
@@ -187,7 +192,7 @@ medusaIntegrationTestRunner({
     describe("the Stock Signal", () => {
       const signal = (secret: string) =>
         api.post("/hooks/odoo", undefined, { headers: { Authorization: `Bearer ${secret}` } });
-      const SECRET = "test-placeholder-signal-secret";
+      const SECRET = process.env["ODOO_SIGNAL_SECRET"] ?? "";
 
       it("brings what the till sold at once, and many signals bring few readings", async () => {
         await bring();
