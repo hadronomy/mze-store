@@ -1,15 +1,9 @@
 import { provinces } from "@mze-store/territory/spain";
 import { provinceNames } from "../../checkout/settings";
 import type { CheckoutSettings, Pause, Pickup, Zone } from "../../checkout/settings";
+import type { Change } from "./changes";
 import { formatDay, plural } from "./format";
 import type { Money } from "./format";
-
-/** One line of the save bar. */
-export interface Change {
-  readonly what: string;
-  readonly before?: string;
-  readonly after: string;
-}
 
 const changed = (what: string, before: string, after: string): ReadonlyArray<Change> =>
   before === after ? [] : [{ what, before, after }];

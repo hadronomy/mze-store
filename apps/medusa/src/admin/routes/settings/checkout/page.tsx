@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import { Delivery } from "../../../components/checkout/delivery";
 import { NewOrders } from "../../../components/checkout/new-orders";
 import { Pickup } from "../../../components/checkout/pickup";
-import { LeaveGuard, SaveBar } from "../../../components/checkout/save-bar";
+import { Only } from "../../../components/only";
+import { LeaveGuard, SaveBar } from "../../../components/save-bar";
 import { Emails, Payment } from "../../../components/checkout/services";
 import { ShopperView } from "../../../components/checkout/shopper-view";
 import { ToFinish } from "../../../components/checkout/to-finish";
@@ -64,9 +65,13 @@ function CheckoutPage(): ReactNode {
           ) : (
             <>
               <ToFinish editor={editor} status={status} />
-              <Delivery editor={editor} onEdit={edit} closed={closed} />
-              <Pickup editor={editor} />
-              <NewOrders editor={editor} />
+              <Only can="checkout.change">
+                <Delivery editor={editor} onEdit={edit} closed={closed} />
+                <Pickup editor={editor} />
+              </Only>
+              <Only can="checkout.pause">
+                <NewOrders editor={editor} />
+              </Only>
               {status && (
                 <>
                   <Payment payment={status.payment} />

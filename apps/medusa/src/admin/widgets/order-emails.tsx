@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode } from "react";
 import type { OrderEmail, OrderEmailsResponse } from "../../api/admin/orders/[id]/emails/types";
 import { sdk } from "../lib/client";
 import { formatMoment } from "../lib/format";
+import { Only } from "../components/only";
 
 export const config = defineWidgetConfig({ zone: "order.details.side.after" });
 
@@ -97,16 +98,18 @@ function OrderEmailsWidget({ data: order }: DetailWidgetProps<AdminOrder>): Reac
               </Text>
             )}
           </div>
-          <Button
-            size="small"
-            variant="secondary"
-            className="shrink-0"
-            isLoading={send.isPending && send.variables.about === email.about}
-            disabled={send.isPending || !order.email}
-            onClick={() => send.mutate(email)}
-          >
-            {email.state === "none" ? "Send" : "Send again"}
-          </Button>
+          <Only can="orders.prepare">
+            <Button
+              size="small"
+              variant="secondary"
+              className="shrink-0"
+              isLoading={send.isPending && send.variables.about === email.about}
+              disabled={send.isPending || !order.email}
+              onClick={() => send.mutate(email)}
+            >
+              {email.state === "none" ? "Send" : "Send again"}
+            </Button>
+          </Only>
         </div>
       ))}
       {isCorrected && (

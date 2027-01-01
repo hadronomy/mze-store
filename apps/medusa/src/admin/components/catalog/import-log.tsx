@@ -14,6 +14,7 @@ import { Fold } from "./fold";
 import { PRESS, STALE, TURN } from "./motion";
 import { COLUMNS, HEAD, LANE, REST } from "./row";
 import { ShowMore } from "./select-block";
+import { Only } from "../only";
 
 /** What each import changed, the newest first. */
 export function ImportLog({
@@ -141,15 +142,17 @@ function Entry({
           </span>
         </button>
         {entry.can_undo && (
-          <Button
-            size="small"
-            variant="secondary"
-            className={PRESS}
-            disabled={imports.isBusy}
-            onClick={() => imports.undo(entry.id)}
-          >
-            Undo
-          </Button>
+          <Only can="import.run">
+            <Button
+              size="small"
+              variant="secondary"
+              className={PRESS}
+              disabled={imports.isBusy}
+              onClick={() => imports.undo(entry.id)}
+            >
+              Undo
+            </Button>
+          </Only>
         )}
       </div>
       <Fold isOpen={isOpen} isInstant={isInstant}>

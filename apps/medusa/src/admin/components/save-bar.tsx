@@ -3,9 +3,8 @@ import { Button, Prompt, Text, clx } from "@medusajs/ui";
 import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import { useBeforeUnload, useBlocker } from "react-router-dom";
-import type { CheckoutEditor } from "../../lib/checkout";
-import type { Change } from "../../lib/checkout-changes";
-import { PRESS } from "../catalog/motion";
+import type { Change } from "../lib/changes";
+import { PRESS } from "./catalog/motion";
 
 /** Lines that fit before the bar covers too much of the page. */
 const LINES = 3;
@@ -30,12 +29,20 @@ const Line = ({ what, before, after }: Change): ReactNode => (
   </li>
 );
 
+interface SaveBarProps {
+  readonly editor: {
+    readonly changes: ReadonlyArray<Change>;
+    readonly problems: ReadonlyArray<string>;
+    readonly discard: () => void;
+    readonly save: () => void;
+    readonly isSaving: boolean;
+  };
+}
+
 /** Says what a save would change, or what keeps it from happening. */
 export function SaveBar({
   editor: { changes, problems, discard, save, isSaving },
-}: {
-  editor: CheckoutEditor;
-}): ReactNode {
+}: SaveBarProps): ReactNode {
   const [isOpen, setIsOpen] = useState(false);
   const isLong = changes.length > LINES + 1;
   const shown = isLong && !isOpen ? changes.slice(0, LINES) : changes;

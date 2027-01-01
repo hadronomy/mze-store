@@ -28,6 +28,7 @@ import { Section } from "../section";
 import { Segments } from "../segments";
 import { Fold } from "./fold";
 import { PRESS } from "./motion";
+import { Only } from "../only";
 
 const ROLE_NAMES = {
   own: "Own Product",
@@ -110,15 +111,17 @@ export function AttributeRoles({ productId, division, imports }: AttributeRolesP
       note="What each attribute of Odoo is in the shop."
       action={
         suggestions.size > 1 && (
-          <Button
-            size="small"
-            variant="secondary"
-            className={PRESS}
-            disabled={imports.isBusy}
-            onClick={() => setDraft(withSuggestions(roles, attributes, suggestions))}
-          >
-            Accept {suggestions.size} suggestions
-          </Button>
+          <Only can="import.rules">
+            <Button
+              size="small"
+              variant="secondary"
+              className={PRESS}
+              disabled={imports.isBusy}
+              onClick={() => setDraft(withSuggestions(roles, attributes, suggestions))}
+            >
+              Accept {suggestions.size} suggestions
+            </Button>
+          </Only>
         )
       }
     >
