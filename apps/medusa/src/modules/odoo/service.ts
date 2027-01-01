@@ -117,6 +117,13 @@ export default class OdooModuleService extends MedusaService({
       : this.createOdooStocks({ ...UNREAD, ...news }));
   }
 
+  /** The Online Allocation of each of these Inventory Items that has one. */
+  async allocationsOf(itemIds: ReadonlyArray<string>): Promise<ReadonlyMap<string, number>> {
+    const known = await this.listOnlineAllocations({ inventory_item_id: [...itemIds] });
+
+    return new Map(known.map((row) => [row.inventory_item_id, row.quantity]));
+  }
+
   @InjectTransactionManager()
   async allocate(
     wanted: ReadonlyMap<string, number>,

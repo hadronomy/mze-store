@@ -44,6 +44,7 @@ export const IN_MADRID: Address = {
 export async function createSoap(
   container: MedusaContainer,
   { salesChannelId, shippingProfileId, currency }: SeededTerritory,
+  { isCounted = false } = {},
 ): Promise<{ readonly variantId: string }> {
   const { result } = await allowIncomplete(() =>
     createProductsWorkflow(container).run({
@@ -58,7 +59,7 @@ export async function createSoap(
             variants: [
               {
                 title: "100 g",
-                manage_inventory: false,
+                manage_inventory: isCounted,
                 options: { Peso: "100 g" },
                 prices: [{ amount: 10, currency_code: currency }],
               },
