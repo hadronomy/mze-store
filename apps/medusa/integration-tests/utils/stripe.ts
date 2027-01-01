@@ -35,8 +35,14 @@ const ANSWERS = new Map<string, [status: number, body: string]>([
   ],
 ]);
 
-/** Emulate keeps the Payment Intents. The rest comes from the answers above. */
+/**
+ * Emulate keeps the Payment Intents. The rest comes from the answers above.
+ *
+ * Nock brings each request to them, because the client inside Medusa always
+ * calls the real host. Any other request to the internet fails.
+ */
 export async function startStripe(baseUrl: string) {
+  const { default: nock } = await import("nock");
   const sent: Array<Sent> = [];
   const stripe = await standInFor("stripe", (path, body) => {
     if (body) {
@@ -45,6 +51,15 @@ export async function startStripe(baseUrl: string) {
 
     return ANSWERS.get(path);
   });
+
+  if (!nock.isActive()) {
+    nock.activate();
+  }
+  nock.disableNetConnect();
+  nock.enableNetConnect(/^(127\.0\.0\.1|localhost)(:\d+)?$/);
+  const host = nock("https://api.stripe.com").persist();
+  host.get(/^\//).reply(stripe.answer);
+  host.post(/^\//).reply(stripe.answer);
 
   const ask = async (path: string, method: "GET" | "POST" = "GET") => {
     const response = await fetch(`${stripe.url}/v1/payment_intents/${path}`, {
@@ -87,6 +102,13 @@ export async function startStripe(baseUrl: string) {
       });
     },
 
-    stop: stripe.stop,
+    stop: async () => {
+      nock.cleanAll();
+      nock.enableNetConnect();
+      // Each suite loads a nock of its own, which wraps the network of the whole
+      // process. One that stays keeps its suite in memory, with all of Medusa.
+      nock.restore();
+      await stripe.close();
+    },
   };
 }

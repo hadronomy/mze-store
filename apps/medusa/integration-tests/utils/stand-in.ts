@@ -1,17 +1,13 @@
-type Answer = [status: number, body: string, headers?: Record<string, string>];
+export type Answer = [status: number, body: string, headers?: Record<string, string>];
 
 /**
- * Puts a local Emulate service in the place of a real one. Nock brings each
- * request to it, because the clients inside Medusa always call the real host.
- * Any other request to the internet fails.
- *
- * `intercept` sees a request first, and can answer in the place of Emulate.
+ * Starts a local Emulate service, and answers each request in the way of the
+ * real one. `intercept` sees a request first, and can answer in the place of Emulate.
  */
 export async function standInFor(
   service: "resend" | "stripe",
   intercept: (path: string, body: string) => Answer | undefined,
 ) {
-  const { default: nock } = await import("nock");
   const { createEmulator } = await import("emulate");
   const emulator = await createEmulator({ service, port: 0 });
 
@@ -35,24 +31,5 @@ export async function standInFor(
     return [response.status, await response.text(), { "Content-Type": "application/json" }];
   };
 
-  if (!nock.isActive()) {
-    nock.activate();
-  }
-  nock.disableNetConnect();
-  nock.enableNetConnect(/^(127\.0\.0\.1|localhost)(:\d+)?$/);
-  const host = nock(`https://api.${service}.com`).persist();
-  host.get(/^\//).reply(answer);
-  host.post(/^\//).reply(answer);
-
-  return {
-    url: emulator.url,
-    stop: async () => {
-      nock.cleanAll();
-      nock.enableNetConnect();
-      // Each suite loads a nock of its own, which wraps the network of the whole
-      // process. One that stays keeps its suite in memory, with all of Medusa.
-      nock.restore();
-      await emulator.close();
-    },
-  };
+  return { url: emulator.url, answer, close: () => emulator.close() };
 }
