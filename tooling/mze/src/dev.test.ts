@@ -130,7 +130,7 @@ it.effect("starts a stand-in only for a service without a key, and tells Medusa 
 
     expect(services.started).toEqual(["stripe"]);
     expect(yield* output.events).toMatchObject([
-      { _tag: "Note", message: expect.stringContaining("Stripe run on this computer") },
+      { _tag: "Note", message: expect.stringContaining("Stripe runs on this computer") },
     ]);
     const medusa = (yield* fake.calls).find(({ command }) => command.endsWith("medusa develop"));
     expect(medusa?.env).toMatchObject({ STRIPE_STAND_IN: "http://localhost:4242" });

@@ -1,93 +1,156 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 
-const authModuleUrl = new URL("./index.ts", import.meta.url).href;
+import type { Mail } from "./email/mail";
+import { createAuth } from "./index";
+
 const baseURL = "http://localhost:3000";
-const environmentKeys = [
-  "DATABASE_URL",
-  "BETTER_AUTH_SECRET",
-  "BETTER_AUTH_URL",
-  "CORS_ORIGIN",
-  "PORTLESS_URL",
-] as const;
 
-type AuthRequestBody =
-  | { readonly email: string; readonly password: string }
-  | { readonly email: string; readonly name: string; readonly password: string };
-
-const SessionResponseSchema = z.looseObject({
-  user: z.looseObject({
-    email: z.email(),
-  }),
+const Session = z.looseObject({
+  user: z.looseObject({ email: z.email(), emailVerified: z.boolean() }),
 });
+const Refusal = z.looseObject({ code: z.string() });
 
-async function postJson(
-  auth: { handler(request: Request): Promise<Response> },
-  path: string,
-  body: AuthRequestBody,
-) {
-  return auth.handler(
-    new Request(`${baseURL}/api/auth/${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  );
+/** Counts as Redis does, but never forgets. */
+function counter() {
+  const counts = new Map<string, number>();
+
+  return async (key: string) => {
+    const next = (counts.get(key) ?? 0) + 1;
+    counts.set(key, next);
+    return next;
+  };
 }
 
-test("the root entry imports without database or auth environment variables", async () => {
-  const previousEnvironment = new Map(environmentKeys.map((key) => [key, process.env[key]]));
-
-  try {
-    for (const key of environmentKeys) {
-      delete process.env[key];
-    }
-
-    await import(`${authModuleUrl}?without-environment`);
-  } finally {
-    for (const [key, value] of previousEnvironment) {
-      if (value === undefined) {
-        delete process.env[key];
-      } else {
-        process.env[key] = value;
-      }
-    }
-  }
-});
-
-test("an in-memory Account survives sign-up, sign-in, and a session read", async () => {
-  const { createAuth } = await import(authModuleUrl);
+function shop() {
+  const inbox: Array<Mail> = [];
   const auth = createAuth({
     secret: "test-secret-with-at-least-32-characters",
     baseURL,
     trustedOrigins: [baseURL],
+    send: async (mail) => void inbox.push(mail),
+    count: counter(),
+    addressHeader: "x-forwarded-for",
   });
-  const email = "shopper@example.com";
-  const password = "account-password";
+  // Each request comes from another computer, unless a test says which one.
+  let computers = 0;
+  const post = (path: string, body: Readonly<Record<string, string>>, computer?: string) =>
+    auth.handler(
+      new Request(`${baseURL}/api/auth/${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": computer ?? `203.0.113.${(computers += 1)}`,
+        },
+        body: JSON.stringify(body),
+      }),
+    );
 
-  const signUpResponse = await postJson(auth, "sign-up/email", {
-    name: "Test Shopper",
-    email,
-    password,
+  return {
+    auth,
+    inbox,
+    post,
+    askFor: (email: string, computer?: string) =>
+      post("email-otp/send-verification-otp", { email, type: "sign-in" }, computer),
+    enter: (email: string, otp: string) => post("sign-in/email-otp", { email, otp }),
+    lastCode: () => /\b\d{6}\b/.exec(inbox.at(-1)?.text ?? "")?.[0] ?? "no code",
+  };
+}
+
+const refusal = async (response: Response) => Refusal.parse(await response.json()).code;
+
+test("a code opens a new Account whose email is proven", async () => {
+  const { auth, askFor, enter, lastCode, inbox } = shop();
+
+  expect((await askFor("ana@example.com")).status).toBe(200);
+  expect(inbox[0]).toMatchObject({
+    to: "ana@example.com",
+    subject: `${lastCode()} es tu código de MIZONA ECOLÓGICA`,
   });
-  expect(signUpResponse.status).toBe(200);
+  const entered = await enter("ana@example.com", lastCode());
+  expect(entered.status).toBe(200);
 
-  const signInResponse = await postJson(auth, "sign-in/email", { email, password });
-  expect(signInResponse.status).toBe(200);
-
-  const cookie = signInResponse.headers
+  const cookie = entered.headers
     .getSetCookie()
     .map((value) => value.split(";", 1)[0])
     .join("; ");
-  expect(cookie).not.toBe("");
-
-  const sessionResponse = await auth.handler(
-    new Request(`${baseURL}/api/auth/get-session`, {
-      headers: { cookie },
-    }),
+  const session = await auth.handler(
+    new Request(`${baseURL}/api/auth/get-session`, { headers: { cookie } }),
   );
-  expect(sessionResponse.status).toBe(200);
+  expect(Session.parse(await session.json()).user).toMatchObject({
+    email: "ana@example.com",
+    emailVerified: true,
+  });
+});
 
-  const session = SessionResponseSchema.parse(await sessionResponse.json());
-  expect(session.user.email).toBe(email);
+test("a code works once", async () => {
+  const { askFor, enter, lastCode } = shop();
+  await askFor("ana@example.com");
+
+  expect((await enter("ana@example.com", lastCode())).status).toBe(200);
+  expect(await refusal(await enter("ana@example.com", lastCode()))).toBe("INVALID_OTP");
+});
+
+test("three wrong tries end a code, also for the right one after them", async () => {
+  const { askFor, enter, lastCode } = shop();
+  await askFor("ana@example.com");
+  const wrong = lastCode() === "000000" ? "000001" : "000000";
+
+  for (const _ of [1, 2, 3]) {
+    expect((await enter("ana@example.com", wrong)).ok).toBe(false);
+  }
+  expect((await enter("ana@example.com", lastCode())).ok).toBe(false);
+});
+
+test("one mailbox gets five codes an hour, from any number of computers", async () => {
+  const { askFor, enter, lastCode, inbox } = shop();
+  for (const _ of [1, 2, 3, 4, 5]) {
+    expect((await askFor("ana@example.com")).status).toBe(200);
+  }
+
+  const sixth = await askFor(" Ana@Example.com ");
+  expect(sixth.status).toBe(429);
+  expect(await refusal(sixth)).toBe("TOO_MANY_CODES");
+  expect(inbox).toHaveLength(5);
+  // The refusal did not touch the last code.
+  expect((await enter("ana@example.com", lastCode())).status).toBe(200);
+  expect((await askFor("luis@example.com")).status).toBe(200);
+});
+
+test("one computer cannot ask for codes without end", async () => {
+  const { askFor } = shop();
+  const statuses = [];
+  for (const name of ["ana", "luis", "nuria", "marta"]) {
+    statuses.push((await askFor(`${name}@example.com`, "198.51.100.7")).status);
+  }
+
+  expect(statuses).toEqual([200, 200, 200, 429]);
+});
+
+test("the counter never sees an email address", async () => {
+  const keys: Array<string> = [];
+  const auth = createAuth({
+    secret: "test-secret-with-at-least-32-characters",
+    baseURL,
+    trustedOrigins: [baseURL],
+    send: async () => {},
+    count: async (key) => keys.push(key),
+    addressHeader: "x-forwarded-for",
+  });
+  await auth.api.sendVerificationOTP({ body: { email: "ana@example.com", type: "sign-in" } });
+
+  expect(keys).toHaveLength(1);
+  expect(keys.join()).not.toContain("ana");
+});
+
+test.each([
+  ["sign-up/email", { email: "ana@example.com", name: "Ana", password: "a-long-password" }],
+  ["sign-in/email", { email: "ana@example.com", password: "a-long-password" }],
+  ["email-otp/request-password-reset", { email: "ana@example.com" }],
+  ["email-otp/send-verification-otp", { email: "ana@example.com", type: "forget-password" }],
+])("no password goes in through %s", async (path, body) => {
+  const { post, inbox } = shop();
+
+  expect((await post(path, body)).ok).toBe(false);
+  expect(inbox).toEqual([]);
 });

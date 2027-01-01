@@ -1,6 +1,6 @@
 # Email templates stay with their owner; only design tokens are shared
 
-Two systems send email. better-auth sends verification and password reset from the storefront; Medusa sends order confirmations from the backend. One Resend account, two separate integrations, templates living with whichever system owns the trigger and the data.
+Two systems send email. better-auth sends Sign-in Codes from the storefront; Medusa sends order confirmations from the backend. One Resend account, two separate integrations, templates living with whichever system owns the trigger and the data.
 
 The tempting alternative — one shared React Email package consumed by both — crosses a module-format boundary. The backend can only consume **CJS** (ADR-0012), while the storefront is ESM. A shared TSX package would have to be dual-emitted from `vp pack` and stay correct in both formats, and cross-format shared packages are exactly the class of thing that produced the hardest-to-diagnose failure we hit during evaluation.
 

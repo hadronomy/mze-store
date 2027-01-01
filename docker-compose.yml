@@ -80,8 +80,13 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-mze-local-postgres}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      # Resend rejects this key, so no code leaves the stack until you supply yours.
+      RESEND_API_KEY: ${RESEND_API_KEY:-re_no_account}
+      EMAIL_FROM: ${EMAIL_FROM:-MIZONA ECOLÓGICA <pedidos@localhost>}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test:

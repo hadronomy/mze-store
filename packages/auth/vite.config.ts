@@ -22,11 +22,11 @@ export default defineConfig({
       build: packageBuildTask(
         // instance.ts imports the generated env.ts, which is git-ignored.
         "varlock codegen && vp pack",
-        ["packages/db"],
+        ["packages/db", "packages/design-tokens"],
       ),
       "check-types": {
         // The generated env.ts is git-ignored, so produce it before tsc reads it.
-        ...packageTypecheckTask(["packages/db"]),
+        ...packageTypecheckTask(["packages/db", "packages/design-tokens"]),
         command: "varlock codegen && tsc --noEmit",
       },
     },

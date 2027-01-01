@@ -209,6 +209,9 @@ jobs:
           curl --fail --silent --show-error "http://127.0.0.1:${medusa_port}/health" >/dev/null
           tooling/ci/smoke-admin.sh "http://127.0.0.1:${medusa_port}"
           curl --fail --silent --show-error "http://127.0.0.1:${storefront_port}/" >/dev/null
+          # The Account service counts each request in Redis, so this answers only if the
+          # image reads its settings when it starts.
+          curl --fail --silent --show-error "http://127.0.0.1:${storefront_port}/api/auth/get-session" >/dev/null
 
       - name: Show Compose logs
         if: failure()

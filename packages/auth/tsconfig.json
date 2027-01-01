@@ -3,6 +3,7 @@
   "compilerOptions": {
     // `vp pack` emits, and it resolves the ~/ alias while it does. tsc only checks.
     "noEmit": true,
+    "jsx": "react-jsx",
     "paths": {
       "~/*": ["./src/*"]
     }

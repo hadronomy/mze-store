@@ -26,6 +26,10 @@ _Avoid_: client, buyer, account, user
 The identity a Shopper signs in with. Owns credentials, verification state, and sessions. A Customer may exist without one.
 _Avoid_: user, login, profile, membership
 
+**Sign-in Code**:
+Six digits that the Account service sends to a mailbox. To type them proves the mailbox, opens the Account, and makes one if there is none. An Account has no password.
+_Avoid_: OTP, PIN, password, pickup code
+
 **Operator**:
 Staff who administer the store through the admin dashboard. Never a Shopper. Pocket ID owns their identity and their groups.
 _Avoid_: user, admin user, staff, employee

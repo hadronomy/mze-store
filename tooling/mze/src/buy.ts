@@ -10,7 +10,7 @@ import { StandIns } from "./stand-ins.ts";
  * stand-ins of a running `mze dev`.
  */
 export const run = Effect.gen(function* () {
-  const names = yield* StandIns.needed;
+  const names = yield* StandIns.neededBy("medusa");
   const standIns = yield* StandIns.Service;
   yield* Effect.forEach(names, standIns.find, { concurrency: "unbounded", discard: true });
   const env = { ...(yield* Services.connection), ...(yield* StandIns.environment(names)) };
