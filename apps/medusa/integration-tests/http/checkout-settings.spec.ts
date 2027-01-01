@@ -120,6 +120,23 @@ medusaIntegrationTestRunner({
       }
     });
 
+    it("saves the prices of several zones at once, each in its own zone", async () => {
+      const { settings } = await save(({ zones, ...rest }) => ({
+        ...rest,
+        zones: zones.map((zone) => ({
+          ...zone,
+          rates: zone.rates.map((rate) => ({
+            ...rate,
+            price: zone.name === "Canarias" ? 3.5 : 12.25,
+          })),
+        })),
+      }));
+
+      expect(
+        Object.fromEntries(settings.zones.map(({ name, rates }) => [name, rates[0]?.price])),
+      ).toEqual({ Canarias: 3.5, "Peninsula and Baleares": 12.25 });
+    });
+
     it("moves a Province to a new zone, and back when the zone goes", async () => {
       const split = await save((settings) => ({
         ...changeZone("Canarias", ({ rates }) => ({ provinces: ["es-tf"], rates }))(settings),

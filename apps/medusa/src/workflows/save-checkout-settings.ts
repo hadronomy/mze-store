@@ -14,6 +14,7 @@ import {
   createShippingOptionsWorkflow,
   deleteServiceZonesWorkflow,
   releaseLockStep,
+  setShippingOptionsPricesStep,
   updateShippingOptionsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { country } from "@mze-store/territory/spain";
@@ -152,7 +153,9 @@ const planStep = createStep(
           },
         })),
       updated: [
-        ...rates.flatMap(({ id, option }) => (id ? [{ id, ...option }] : [])),
+        ...rates.flatMap(({ id, option: { name, metadata } }) =>
+          id ? [{ id, name, metadata }] : [],
+        ),
         ...(pickup
           ? [
               {
@@ -163,6 +166,7 @@ const planStep = createStep(
             ]
           : []),
       ],
+      prices: rates.flatMap(({ id, option: { prices } }) => (id ? [{ id, prices }] : [])),
       shop: pickup
         ? {
             locationId: pickup.locationId,
@@ -314,6 +318,9 @@ export const saveCheckoutSettingsWorkflow = createWorkflow(
     });
     when("prices-change", plan, ({ updated }) => updated.length > 0).then(() => {
       updateShippingOptionsWorkflow.runAsStep({ input: plan.updated });
+      // The workflow above matches prices to options by their position, and the
+      // database gives the options back in another order. This step has the IDs.
+      setShippingOptionsPricesStep(plan.prices);
     });
     saveShopStep(plan.shop);
     savePauseStep(plan.pause);
