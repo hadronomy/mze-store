@@ -3,6 +3,7 @@ import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { EditInformation } from "~/api/admin/catalog/information/schema";
+import { seedTerritoryProbe } from "~/territory/probe";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { odooAttribute, odooItem, odooVariant, startOdoo } from "../utils/odoo";
@@ -39,10 +40,11 @@ const LUNA = "00000000-0000-4000-a000-000000000002";
 medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
     let odoo: ReturnType<typeof startOdoo>;
+    let seeded: Awaited<ReturnType<typeof seedTerritory>>;
     let operator: { headers: Record<string, string> };
 
     beforeEach(async () => {
-      await seedTerritory(getContainer(), SPAIN_DECLARATION);
+      seeded = await seedTerritory(getContainer(), SPAIN_DECLARATION);
       odoo = startOdoo();
       odoo.supplierBrands = [
         { integration_key: FLORSOL, name: "Florsol" },
@@ -255,6 +257,149 @@ medusaIntegrationTestRunner({
       });
       await expect(edit(id, { supplier_brand_id: "sbrand_none" })).rejects.toMatchObject({
         response: { status: 400 },
+      });
+    });
+
+    const WRITTEN = { images: [{ url: "https://example.com/mine.jpg" }], status: "published" };
+
+    it("keeps the facts of a Published Product, and lets an Operator correct them", async () => {
+      await importFrom("Aloe", "Soft.", FLORSOL);
+      const { id } = await product();
+      await expect(api.post(`/admin/products/${id}`, WRITTEN, operator)).rejects.toMatchObject({
+        response: { data: { message: expect.stringContaining("needs a kind and a content.") } },
+      });
+      await edit(id, { kind: "cosmetic", content: { amount: 100, unit: "ml" } });
+      await api.post(`/admin/products/${id}`, WRITTEN, operator);
+
+      await expect(edit(id, { kind: null, latin_name: "Aloe vera" })).rejects.toMatchObject({
+        response: {
+          data: { message: "Not saved. “Aloe” is published, so it keeps a kind." },
+        },
+      });
+      expect(await informationOf(id)).toMatchObject({ kind: "cosmetic", latin_name: null });
+      await edit(id, { kind: "supplement" });
+
+      // Odoo takes the Supplier Brand away, so an Operator completes the Product again.
+      await importFrom("Aloe", "Soft.", null);
+      expect((await api.get(`/admin/catalog/products/${id}`, operator)).data.missing).toEqual([
+        "a Supplier Brand",
+      ]);
+      await edit(id, { latin_name: "Aloe vera" });
+      await edit(id, { supplier_brand_id: `sbrand_${LUNA}` });
+    });
+
+    it("shows the unit price with the price of a Shopper", async () => {
+      odoo.items = [
+        odooItem(701, { attributes: [odooAttribute(1, "Size", { 11: "50 ml", 12: "200 ml" })] }, [
+          odooVariant(7011, { price: "10.00", values: { 1: 11 } }),
+          odooVariant(7012, { price: "30.00", values: { 1: 12 } }),
+        ]),
+      ];
+      await api.post("/admin/catalog/imports", {}, operator);
+      await finished();
+      const { id } = await product();
+      await edit(id, { kind: "cosmetic" });
+
+      const { data } = await api.get(`/admin/catalog/products/${id}`, operator);
+      expect(data.missing).not.toContain("a content");
+      const [{ price }] = data.shopper_prices;
+      expect(price.unit).toEqual({
+        measure: { amount: 100, unit: "ml" },
+        lowest: price.highest / 2,
+        highest: price.lowest * 2,
+      });
+    });
+
+    it("tells the storefront what the page of a Product shows", async () => {
+      odoo.items = [
+        odooItem(
+          701,
+          {
+            name: "Crema Florsol",
+            description: "Soft.",
+            supplier_brand: FLORSOL,
+            attributes: [
+              odooAttribute(1, "Scent", { 11: "Rosa", 12: "Melon" }),
+              odooAttribute(2, "Size", { 21: "50 ml", 22: "200 ml" }),
+            ],
+          },
+          [
+            odooVariant(7011, { values: { 1: 11, 2: 21 } }),
+            odooVariant(7012, { values: { 1: 11, 2: 22 } }),
+            odooVariant(7013, { values: { 1: 12, 2: 21 } }),
+          ],
+        ),
+      ];
+      await api.post("/admin/catalog/imports", {}, operator);
+      await finished();
+      const [odooProduct] = (await api.get("/admin/catalog/information", operator)).data
+        .odoo_products;
+      await api.post(
+        "/admin/catalog/roles",
+        { decisions: [{ odoo_key: odooProduct.odoo_key, roles: { 1: { role: "own" } } }] },
+        operator,
+      );
+      await finished();
+
+      const rows = z
+        .array(z.object({ id: z.string(), title: z.string() }))
+        .parse((await api.get("/admin/catalog/information", operator)).data.products);
+      const idOf = (title: string) => rows.find((row) => row.title === title)?.id ?? "";
+      const rosa = idOf("Crema Florsol Rosa");
+      const melon = idOf("Crema Florsol Melon");
+      await api.post(
+        `/admin/supplier-brands/sbrand_${FLORSOL}`,
+        { maker: "Florsol SL", maker_address: "Calle 1", maker_contact: "hola@example.com" },
+        operator,
+      );
+      await edit(rosa, { kind: "cosmetic", snippet_text: "Rosa for dry skin.", is_first: true });
+      await edit(melon, { kind: "cosmetic" });
+
+      const { publishableKey } = await seedTerritoryProbe(getContainer(), seeded);
+      const asShopper = { headers: { "x-publishable-api-key": publishableKey } };
+      const pageOf = async (id: string) =>
+        (await api.get(`/store/products/${id}/information`, asShopper)).data.information;
+      await expect(pageOf(rosa)).rejects.toMatchObject({ response: { status: 404 } });
+
+      await api.post(`/admin/products/${rosa}`, WRITTEN, operator);
+      expect(await pageOf(rosa)).toMatchObject({ range: [] });
+      await api.post(`/admin/products/${melon}`, WRITTEN, operator);
+      expect(await pageOf(rosa)).toEqual({
+        supplier_brand: {
+          id: `sbrand_${FLORSOL}`,
+          name: "Florsol",
+          maker: { name: "Florsol SL", address: "Calle 1", contact: "hola@example.com" },
+          responsible_person: null,
+        },
+        kind: "cosmetic",
+        latin_name: null,
+        snippet: { title: "Crema Florsol Rosa", text: "Rosa for dry skin." },
+        choices: [{ title: "Size", values: ["50 ml", "200 ml"], selector: { look: "buttons" } }],
+        variants: expect.arrayContaining([
+          {
+            id: expect.any(String),
+            content: { amount: 50, unit: "ml" },
+            measure: { amount: 100, unit: "ml" },
+          },
+          {
+            id: expect.any(String),
+            content: { amount: 200, unit: "ml" },
+            measure: { amount: 100, unit: "ml" },
+          },
+        ]),
+        range: [
+          {
+            id: melon,
+            handle: expect.any(String),
+            title: "Crema Florsol Melon",
+            thumbnail: expect.any(String),
+            name: "Melon",
+          },
+        ],
+      });
+      expect(await informationOf(rosa)).toMatchObject({
+        is_first: true,
+        snippet: { title: null, text: "Rosa for dry skin." },
       });
     });
 

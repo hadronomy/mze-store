@@ -20,6 +20,7 @@ import { seedTerritory } from "~/territory/seed";
 import type { SeededTerritory } from "~/territory/seed";
 import { PROBE_OPTION, PROBE_PRICE, seedTerritoryProbe } from "~/territory/probe";
 import type { SeededProbe } from "~/territory/probe";
+import { giveFacts } from "../utils/facts";
 import { signInAsOperator } from "../utils/operator";
 
 jest.setTimeout(120 * 1000);
@@ -306,6 +307,7 @@ medusaIntegrationTestRunner({
             odoo_key: "operator-probe",
             medusa_id: productId,
           });
+          await giveFacts(getContainer(), productId);
           await api.post(`/admin/products/${productId}`, { status: "published" }, operator);
 
           // The admin shows an Operator one stored price, without tax. The

@@ -150,11 +150,11 @@ medusaIntegrationTestRunner({
       expect(await priced(id)).toEqual([
         {
           place: "Canarias",
-          price: { tax: { name: "IGIC", percent: 3 }, lowest: 10.3, highest: 10.3 },
+          price: { tax: { name: "IGIC", percent: 3 }, lowest: 10.3, highest: 10.3, unit: null },
         },
         {
           place: "Peninsula and Baleares",
-          price: { tax: { name: "IVA", percent: 10 }, lowest: 11, highest: 11 },
+          price: { tax: { name: "IVA", percent: 10 }, lowest: 11, highest: 11, unit: null },
         },
       ]);
 
@@ -163,7 +163,7 @@ medusaIntegrationTestRunner({
       expect(await priced(id)).toEqual([
         {
           place: "Canarias",
-          price: { tax: { name: "IGIC", percent: 3 }, lowest: 10.3, highest: 10.3 },
+          price: { tax: { name: "IGIC", percent: 3 }, lowest: 10.3, highest: 10.3, unit: null },
         },
         { place: "Peninsula and Baleares", price: null },
       ]);

@@ -207,6 +207,14 @@ Product shows the same for that Product.
   address, so a link opens the same result. A filter about an import, such as its
   date or its Operator, leaves only the log.
 
+- **Information** is the second tab: a sheet to fill the Supplier Brand, the Kind, the
+  Latin name and the Content of many Products.
+
+A Product without a Supplier Brand, a Kind or a Content cannot be published, and a Published
+Product keeps them. `GET /store/products/:id/information` gives the storefront these facts, the
+maker, the selectors of each option, the measure of the unit price, and the rest of the Range.
+See [ADR-0048](../../docs/adr/0048-a-published-product-says-what-the-law-asks.md).
+
 The page uses the query client and the router of the Medusa dashboard. Keep
 `@tanstack/react-query` and `react-router-dom` at the versions that
 `@medusajs/dashboard` has. `integration-tests/admin-packages.spec.ts` fails when

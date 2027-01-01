@@ -16,6 +16,7 @@ import { followOdoo } from "~/odoo/follow";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { odooItem, odooVariant, startOdoo } from "../utils/odoo";
+import { giveFacts } from "../utils/facts";
 import { signInAsOperator } from "../utils/operator";
 import { startResend } from "../utils/resend";
 
@@ -211,6 +212,7 @@ medusaIntegrationTestRunner({
         odoo.items = costs("10.00");
         await settledAlerts();
         const { data } = await api.get("/admin/products?fields=id", operator);
+        await giveFacts(getContainer(), data.products[0].id);
         await api.post(
           `/admin/products/${data.products[0].id}`,
           {

@@ -1,6 +1,7 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
 import { Button, clx, Container, Heading, Text } from "@medusajs/ui";
+import { format } from "@mze-store/catalog/content";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -63,15 +64,20 @@ function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>
                     {price ? `${price.tax.name} ${price.tax.percent} %` : "Odoo has no tax rule"}
                   </Text>
                 </div>
-                <Text
-                  size="small"
-                  leading="compact"
-                  className={clx("whitespace-nowrap tabular-nums", !price && "text-ui-fg-error")}
-                >
-                  {price
-                    ? [...new Set([price.lowest, price.highest])].map(money).join(" – ")
-                    : "Not sold"}
-                </Text>
+                <div className="whitespace-nowrap text-right tabular-nums">
+                  <Text
+                    size="small"
+                    leading="compact"
+                    className={clx(!price && "text-ui-fg-error")}
+                  >
+                    {price ? between(price, money) : "Not sold"}
+                  </Text>
+                  {price?.unit && (
+                    <Text size="small" leading="compact" className="text-ui-fg-subtle mt-1">
+                      {between(price.unit, money)} / {format(price.unit.measure)}
+                    </Text>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -133,6 +139,11 @@ function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>
     </Container>
   );
 }
+
+const between = (
+  { lowest, highest }: { readonly lowest: number; readonly highest: number },
+  money: Money,
+): string => [...new Set([lowest, highest])].map(money).join(" – ");
 
 const listed = new Intl.ListFormat("en");
 

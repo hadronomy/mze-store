@@ -148,7 +148,13 @@ const Facts = z.object({
       latin_name: z.string().nullable(),
       content_amount: z.number().nullable(),
       content_unit: z.enum(Content.Unit.literals).nullable(),
+      snippet_title: z.string().nullable(),
+      snippet_text: z.string().nullable(),
+      is_first: z.boolean(),
     })
+    .nullish(),
+  variants: z
+    .array(z.object({ options: z.array(z.object({ value: z.string() })).nullish() }))
     .nullish(),
 });
 
@@ -159,6 +165,10 @@ export const DESCRIBED_FIELDS = [
   "product_information.latin_name",
   "product_information.content_amount",
   "product_information.content_unit",
+  "product_information.snippet_title",
+  "product_information.snippet_text",
+  "product_information.is_first",
+  "variants.options.value",
 ] as const;
 
 /** What an Operator sees of a Product that Query found with `DESCRIBED_FIELDS`. */
@@ -167,7 +177,7 @@ export const describe = (
   known: Known,
 ): ProductInformation => {
   const { product, variants, news = [] } = readInformation(found, known);
-  const facts = Facts.parse(found).product_information;
+  const { product_information: facts, variants: choices } = Facts.parse(found);
   const { odoo } = product;
   const addressOf = addressesOf(known);
   const hasOwnImages = variants.some(
@@ -182,6 +192,12 @@ export const describe = (
       facts?.content_amount && facts.content_unit
         ? { amount: facts.content_amount, unit: facts.content_unit }
         : null,
+    choice_contents:
+      Content.inChoices(
+        (choices ?? []).map(({ options }) => (options ?? []).map(({ value }) => value)),
+      ) ?? [],
+    snippet: { title: facts?.snippet_title ?? null, text: facts?.snippet_text ?? null },
+    is_first: facts?.is_first ?? false,
     odoo:
       odoo.title === undefined
         ? null

@@ -1,9 +1,10 @@
 import { Button, clx, Drawer, Text } from "@medusajs/ui";
 import { format } from "@mze-store/catalog/content";
+import { automatic } from "@mze-store/catalog/snippet";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { ProductInformation } from "../../../api/admin/catalog/types";
-import { KIND_NAMES, useEditInformation } from "../../lib/information";
+import { inWords, KIND_NAMES, useEditInformation } from "../../lib/information";
 import type { Field } from "../../lib/information";
 import { PRESS } from "../catalog/motion";
 import { Thumbnail } from "../catalog/thumbnail";
@@ -11,7 +12,7 @@ import { Section } from "../section";
 import { InformationForm } from "./information-drawer";
 import { leaveEscapeToList } from "./pick";
 
-interface InformationCardProps {
+export interface InformationCardProps {
   readonly product: {
     readonly id: string;
     readonly title: string;
@@ -24,7 +25,21 @@ interface InformationCardProps {
 /** What a Shopper reads about a Product, and where each value comes from. */
 export function InformationCard({ product, information }: InformationCardProps): ReactNode {
   const [isOpen, setIsOpen] = useState(false);
-  const { odoo, own, supplier_brand: brand, kind, content } = information;
+  const {
+    odoo,
+    own,
+    supplier_brand: brand,
+    kind,
+    content,
+    choice_contents: contents,
+  } = information;
+  const snippet = automatic({
+    title: product.title,
+    supplierBrand: brand?.name,
+    text: product.description ?? undefined,
+  });
+  const snippetText = information.snippet.text ?? snippet.text;
+  const isAutomatic = information.snippet.title === null && information.snippet.text === null;
   const followed = odoo ? WORDS.filter(({ field }) => !own.includes(field)) : [];
 
   return (
@@ -44,7 +59,7 @@ export function InformationCard({ product, information }: InformationCardProps):
               <Drawer.Description>{product.title}</Drawer.Description>
             </Drawer.Header>
             <InformationForm
-              productId={product.id}
+              product={product}
               information={information}
               onClose={() => setIsOpen(false)}
             />
@@ -114,7 +129,16 @@ export function InformationCard({ product, information }: InformationCardProps):
         <Line name="Latin name">
           {information.latin_name ? <i>{information.latin_name}</i> : <Empty />}
         </Line>
-        <Line name="Content">{content ? format(content) : <Empty isNeeded />}</Line>
+        <Line name="Content">
+          {content ? format(content) : inWords(contents) || <Empty isNeeded />}
+        </Line>
+        {information.is_first && <Line name="In lists">Shown first</Line>}
+        <Line name="In Google" source={isAutomatic && <Note>Automatic</Note>}>
+          <span className="block">{information.snippet.title ?? snippet.title}</span>
+          {snippetText && (
+            <span className="text-ui-fg-subtle mt-1 line-clamp-2">{snippetText}</span>
+          )}
+        </Line>
       </dl>
     </Section>
   );

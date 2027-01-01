@@ -15,7 +15,7 @@ interface SelectBlockProps<Item> {
   /** How many there are without the filters. */
   readonly total: number;
   readonly titleOf: (count: number) => string;
-  readonly note?: string | undefined;
+  readonly note?: ReactNode;
   /** Selects an item before the Operator does. */
   readonly isSelectedAtFirst: (item: Item) => boolean;
   readonly action: string;

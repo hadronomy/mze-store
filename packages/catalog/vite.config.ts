@@ -7,6 +7,7 @@ const entries = {
   // shows what a role does, before anybody saves it.
   content: "src/content.ts",
   roles: "src/roles.ts",
+  snippet: "src/snippet.ts",
 };
 
 export default defineConfig({

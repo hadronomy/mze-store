@@ -174,9 +174,11 @@ function CatalogPage(): ReactNode {
               count === 1 ? "1 draft is complete" : `${count} drafts are complete`
             }
             note={
-              data.drafts.incomplete_count > 0
-                ? `${data.drafts.incomplete_count} more need a text, an image or a price`
-                : undefined
+              data.drafts.incomplete_count > 0 && (
+                <Link to="/catalog/information" className="hover:text-ui-fg-base">
+                  {data.drafts.incomplete_count} more are not complete
+                </Link>
+              )
             }
             isSelectedAtFirst={() => true}
             action="Publish"

@@ -1,11 +1,13 @@
 import { toast } from "@medusajs/ui";
-import type { Kind } from "@mze-store/catalog/content";
+import { format } from "@mze-store/catalog/content";
+import type { Content, Kind } from "@mze-store/catalog/content";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   ProductInformation,
   SupplierBrandDetails,
   SupplierBrandsResponse,
 } from "../../api/admin/catalog/types";
+import { Order } from "effect";
 import { sdk } from "./client";
 
 export type Field = ProductInformation["own"][number];
@@ -17,9 +19,17 @@ export const KIND_NAMES = {
   other: "Other",
 } as const satisfies Record<Kind, string>;
 
+const byAmount = Order.mapInput(Order.Number, ({ amount }: Content) => amount);
+
+/** The contents that a Shopper can choose: “50 ml, 200 ml”. */
+export const inWords = (contents: ReadonlyArray<Content>): string =>
+  [...new Set(contents.toSorted(byAmount).map(format))].join(", ");
+
 /** What an Operator decides about one Product. An absent field stays as it is. */
 export type Edit = { readonly id: string; readonly title?: string } & Partial<
-  Pick<ProductInformation, "kind" | "latin_name" | "content"> & {
+  Pick<ProductInformation, "kind" | "latin_name" | "content" | "is_first"> & {
+    readonly snippet_title: string;
+    readonly snippet_text: string;
     readonly supplier_brand_id: string | null;
     readonly use_odoo: ReadonlyArray<Field>;
     readonly keep_own: ReadonlyArray<Field>;

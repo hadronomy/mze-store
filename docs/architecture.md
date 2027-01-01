@@ -168,7 +168,8 @@ The job `follow-odoo` starts an import every five minutes while Automatic is on.
 and an email tell Operators what it cannot do alone. See ADR-0042.
 
 Medusa's own status and button publish a Product. A hook on Medusa's product
-workflows refuses one that is incomplete, and says what is missing.
+workflows refuses one that is incomplete, and says what is missing. ADR-0048 says
+which facts it must have.
 
 An import compares two Listings, the live one and the wanted one, and writes the
 difference. `packages/catalog` decides and does not know Medusa.

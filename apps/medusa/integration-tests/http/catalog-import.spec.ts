@@ -10,6 +10,7 @@ import { seedTerritory } from "~/territory/seed";
 import type { SeededTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { IGIC_INCLUDED, odooAttribute, odooItem, odooVariant, startOdoo } from "../utils/odoo";
+import { giveFacts } from "../utils/facts";
 import { signInAsOperator } from "../utils/operator";
 
 jest.setTimeout(120 * 1000);
@@ -149,8 +150,14 @@ medusaIntegrationTestRunner({
     ) => api.post("/admin/catalog/imports", { approve: approved }, operator);
 
     /** Writes what Odoo does not have, and publishes. */
-    const publish = (id: string) =>
-      api.post(`/admin/products/${id}`, { ...WRITTEN, status: "published" }, operator);
+    const publish = async (...ids: ReadonlyArray<string>) => {
+      await giveFacts(getContainer(), ...ids);
+      await Promise.all(
+        ids.map((id) =>
+          api.post(`/admin/products/${id}`, { ...WRITTEN, status: "published" }, operator),
+        ),
+      );
+    };
 
     const inStore = async (id: string, province = "es-tf") => {
       const { data } = await api.get(
@@ -383,7 +390,7 @@ medusaIntegrationTestRunner({
         kind: "product",
         odoo_id: many.map(({ template }) => template.id),
       });
-      await Promise.all(mappings.map(({ medusa_id: id }) => publish(id)));
+      await publish(...mappings.map(({ medusa_id: id }) => id));
       const { id } = await productOf(200);
       await api.post(`/admin/products/${id}`, { metadata: { shelf: "A3" } }, operator);
       const read = async (path: string) => (await api.get(`/admin/catalog${path}`, operator)).data;
@@ -430,7 +437,7 @@ medusaIntegrationTestRunner({
           status: 400,
           data: {
             message: expect.stringContaining(
-              "needs a description, an image, and a Variant with a price.",
+              "needs a description, an image, a Variant with a price, a Supplier Brand, a kind, and a content.",
             ),
           },
         },
@@ -497,7 +504,9 @@ medusaIntegrationTestRunner({
           operator,
         ),
       ).rejects.toMatchObject({
-        response: { data: { message: expect.stringContaining("needs a Product in Odoo.") } },
+        response: {
+          data: { message: expect.stringContaining("“By hand” needs a Product in Odoo") },
+        },
       });
     });
 
@@ -645,7 +654,9 @@ medusaIntegrationTestRunner({
         );
         const cream = await productOf(132);
         await publish(cream.id);
-        await api.post(`/admin/products/${(await productOf(133)).id}`, WRITTEN, operator);
+        const draft = await productOf(133);
+        await giveFacts(getContainer(), draft.id);
+        await api.post(`/admin/products/${draft.id}`, WRITTEN, operator);
         await importFrom(
           odooItem(132, { name: "Cream" }, [odooVariant(1320, { price: "0.00" })]),
           odooItem(133, { name: "Draft" }),
@@ -674,7 +685,7 @@ medusaIntegrationTestRunner({
           waiting,
         });
         expect(await read(`/products/${(await productOf(134)).id}`)).toMatchObject({
-          missing: ["a description", "an image"],
+          missing: ["a description", "an image", "a Supplier Brand", "a kind", "a content"],
         });
 
         await approve({ variant_id: cream.variants["SKU-1320"]?.id, price: null });
@@ -696,6 +707,7 @@ medusaIntegrationTestRunner({
         const oil = await productOf(140);
         const soap = await productOf(141);
         await publish(oil.id);
+        await giveFacts(getContainer(), soap.id);
         const { data: made } = await api.post(
           "/admin/product-categories",
           { name: "Bath" },

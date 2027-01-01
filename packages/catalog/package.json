@@ -33,6 +33,16 @@
         "types": "./dist/roles.d.cts",
         "default": "./dist/roles.cjs"
       }
+    },
+    "./snippet": {
+      "import": {
+        "types": "./dist/snippet.d.mts",
+        "default": "./dist/snippet.mjs"
+      },
+      "require": {
+        "types": "./dist/snippet.d.cts",
+        "default": "./dist/snippet.cjs"
+      }
     }
   },
   "scripts": {
