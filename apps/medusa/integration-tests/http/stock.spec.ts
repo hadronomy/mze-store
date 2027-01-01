@@ -151,6 +151,37 @@ medusaIntegrationTestRunner({
       expect(await forSale(PLENTY)).toEqual([4]);
     });
 
+    describe("the Stock Signal", () => {
+      const signal = (secret: string) =>
+        api.post("/hooks/odoo", undefined, { headers: { Authorization: `Bearer ${secret}` } });
+      const SECRET = "test-placeholder-signal-secret";
+
+      it("brings what the till sold at once, and many signals bring few readings", async () => {
+        await bring();
+        const before = odoo.stockReadings;
+        odoo.free = { ...odoo.free, [PLENTY]: "7.0000" };
+        expect(await signal(SECRET)).toMatchObject({ status: 202 });
+        await until(async () => (await forSale(PLENTY))[0] === 6);
+
+        for (const left of [6, 5, 4, 3, 2]) {
+          odoo.free = { ...odoo.free, [PLENTY]: `${left}.0000` };
+          await signal(SECRET);
+        }
+        await until(async () => (await forSale(PLENTY))[0] === 1);
+        expect(odoo.stockReadings - before).toBeLessThanOrEqual(3);
+        const { changed_at } = await record();
+        await until(async () => Number((await record()).signalled_at) >= Number(changed_at));
+      });
+
+      it("hears only Odoo", async () => {
+        const before = odoo.stockReadings;
+        const refused = { response: { status: 401 } };
+        await expect(signal("another-secret")).rejects.toMatchObject(refused);
+        await expect(api.post("/hooks/odoo")).rejects.toMatchObject(refused);
+        expect(odoo.stockReadings).toBe(before);
+      });
+    });
+
     it("refuses a number that an Operator types, and a Variant without a count", async () => {
       await bring();
       const level = await levelOf(PLENTY);

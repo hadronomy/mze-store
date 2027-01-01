@@ -15,6 +15,7 @@ env:
   # The smoke test does not call Odoo, but Varlock validates the Service User
   # credential before Medusa starts.
   ODOO_API_KEY: ci-placeholder-api-key
+  ODOO_SIGNAL_SECRET: ci-placeholder-signal-secret
   STRIPE_API_KEY: sk_test_ci
   STRIPE_WEBHOOK_SECRET: whsec_ci
   RESEND_API_KEY: re_ci

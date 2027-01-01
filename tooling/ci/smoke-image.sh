@@ -47,6 +47,7 @@ case "$image_name" in
     refuse_without COOKIE_SECRET
     refuse_without STRIPE_API_KEY
     refuse_without STRIPE_WEBHOOK_SECRET
+    refuse_without ODOO_SIGNAL_SECRET
     refuse_without RESEND_API_KEY
     refuse_without EMAIL_FROM
     refuse_without MEDUSA_URL
@@ -64,6 +65,7 @@ case "$image_name" in
       --env "JWT_SECRET=ci-medusa-jwt-secret-32-characters"
       --env "COOKIE_SECRET=ci-medusa-cookie-secret-32-characters"
       --env "ODOO_API_KEY=ci-placeholder-api-key"
+      --env "ODOO_SIGNAL_SECRET=ci-placeholder-signal-secret"
       --env "STRIPE_API_KEY=sk_test_ci"
       --env "STRIPE_WEBHOOK_SECRET=whsec_ci"
       --env "RESEND_API_KEY=re_ci"
