@@ -1,8 +1,9 @@
 import { CatalogBatchRequestSchema } from "@mze-store/odoo-bridge";
-import type { CatalogBatchEncoded } from "@mze-store/odoo-bridge";
+import type { CatalogBatchEncoded, StockReadingEncoded } from "@mze-store/odoo-bridge";
 import { Schema } from "effect";
+import { setTimeout as sleep } from "node:timers/promises";
 
-const CATALOG_PATH = "/json/2/mze.medusa.bridge/read_catalog_batch";
+const BRIDGE_PATH = "/json/2/mze.medusa.bridge/";
 const WRITTEN_AT = "2026-08-08T11:40:28Z";
 
 export type OdooItem = CatalogBatchEncoded["items"][number];
@@ -94,7 +95,7 @@ export function odooItem(
 const decodeRequest = Schema.decodeUnknownSync(CatalogBatchRequestSchema);
 
 /**
- * An Odoo that answers the catalog request from a list in memory.
+ * An Odoo that answers from a list in memory.
  *
  * It stands behind `globalThis.fetch`, so the bridge client, its decoding, and
  * its paging all run as they do against the real one.
@@ -103,6 +104,12 @@ export function startOdoo() {
   const realFetch = globalThis.fetch;
   const odoo = {
     items: [] as ReadonlyArray<OdooItem>,
+    /** The free quantity by Variant ID. `null` stands for a Product that nobody counts. */
+    free: {} as Record<number, string | null>,
+    /** How often somebody read the stock. */
+    stockReadings: 0,
+    /** Odoo looks at its stock, and then needs this long to send the answer. */
+    slowMs: 0,
     /** A bad gateway. An import asks again for a minute, and a preview does not. */
     isDown: false,
     /** The API key is wrong, so to ask again is no help. */
@@ -114,7 +121,8 @@ export function startOdoo() {
 
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
-    if (new URL(request.url).pathname !== CATALOG_PATH) {
+    const { pathname } = new URL(request.url);
+    if (!pathname.startsWith(BRIDGE_PATH)) {
       return realFetch(request);
     }
     if (odoo.isDown) {
@@ -122,6 +130,24 @@ export function startOdoo() {
     }
     if (odoo.refusesKey) {
       return new Response("Unauthorized", { status: 401 });
+    }
+
+    if (pathname.endsWith("/read_stock")) {
+      odoo.stockReadings += 1;
+      const reading = {
+        contract_version: "mze.odoo.stock.v1",
+        read_at: WRITTEN_AT,
+        variants: odoo.items
+          .flatMap(({ variants }) => variants)
+          .filter(({ active, sale_ok }) => active && sale_ok)
+          .map(({ id, integration_key }) => ({
+            integration_key,
+            free: id in odoo.free ? (odoo.free[id] ?? null) : "0.0000",
+          })),
+      } satisfies StockReadingEncoded;
+      await sleep(odoo.slowMs);
+
+      return Response.json(reading);
     }
 
     const { cursor, limit } = decodeRequest(await request.json());

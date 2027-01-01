@@ -5,11 +5,18 @@ import {
   updateProductsWorkflow,
   updateProductVariantsWorkflow,
 } from "@medusajs/medusa/core-flows";
+import type { MedusaContainer } from "@medusajs/framework/types";
 import { refuseIncomplete } from "~/catalog/publishing";
+import { refuseEndless } from "~/stock/endless";
 
 // Every way to publish a Product, or to take something from a Published one,
 // ends in one of these workflows: the pages of the admin, the bulk editor, and
 // a CSV file. A refusal rolls the workflow back.
+
+const refuseUnsellable = async (container: MedusaContainer, productIds: ReadonlyArray<string>) => {
+  await refuseIncomplete(container, productIds);
+  await refuseEndless(container, productIds);
+};
 
 createProductsWorkflow.hooks.productsCreated(({ products }, { container }) =>
   refuseIncomplete(
@@ -19,14 +26,14 @@ createProductsWorkflow.hooks.productsCreated(({ products }, { container }) =>
 );
 
 updateProductsWorkflow.hooks.productsUpdated(({ products }, { container }) =>
-  refuseIncomplete(
+  refuseUnsellable(
     container,
     products.map(({ id }) => id),
   ),
 );
 
 updateProductVariantsWorkflow.hooks.productVariantsUpdated(({ product_variants }, { container }) =>
-  refuseIncomplete(
+  refuseUnsellable(
     container,
     product_variants.flatMap(({ product_id }) => product_id ?? []),
   ),

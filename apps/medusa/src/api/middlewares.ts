@@ -9,6 +9,7 @@ import {
 } from "~/api/admin/catalog/imports/schema";
 import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
 import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
+import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
 import { SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
@@ -29,6 +30,16 @@ export default defineMiddlewares({
       matcher,
       methods: ["POST" as const],
       middlewares: [refuseWholeCountry],
+    })),
+    ...[
+      "/admin/inventory-items/location-levels/batch",
+      "/admin/inventory-items/:id/location-levels",
+      "/admin/inventory-items/:id/location-levels/batch",
+      "/admin/inventory-items/:id/location-levels/:location_id",
+    ].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const, "DELETE" as const],
+      middlewares: [refuseStockByHand],
     })),
     {
       matcher: "/admin/checkout",

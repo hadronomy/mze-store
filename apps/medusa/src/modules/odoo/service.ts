@@ -1,20 +1,48 @@
 import type { Context, InferTypeOf, MedusaContainer } from "@medusajs/framework/types";
 import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import OdooContact from "~/modules/odoo/models/odoo-contact";
+import OdooStock from "~/modules/odoo/models/odoo-stock";
+import OnlineAllocation from "~/modules/odoo/models/online-allocation";
 import type { Check, OdooOptions, SwitchedOff } from "~/modules/odoo/types";
 import type { OdooConnection } from "~/odoo/connection";
 import { CHECK_EVERY_MS } from "~/odoo/schedule";
 
 export type Contact = InferTypeOf<typeof OdooContact>;
+export type Stock = Pick<
+  InferTypeOf<typeof OdooStock>,
+  | "keep_back"
+  | "read_at"
+  | "reason"
+  | "changed_at"
+  | "changed_count"
+  | "uncounted_count"
+  | "signalled_at"
+>;
+
+/** Before the first Stock Reading, and with what an Operator did not decide yet. */
+const UNREAD: Stock = {
+  keep_back: 1,
+  read_at: null,
+  reason: null,
+  changed_at: null,
+  changed_count: 0,
+  uncounted_count: 0,
+  signalled_at: null,
+};
 
 /** After a longer time without a check, Medusa itself was away, and nobody knows what Odoo did. */
 const GAP_MS = 3 * CHECK_EVERY_MS;
 
 /**
  * What Medusa knows about its connection to Odoo. Two callers must not write at
- * the same time: `~/odoo/contact` holds the lock.
+ * the same time: `~/odoo/contact`, `~/stock/reading`
+ * and `~/stock/shelves` hold the locks.
  */
-export default class OdooModuleService extends MedusaService({ OdooContact }) {
+export default class OdooModuleService extends MedusaService({
+  OdooContact,
+  OdooStock,
+  OnlineAllocation,
+}) {
   readonly connection: OdooConnection;
 
   constructor(container: MedusaContainer, { connection }: OdooOptions) {
@@ -74,6 +102,40 @@ export default class OdooModuleService extends MedusaService({ OdooContact }) {
     if (current?.state === "off") {
       await this.updateOdooContacts({ id: current.id, ended_at: now });
     }
+  }
+
+  async stock(): Promise<Stock> {
+    const [known] = await this.listOdooStocks({}, { take: 1 });
+
+    return known ?? UNREAD;
+  }
+
+  async noteStock(news: Partial<Stock>): Promise<void> {
+    const [known] = await this.listOdooStocks({}, { take: 1, select: ["id"] });
+    await (known
+      ? this.updateOdooStocks({ id: known.id, ...news })
+      : this.createOdooStocks({ ...UNREAD, ...news }));
+  }
+
+  @InjectTransactionManager()
+  async allocate(
+    wanted: ReadonlyMap<string, number>,
+    @MedusaContext() context: Context = {},
+  ): Promise<void> {
+    const rows = [...wanted].map(([inventory_item_id, quantity]) => ({
+      inventory_item_id,
+      quantity,
+    }));
+    const before = await this.listOnlineAllocations(
+      { inventory_item_id: [...wanted.keys()] },
+      { select: ["id"] },
+      context,
+    );
+    await this.deleteOnlineAllocations(
+      before.map(({ id }) => id),
+      context,
+    );
+    await this.createOnlineAllocations(rows, context);
   }
 
   @InjectTransactionManager()
