@@ -4,6 +4,7 @@ import { packageBuildTask, packageTypecheckTask } from "../../tooling/vite/packa
 const entries = {
   index: "src/index.ts",
   email: "src/email.ts",
+  invoice: "src/invoice.ts",
 };
 
 /** Source maps embed the token modules, so they are a development aid only. */

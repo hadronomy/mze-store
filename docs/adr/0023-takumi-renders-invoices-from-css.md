@@ -20,7 +20,9 @@ The fidelity cost is gone too. Takumi is a real CSS engine, not a Satori-style s
 
 So the Invoice reads the same custom properties as the Storefront, from `@mze-store/design-tokens` (ADR-0024). One brand, one type scale, one palette, proven by construction rather than by a second set of templates kept in step by hand. That is what ADR-0018 wanted from Playwright, at about 4MB and with no browser.
 
-Use the **JSON node tree**, not JSX. The backend is a `tsc` island emitting file-per-file CommonJS, and putting TSX in it re-opens exactly the boundary ADR-0011 and ADR-0012 keep shut. A node tree is plain data and crosses nothing.
+The template is **TSX inside the Medusa app**, in `src/invoice/document.tsx`. ADR-0011 and ADR-0012 keep TSX out of the packages that two apps share, because each app compiles it in its own way. The Invoice has one reader, and the emails of the same app are TSX already, so nothing crosses that boundary.
+
+The colours of the Invoice are in `@mze-store/design-tokens/invoice`, beside the logo. White paper needs its own ink, and the green of the logo needs one darker shade to stay legible at the size of the total.
 
 Fonts are registered on the renderer from `fontFile` in the token package, which is the same list the Storefront's `@font-face` rules read. A weight added in one place appears in both.
 
@@ -28,12 +30,14 @@ Fonts are registered on the renderer from `fontFile` in the token package, which
 
 - **Keep Typst.** Its typography is excellent and its module-format immunity is real. But it cannot read the design system, so the document a Shopper keeps would drift from the shop they bought it in, and the templates would be maintained in a second language for no remaining reason.
 - **Playwright.** Same fidelity, ~300MB of browser and seconds per view. ADR-0018 priced this correctly; takumi simply arrives at the same place cheaply.
-- **JSX with takumi.** Better authoring, but it needs TSX inside the CommonJS island. The node tree gives the same output with no boundary crossing.
+- **The JSON node tree of takumi.** It is plain data, and it needs no JSX at all. But a table of an Invoice in that form is hard to read and to change, and it solves a problem that the app does not have.
 
 ## Consequences
 
 - The renderer gains a Node dependency where it had a subprocess. If takumi's CommonJS entry ever regresses, the Invoice breaks at `require` time, which is loud and immediate rather than subtle.
-- Invoice templates become node trees in TypeScript. They are testable in the same runner as the rest of the backend, which Typst templates were not.
+- The template runs in the same test runner as the rest of the backend, which a Typst template did not.
+- The PDF is tagged as PDF/UA-1, so a screen reader finds the headings and the table.
+- The font has Latin letters alone. A name in another alphabet leaves a gap, and does not stop the Invoice.
 - Nothing is cached and every view still pays full render cost, so the renderer stays on the payload-only input that makes that safe.
 - Phase 7 no longer needs the Typst binary in the Medusa image.
 

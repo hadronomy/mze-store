@@ -8,7 +8,7 @@ import { followOrdersWorkflow } from "~/workflows/follow-orders";
 
 /** The event only says “now”. What happened is in the records of Medusa. */
 export default async function tellOdoo({ container }: SubscriberArgs): Promise<void> {
-  await followOrdersWorkflow(container).run();
+  await followOrdersWorkflow(container).run({ input: {} });
 }
 
 export const config: SubscriberConfig = {

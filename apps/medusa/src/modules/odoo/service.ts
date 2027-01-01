@@ -40,8 +40,8 @@ const GAP_MS = 3 * CHECK_EVERY_MS;
 
 /**
  * What Medusa knows about its connection to Odoo. Two callers must not write at
- * the same time: `~/odoo/contact`, `~/orders/follow`, `~/stock/reading`, and
- * `~/stock/shelves` hold the locks.
+ * the same time: `~/invoice/deliver`, `~/odoo/contact`, `~/orders/follow`,
+ * `~/stock/reading`, and `~/stock/shelves` hold the locks.
  */
 export default class OdooModuleService extends MedusaService({
   OdooContact,
@@ -146,6 +146,19 @@ export default class OdooModuleService extends MedusaService({
       selector: { kind: "order", key: [...orderIds] },
       data: { counted_at: now },
     });
+  }
+
+  /** The Invoices and credit notes that the Shopper does not have, and that can go out now. */
+  async undelivered(now = new Date()): Promise<Array<Sync>> {
+    return this.listSyncRecords(
+      {
+        state: "accepted",
+        invoice_id: { $ne: null },
+        delivered_at: null,
+        next_try_at: { $lte: now },
+      },
+      { order: { happened_at: "ASC" } },
+    );
   }
 
   /** The Variants that have pieces in Odoo for the web, and that the web does not sell. */

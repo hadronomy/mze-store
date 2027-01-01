@@ -213,6 +213,10 @@ refunds, and the cancellation follow it. The checkout never waits for that. When
 away, Medusa tries again each minute, and no Order is there twice. See
 [ADR-0044](../../docs/adr/0044-every-paid-order-reaches-odoo-once.md).
 
+The Shopper then gets the Invoice by email, as a PDF. A refund brings a credit note the same
+way. Medusa draws the document from what Odoo says and keeps no copy.
+`GET /admin/orders/:id/invoices/:record_id` draws it again for an Operator.
+
 ## The Odoo page
 
 **Settings > Odoo** says if the shop agrees with Odoo, and what an Operator must do

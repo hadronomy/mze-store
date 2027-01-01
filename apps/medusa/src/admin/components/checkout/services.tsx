@@ -68,6 +68,8 @@ const MAIL = {
   "order-confirmation": "Order Confirmation",
   "on-its-way": "“On its way”",
   "ready-in-shop": "“Ready in the shop”",
+  invoice: "Invoice",
+  "credit-note": "Credit note",
 } as const;
 
 /** Whether Shoppers hear about their Orders. */

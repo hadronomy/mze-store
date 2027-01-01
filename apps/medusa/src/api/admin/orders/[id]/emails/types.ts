@@ -1,8 +1,8 @@
 /** What an Operator can know about one email to the Shopper of an Order. */
 export interface OrderEmail {
-  readonly kind: "order-confirmation" | "on-its-way" | "ready-in-shop";
-  /** The parcel that the email is about. Nothing for the Order Confirmation. */
-  readonly fulfillment_id: string | null;
+  readonly kind: "order-confirmation" | "on-its-way" | "ready-in-shop" | "invoice" | "credit-note";
+  /** The ID of the Order, the parcel, or the Sync Record of the Invoice. */
+  readonly about: string;
   /** `none` until the first one. `sending` also covers the time between two tries. */
   readonly state: "none" | "sending" | "sent" | "failed";
   /** Where the latest one went. */
@@ -12,6 +12,6 @@ export interface OrderEmail {
 }
 
 export interface OrderEmailsResponse {
-  /** In the order of the way: the Order Confirmation, then each parcel. */
+  /** The Order Confirmation, then each parcel, then each Invoice and credit note. */
   readonly emails: ReadonlyArray<OrderEmail>;
 }

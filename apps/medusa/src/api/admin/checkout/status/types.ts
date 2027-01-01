@@ -11,7 +11,12 @@ export interface CheckoutStatusResponse {
     readonly from: string | null;
     /** The one that the shop wrote last, for any Order. */
     readonly latest: {
-      readonly kind: "order-confirmation" | "on-its-way" | "ready-in-shop";
+      readonly kind:
+        | "order-confirmation"
+        | "on-its-way"
+        | "ready-in-shop"
+        | "invoice"
+        | "credit-note";
       /** `sending` also covers the time between two tries. */
       readonly state: "sending" | "sent" | "failed";
       readonly at: string;

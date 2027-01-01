@@ -1,7 +1,7 @@
 import type { WorkflowData } from "@medusajs/framework/workflows-sdk";
 import { createStep, createWorkflow, StepResponse, when } from "@medusajs/framework/workflows-sdk";
 import { sendNotificationsStep } from "@medusajs/medusa/core-flows";
-import { sentAbout, writeMail } from "~/email/mail";
+import { addressed, sentAbout, writeMail } from "~/email/mail";
 import type { Subject } from "~/email/mail";
 
 interface Input {
@@ -17,21 +17,9 @@ const writeMailStep = createStep(
     if (!mail) {
       return new StepResponse([]);
     }
-    const { kind, ...message } = mail;
     const earlier = again ? (await sentAbout(container, [about.id])).length : 0;
 
-    return new StepResponse([
-      {
-        channel: "email",
-        template: kind,
-        resource_id: about.id,
-        resource_type: about.type,
-        // Medusa and Resend both refuse a second email with the same key. The count
-        // gives the next email its own, and two clicks at once still send one.
-        idempotency_key: [kind, about.id, ...(earlier > 0 ? [earlier + 1] : [])].join(":"),
-        ...message,
-      },
-    ]);
+    return new StepResponse([addressed(mail, about, earlier)]);
   },
 );
 

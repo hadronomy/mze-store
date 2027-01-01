@@ -47,7 +47,7 @@ medusaIntegrationTestRunner({
       );
       expect(html).toContain("26,35 €");
       expect(html).toContain('src="cid:bud"');
-      expect(shop.resend.picturesFor("home@example.com").toSorted()).toEqual([
+      expect(shop.resend.filesFor("home@example.com").toSorted()).toEqual([
         "bud.png",
         "drop.png",
         "flower-later.png",
@@ -107,7 +107,7 @@ medusaIntegrationTestRunner({
       await getContainer()
         .resolve(Modules.ORDER)
         .updateOrders([{ id, email: "typo@example.com" }]);
-      const { data } = await api.post(path, {}, operator);
+      const { data } = await api.post(path, { about: id }, operator);
 
       expect(data.emails[0]).toMatchObject({ state: "sent", to: "typo@example.com" });
       expect(await shop.resend.inboxOf("typo@example.com")).toHaveLength(1);
@@ -121,11 +121,14 @@ medusaIntegrationTestRunner({
       const path = `/admin/orders/${id}/emails`;
 
       shop.resend.failNext(1);
-      const { data } = await api.post(path, {}, operator);
+      const { data } = await api.post(path, { about: id }, operator);
       expect(data.emails[0]).toMatchObject({ state: "failed" });
       await until(async () => (await api.get(path, operator)).data.emails[0].state === "sent");
 
-      await Promise.allSettled([api.post(path, {}, operator), api.post(path, {}, operator)]);
+      await Promise.allSettled([
+        api.post(path, { about: id }, operator),
+        api.post(path, { about: id }, operator),
+      ]);
       expect(await shop.resend.inboxOf("clicks@example.com")).toHaveLength(3);
     });
   },

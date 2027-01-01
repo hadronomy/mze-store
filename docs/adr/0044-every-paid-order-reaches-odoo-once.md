@@ -38,6 +38,16 @@ with a fingerprint of the data, in the same transaction as the sale and the Invo
 Medusa writes the request once and keeps it until Odoo answers, so each try says the same.
 The request names the Shopper. After the answer nobody needs it, and Medusa deletes it.
 
+### The Shopper gets each Invoice
+
+When Odoo accepts an Order or a refund, Medusa reads the Invoice or the credit note, draws it,
+and sends it by email. The Sync Record says when that worked. One that fails tries again like an
+operation does, and each try reads the address that the Order has then. So an Operator who
+corrects a wrong address needs to do nothing more.
+
+Here two are better than none. If Medusa stops in the middle of a try, it sends the email
+again. The document has the same number, so a second copy does no harm.
+
 ### No is not the same as no answer
 
 | What happened                                                             | Then                                                    |

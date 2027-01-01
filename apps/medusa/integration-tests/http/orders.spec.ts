@@ -5,12 +5,13 @@ import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
-import { askAgain, followOrders } from "~/orders/follow";
+import { followOrders } from "~/orders/follow";
 import { onlyCreated } from "~/territory/created";
 import { seedTerritoryProbe } from "~/territory/probe";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { bringStockWorkflow } from "~/workflows/bring-stock";
+import { followOrdersWorkflow } from "~/workflows/follow-orders";
 import { odooItem, odooVariant, startOdoo } from "../utils/odoo";
 import { signInAsOperator } from "../utils/operator";
 import { startResend } from "../utils/resend";
@@ -35,6 +36,9 @@ medusaIntegrationTestRunner({
 
     const records = () => getContainer().resolve<OdooModuleService>(ODOO_MODULE);
     const follow = () => followOrders(getContainer());
+    /** An Operator does not want to wait for the next try. */
+    const again = (recordId: string) =>
+      followOrdersWorkflow(getContainer()).run({ input: { again: recordId } });
     const map = () =>
       getContainer().resolve<CatalogModuleService>(CATALOG_MODULE).createCatalogMappings({
         kind: "variant",
@@ -244,7 +248,7 @@ medusaIntegrationTestRunner({
       await follow();
       // It is not time yet.
       expect(odoo.sales.calls).toBe(callsBefore);
-      await askAgain(getContainer(), waiting.id);
+      await again(waiting.id);
 
       expect(await records().retrieveSyncRecord(waiting.id)).toMatchObject({
         state: "accepted",
@@ -277,7 +281,7 @@ medusaIntegrationTestRunner({
       expect(odoo.sales.calls).toBe(0);
 
       await map();
-      await askAgain(getContainer(), refused.id);
+      await again(refused.id);
       await recordOf(order.id, "order", "accepted");
     });
 
@@ -314,7 +318,7 @@ medusaIntegrationTestRunner({
       await recordOf(order.id, "refund", "waiting");
 
       odoo.sales.isDown = false;
-      await askAgain(getContainer(), sale.id);
+      await again(sale.id);
       expect(odoo.sales.operations).toMatchObject([
         { kind: "order" },
         {
@@ -350,6 +354,75 @@ medusaIntegrationTestRunner({
       expect(await forSale()).toBe(9);
     });
 
+    const delivered = async (recordId: string) => {
+      await until(async () => (await records().retrieveSyncRecord(recordId)).delivered_at !== null);
+    };
+    const invoicesIn = async (address: string) =>
+      (await resend.inboxOf(address))
+        .map(({ subject }) => subject)
+        .filter((subject) => /^(Factura|Devolución)/.test(subject));
+
+    it("sends the Shopper the Invoice and each credit note, with the document inside", async () => {
+      const order = await buy(2);
+      const sale = await recordOf(order.id, "order", "accepted");
+      await delivered(sale.id);
+      await refund(order.id, 5);
+      await delivered((await recordOf(order.id, "refund", "accepted")).id);
+
+      expect((await invoicesIn("carmen@example.com")).toSorted()).toEqual([
+        `Devolución de 5,00\u00a0€ de tu pedido ${order.display_id}`,
+        `Factura de tu pedido ${order.display_id}`,
+      ]);
+      expect(resend.filesFor("carmen@example.com")).toEqual(
+        expect.arrayContaining([
+          "Factura simplificada WEB-2027-00001.pdf",
+          "Factura rectificativa RWEB-2027-00002.pdf",
+        ]),
+      );
+
+      const { headers, data } = await api.get(`/admin/orders/${order.id}/invoices/${sale.id}`, {
+        ...operator,
+        responseType: "arraybuffer",
+      });
+      expect(headers["content-type"]).toBe("application/pdf");
+      expect(Buffer.from(data).subarray(0, 5).toString()).toBe("%PDF-");
+      await expect(
+        api.get(`/admin/orders/order_other/invoices/${sale.id}`, operator),
+      ).rejects.toMatchObject({ response: { status: 404 } });
+    });
+
+    it("keeps an Invoice until it leaves, and sends it to the address of that moment", async () => {
+      odoo.sales.isDown = true;
+      const order = await buy();
+      const { id } = await recordOf(order.id, "order", "waiting");
+      await until(async () => (await records().retrieveSyncRecord(id)).tries > 0);
+      await until(async () => (await resend.inboxOf("carmen@example.com")).length === 1);
+      odoo.sales.isDown = false;
+      resend.failNext(1);
+      await again(id);
+      expect(await records().retrieveSyncRecord(id)).toMatchObject({
+        state: "accepted",
+        delivered_at: null,
+        tries: 1,
+        reason: expect.stringContaining("Resend is down."),
+      });
+
+      await api.post(`/admin/orders/${order.id}`, { email: "right@example.com" }, operator);
+      const path = `/admin/orders/${order.id}/emails`;
+      const send = () => api.post(path, { about: id }, operator);
+      expect((await send()).data.emails).toMatchObject([
+        { kind: "order-confirmation" },
+        { kind: "invoice", about: id, state: "sent", to: "right@example.com" },
+      ]);
+      expect(await invoicesIn("right@example.com")).toHaveLength(1);
+      // Nobody asked, so nobody gets a second one.
+      await followOrdersWorkflow(getContainer()).run({ input: {} });
+      expect(await invoicesIn("right@example.com")).toHaveLength(1);
+      await send();
+      expect(await invoicesIn("right@example.com")).toHaveLength(2);
+      expect(await invoicesIn("carmen@example.com")).toHaveLength(0);
+    });
+
     it("counts a sold piece once, whoever knows of it", async () => {
       expect(await forSale()).toBe(9);
       odoo.sales.isDown = true;
@@ -365,7 +438,7 @@ medusaIntegrationTestRunner({
       expect(await forSale()).toBe(7);
 
       odoo.sales.isDown = false;
-      await askAgain(getContainer(), sale.id);
+      await again(sale.id);
       expect(await forSale()).toBe(7);
       await bringStock();
       expect(await forSale()).toBe(7);
