@@ -30,7 +30,9 @@ const options = {
 } as const satisfies OdooBridge.Options;
 
 const catalogWire = {
-  contract_version: "mze.odoo.catalog.v1",
+  contract_version: "mze.odoo.catalog.v2",
+  delivery_taxes: [{ position_id: 1, tax: { name: "IGIC", percent: "7.0000" } }],
+  fiscal_positions: [{ id: 1, name: "Canary Islands", provinces: ["es-gc", "es-tf"] }],
   items: [
     {
       source_revision: { id: 352, write_date: "2026-08-09T12:00:00Z" },
@@ -66,6 +68,10 @@ const catalogWire = {
         ],
         model: "product.template",
         name: "A-TOPIC GEL",
+        position_taxes: [
+          { position_id: 1, tax: { name: "IGIC", percent: "9.5000" } },
+          { position_id: 2, tax: null },
+        ],
         sale_ok: true,
         taxes: [
           {
@@ -129,7 +135,9 @@ const catalogWire = {
 } as const satisfies CatalogBatchEncoded;
 
 const catalog = {
-  contractVersion: "mze.odoo.catalog.v1",
+  contractVersion: "mze.odoo.catalog.v2",
+  deliveryTaxes: [{ positionId: 1, tax: { name: "IGIC", percent: "7.0000" } }],
+  fiscalPositions: [{ id: 1, name: "Canary Islands", provinces: ["es-gc", "es-tf"] }],
   items: [
     {
       sourceRevision: { changedAt: "2026-08-09T12:00:00Z", productId: 352 },
@@ -165,6 +173,10 @@ const catalog = {
         ],
         model: "product.template",
         name: "A-TOPIC GEL",
+        positionTaxes: [
+          { positionId: 1, tax: { name: "IGIC", percent: "9.5000" } },
+          { positionId: 2, tax: null },
+        ],
         saleOk: true,
         taxes: [
           {

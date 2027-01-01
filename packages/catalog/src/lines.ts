@@ -3,6 +3,7 @@ import { Product, Variant } from "./listing";
 import type { ListingChange, Price, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
 import * as Relation from "./relation";
+import * as Taxes from "./tax";
 
 export const Kind = Schema.Literals([
   /** A Product that the shop did not have. `after` counts its Variants. */
@@ -15,6 +16,8 @@ export const Kind = Schema.Literals([
   "SKU",
   "barcode",
   "price",
+  /** The Tax Class of the whole Product. */
+  "tax",
   /** Odoo asks for what the shop has, so nothing waits any more. Without a Variant, the Product itself stays. */
   "proposal withdrawn",
 ]);
@@ -128,6 +131,13 @@ const linesOfFate = (fate: Fate): ReadonlyArray<Line> => {
   }
 };
 
+const taxOf = ({ taxes }: Product) => (taxes === undefined ? undefined : Taxes.titleOf(taxes));
+const linesOfTax = Relation.Edit(Product).match({
+  Added: (): ReadonlyArray<Line> => [],
+  Changed: ({ before, after }): ReadonlyArray<Line> => changed("tax", taxOf(before), taxOf(after)),
+  Removed: (): ReadonlyArray<Line> => [],
+});
+
 const titleOf = Relation.Edit(Product).match({
   Added: ({ after }) => after.title,
   Changed: ({ after }) => after.title,
@@ -176,6 +186,7 @@ export const of = (change: ListingChange): ReadonlyArray<Group> => {
 
     const lines = [
       ...linesOfFate(fate),
+      ...Option.match(own, { onNone: () => [], onSome: (edit) => linesOfTax(edit) }),
       ...edits
         .map((edit) => ({ edit, variant: nameOf(variantOf(edit)) }))
         .toSorted((one, other) => byTitle(one.variant, other.variant))

@@ -5,7 +5,7 @@ import * as Lines from "~/lines";
 import { Listing, Product, ProductId, SalesChannelId, Sku, Variant, VariantId } from "~/listing";
 import type { Listings, Proposal } from "~/listing";
 import * as Offer from "~/offer";
-import { IGIC, itemOf } from "./utils/odoo";
+import { CANARY, IGIC, PENINSULA, itemOf, taxed } from "./utils/odoo";
 import type { ProductSketch } from "./utils/odoo";
 import { makeWorld } from "./utils/shop";
 
@@ -60,6 +60,103 @@ const world = Effect.gen(function* () {
   );
 
   return { ...all, importFrom, approve, takeOut, proposals, publish, log, undo };
+});
+
+describe("Taxes", () => {
+  const withBoth = { fiscal_positions: [CANARY, PENINSULA] };
+  const delivered = (...taxes: ReturnType<typeof taxed>) => ({ delivery_taxes: taxes });
+  const product = (igic: number, iva: number) => ({
+    id: 1,
+    positionTaxes: taxed(igic, iva),
+    variants: [{ id: 10 }] as const,
+  });
+  const classes = Effect.fnUntraced(function* ({
+    store,
+  }: {
+    store: Effect.Success<typeof world>["store"];
+  }) {
+    const { Product } = yield* store.read;
+    return HashMap.toValues(Product).map(({ taxes }) => taxes);
+  });
+
+  it.effect("gives a Product the tax of each place, and moves it when Odoo does", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* Ref.set(all.answer, { ...withBoth, ...delivered(...taxed(7, 21)) });
+      yield* all.importFrom(product(7, 21));
+      yield* all.importFrom(product(3, 10));
+
+      expect(yield* classes(all)).toEqual([
+        {
+          es: { name: "IVA", percent: 10 },
+          "es-gc": { name: "IGIC", percent: 3 },
+          "es-tf": { name: "IGIC", percent: 3 },
+        },
+      ]);
+      expect(yield* all.log).toEqual(["Product 1 tax IGIC 7 % · IVA 21 % → IGIC 3 % · IVA 10 %"]);
+      expect(yield* all.importFrom(product(3, 10))).toMatchObject({ updated: 0, unchanged: 1 });
+
+      yield* all.undo;
+      expect(yield* classes(all)).toMatchObject([{ es: { percent: 21 }, "es-tf": { percent: 7 } }]);
+    }),
+  );
+
+  it.effect("names every Province that Odoo has no tax for", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      const untaxed = Effect.map(Ref.get(all.followed), (rules) =>
+        Object.fromEntries(rules!.untaxed.map(({ province, reason }) => [province, reason])),
+      );
+      yield* Ref.set(all.answer, {
+        fiscal_positions: [CANARY],
+        ...delivered(taxed(7, 21)[0]!),
+      });
+      yield* all.importFrom({
+        id: 1,
+        positionTaxes: taxed(3, 10).slice(0, 1),
+        variants: [{ id: 10 }],
+      });
+      expect(yield* untaxed).toEqual({ "es-m": "no rule", "es-pm": "no rule", "es-ce": "no rule" });
+      expect(yield* classes(all)).toEqual([
+        { "es-gc": { name: "IGIC", percent: 3 }, "es-tf": { name: "IGIC", percent: 3 } },
+      ]);
+
+      const ceuta = { id: 3, name: "Ceuta", provinces: ["es-ce"] };
+      yield* Ref.set(all.answer, {
+        fiscal_positions: [ceuta, CANARY, PENINSULA],
+        delivery_taxes: [{ position_id: 1, tax: null }, taxed(7, 21)[1]!],
+      });
+      yield* all.importFrom(product(3, 10));
+      expect(yield* untaxed).toEqual({
+        "es-ce": "another rule",
+        "es-gc": "no delivery tax",
+        "es-tf": "no delivery tax",
+      });
+      expect((yield* Ref.get(all.followed))!.delivery).toEqual({
+        es: { name: "IVA", percent: 21 },
+      });
+    }),
+  );
+
+  it.effect("keeps a Product as it is when Odoo has no single tax for it", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* Ref.set(all.answer, { ...withBoth, ...delivered(...taxed(7, 21)) });
+      yield* all.importFrom(product(3, 10));
+      const { problems } = yield* all.importFrom({
+        ...product(3, 10),
+        positionTaxes: [{ position_id: 1, tax: null }, taxed(3, 10)[1]!],
+      });
+
+      expect(problems).toMatchObject([
+        {
+          reason:
+            "It needs exactly one percent tax for “Canary Islands”. Correct its taxes in Odoo.",
+        },
+      ]);
+      expect(yield* classes(all)).toMatchObject([{ "es-tf": { percent: 3 } }]);
+    }),
+  );
 });
 
 describe("Import", () => {

@@ -72,6 +72,14 @@ _Avoid_: market, territory, locale, zone
 A rule set determining what tax applies, resolvable down to a single Province. Independent of Region — one Region can contain several.
 _Avoid_: tax zone, VAT zone
 
+**Tax Class**:
+The taxes of a Product in every Tax Region, such as “IGIC 3 % · IVA 10 %”. Odoo decides them, and Products with the same taxes share one class. Medusa keeps a class as a Product Type.
+_Avoid_: tax category, Product Type (outside code), tax override
+
+**Untaxed Province**:
+A Province for which Odoo has no tax rule that the shop can use. The web does not deliver there, because Odoo would refuse the paid Order.
+_Avoid_: blocked Province, excluded Province
+
 **Service Zone**:
 The geographic area a given set of shipping options serves, resolvable down to a single Province. Independent of both Region and Tax Region. A Province is in one zone at most, and all Provinces of a zone have the same tax rate.
 _Avoid_: shipping zone, delivery area
@@ -85,7 +93,7 @@ An ISO 3166-2 subdivision. The finest granularity at which tax and shipping diff
 Application interfaces use the full lower-case form, such as `es-tf`.
 
 **Territory Declaration**:
-The declared set of Regions, Tax Regions, and Service Zones for one country, with the rate each Tax Region starts with. A starting state, never the policy: once a Declaration has been applied, the database is authoritative and an Operator owns the rows.
+The declared set of Regions, Tax Regions, and Service Zones for one country, with the rate each Tax Region starts with. A starting state, never the policy: once a Declaration has been applied, the database is authoritative. An Operator owns the rows, and Odoo owns the rates as soon as the shop follows it.
 _Avoid_: territory model (ADR-0019 uses that for the whole thing, constants and rows together), seed (the act of applying a Declaration, not the thing applied), territory config, tax config
 
 ### Invoicing

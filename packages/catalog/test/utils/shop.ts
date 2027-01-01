@@ -1,17 +1,21 @@
 import { decodeCatalogBatch, OdooBridge } from "@mze-store/odoo-bridge";
-import type { CatalogItem } from "@mze-store/odoo-bridge";
+import type { CatalogBatchEncoded, CatalogItem } from "@mze-store/odoo-bridge";
 import { Effect, HashMap, HashSet, Layer, Ref } from "effect";
 import * as History from "~/history";
 import { Listing, ProductId, SalesChannelId, VariantId } from "~/listing";
 import type { ListingChange } from "~/listing";
 import type * as Relation from "~/relation";
 import * as Shop from "~/shop";
+import { Place } from "~/tax";
+import type { Rules } from "~/tax";
 import { EMPTY_BATCH } from "./odoo";
 
 /** Odoo, the shop and the history, in memory. The shop refuses a taken name at every row. */
 export const makeWorld = Effect.gen(function* () {
   const store = yield* Listing.memory;
   const items = yield* Ref.make<ReadonlyArray<CatalogItem>>([]);
+  const answer = yield* Ref.make<Partial<CatalogBatchEncoded>>({});
+  const followed = yield* Ref.make<Pick<Rules, "delivery" | "untaxed"> | undefined>(undefined);
   const changes = yield* Ref.make<ReadonlyArray<ListingChange>>([]);
   const mappings = yield* Ref.make<ReadonlyMap<string, History.Mapping>>(new Map());
   const ordered = yield* Ref.make(HashSet.empty<VariantId>());
@@ -34,6 +38,12 @@ export const makeWorld = Effect.gen(function* () {
       currency: "eur",
       read: store.read.pipe(Effect.orDie),
       write,
+      taxRegions: [
+        { place: Place.make("es"), provinces: ["es-m", "es-pm", "es-ce"] },
+        { place: Place.make("es-gc"), provinces: ["es-gc"] },
+        { place: Place.make("es-tf"), provinces: ["es-tf"] },
+      ],
+      follow: ({ delivery, untaxed }) => Ref.set(followed, { delivery, untaxed }),
       ordered: Ref.get(ordered),
       nextProductId: Effect.map(next, (n) => ProductId.make(`prod_${n}`)),
       nextVariantId: Effect.map(next, (n) => VariantId.make(`variant_${n}`)),
@@ -57,11 +67,11 @@ export const makeWorld = Effect.gen(function* () {
       send: () => Effect.die("not used"),
       // Two pages, so that every import also turns a page.
       readCatalogBatch: (input) =>
-        Effect.map(Ref.get(items), (all) => {
+        Effect.map(Effect.all([Ref.get(items), Ref.get(answer)]), ([all, says]) => {
           const half = Math.ceil(all.length / 2);
           const isFirst = !input?.cursor;
           return {
-            ...decodeCatalogBatch(EMPTY_BATCH),
+            ...decodeCatalogBatch({ ...EMPTY_BATCH, ...says }),
             items: isFirst ? all.slice(0, half) : all.slice(half),
             nextCursor: isFirst ? (all[0]?.sourceRevision ?? null) : null,
           };
@@ -88,5 +98,5 @@ export const makeWorld = Effect.gen(function* () {
     ),
   );
 
-  return { layer, store, items, changes, ordered, writesLeft, shelf };
+  return { layer, store, items, answer, followed, changes, ordered, writesLeft, shelf };
 });

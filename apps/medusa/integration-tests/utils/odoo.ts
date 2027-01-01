@@ -12,6 +12,7 @@ import type {
   OperationKind,
   StockReadingEncoded,
 } from "@mze-store/odoo-bridge";
+import { provinces } from "@mze-store/territory/spain";
 import { Schema } from "effect";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -34,6 +35,23 @@ export const IGIC_INCLUDED: OdooTemplate["taxes"][number] = {
   price_included: true,
   sequence: 1,
 };
+
+/** The taxes of a Product in the Canary Islands and in the rest of Spain. */
+export const odooTaxes = (igic: number, iva: number): OdooTemplate["position_taxes"] => [
+  { position_id: 1, tax: { name: "IGIC", percent: igic.toFixed(4) } },
+  { position_id: 2, tax: { name: "IVA", percent: iva.toFixed(4) } },
+];
+
+const isCanary = (code: string) => code === "es-gc" || code === "es-tf";
+/** The Canary chart of Odoo, with the fiscal position that an accountant adds for the Peninsula. */
+export const FISCAL_POSITIONS: CatalogBatchEncoded["fiscal_positions"] = [
+  { id: 1, name: "Canary Islands", provinces: ["es-gc", "es-tf"] },
+  {
+    id: 2,
+    name: "Península y Baleares",
+    provinces: provinces.flatMap(({ code }) => (isCanary(code) ? [] : code)),
+  },
+];
 
 /** An Odoo Variant. `values` lists the attribute value IDs that it takes. */
 export function odooVariant(
@@ -95,6 +113,7 @@ export function odooItem(
       media: [],
       model: "product.template",
       name: `Product ${id}`,
+      position_taxes: odooTaxes(7, 21),
       sale_ok: true,
       taxes: [],
       write_date: WRITTEN_AT,
@@ -297,6 +316,8 @@ export function startOdoo() {
   const realFetch = globalThis.fetch;
   const odoo = {
     items: [] as ReadonlyArray<OdooItem>,
+    fiscalPositions: FISCAL_POSITIONS,
+    deliveryTaxes: odooTaxes(7, 21),
     sales: startSales(),
     /**
      * The free quantity by Variant ID, before the web Orders. `null` stands for
@@ -386,7 +407,9 @@ export function startOdoo() {
     const isLast = start + limit >= odoo.items.length;
 
     return Response.json({
-      contract_version: "mze.odoo.catalog.v1",
+      contract_version: "mze.odoo.catalog.v2",
+      delivery_taxes: odoo.deliveryTaxes,
+      fiscal_positions: odoo.fiscalPositions,
       items,
       next_cursor: isLast ? null : (items.at(-1)?.source_revision ?? null),
       price_list: { currency: "EUR", id: 1, name: "Public Pricelist" },

@@ -33,7 +33,7 @@ POST /json/2/mze.medusa.bridge/read_stock
 
 The JSON-2 body is a bounded page request. The first check sends
 `{"limit":1,"cursor":null}`. The response must match contract
-`mze.odoo.catalog.v1` and include one normalized Product and Variant fixture.
+`mze.odoo.catalog.v2` and include one normalized Product and Variant fixture.
 The Source Revision cursor advances from the latest relevant catalog source.
 These sources include the Product, its Variants, attributes, attribute values,
 taxes, the public price list, its rules, active rule boundaries, and its

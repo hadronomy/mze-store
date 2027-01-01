@@ -12,6 +12,7 @@ import { Listing } from "./listing";
 import type { ListingChange, Listings, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
 import * as Shop from "./shop";
+import * as Taxes from "./tax";
 import * as Wanted from "./wanted";
 
 export class WrongCurrency extends Data.TaggedError("WrongCurrency")<{
@@ -44,15 +45,17 @@ export const plan = Effect.fn("Import.plan")(function* ({
   takenOut = [],
 }: Options = {}) {
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
-  const { items, live, ordered, mappings } = yield* Effect.all(
+  const { odoo, live, ordered, mappings } = yield* Effect.all(
     {
-      items: readOdoo(shop.currency),
+      odoo: readOdoo(shop.currency),
       live: shop.read,
       ordered: shop.ordered,
       mappings: history.mappings,
     },
     { concurrency: "unbounded" },
   );
+  const { items, answer } = odoo;
+  const rules = Taxes.rulesOf(shop.taxRegions, answer);
   const sold = yield* identify(items, mappings, live);
   const known = new Map(
     mappings.flatMap((mapping) =>
@@ -62,6 +65,7 @@ export const plan = Effect.fn("Import.plan")(function* ({
   const { wanted, problems } = Wanted.from({
     live,
     sold,
+    rules,
     ordered,
     approved: new Map(approved),
     takenOut: new Set(takenOut),
@@ -84,6 +88,7 @@ export const plan = Effect.fn("Import.plan")(function* ({
     wanted,
     change,
     sold,
+    rules,
     report: {
       created,
       updated: touched.size - created,
@@ -96,7 +101,9 @@ export const plan = Effect.fn("Import.plan")(function* ({
 
 /** Brings the shop in line with Odoo. After a stop there is nothing to clean: the next import finishes the work. */
 export const run = Effect.fn("Import.run")(function* (options: Options = {}) {
-  const { live, wanted, change, sold, report } = yield* plan(options);
+  const { live, wanted, change, sold, rules, report } = yield* plan(options);
+  const { follow } = yield* Shop.Service;
+  yield* follow(rules);
 
   return yield* apply({
     live,
@@ -190,20 +197,28 @@ const apply = Effect.fnUntraced(function* (prepared: Prepared) {
 /** A Product that changes in Odoo during the read shows up again on a later page. The last one counts. */
 const readOdoo = Effect.fn("Import.readOdoo")(function* (currency: string) {
   const odoo = yield* OdooBridge.Service;
-  const items = yield* Stream.paginate<
+  const batches = yield* Stream.paginate<
     SourceRevision | null,
-    CatalogItem,
+    CatalogBatch,
     ReadCatalogBatchError | WrongCurrency
   >(
     null,
     Effect.fnUntraced(function* (cursor) {
       const batch = yield* odoo.readCatalogBatch({ cursor });
       yield* sameCurrency(batch, currency);
-      return [batch.items, Option.fromNullOr(batch.nextCursor)] as const;
+      return [[batch], Option.fromNullOr(batch.nextCursor)] as const;
     }),
   ).pipe(Stream.runCollect);
 
-  return [...new Map(items.map((item) => [item.template.id, item])).values()];
+  const items = batches.flatMap((batch) => batch.items);
+  const latest = batches.at(-1);
+  return {
+    items: [...new Map(items.map((item) => [item.template.id, item])).values()],
+    answer: {
+      fiscalPositions: latest?.fiscalPositions ?? [],
+      deliveryTaxes: latest?.deliveryTaxes ?? [],
+    },
+  };
 });
 
 const sameCurrency = ({ priceList }: CatalogBatch, shop: string) =>

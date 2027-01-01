@@ -81,7 +81,8 @@ does not type-check the admin or the integration tests.
 database:
 
 - One Region for Spain.
-- Tax Regions for peninsular VAT and for Canarian IGIC.
+- Tax Regions for peninsular VAT and for Canarian IGIC. Their rates are a start: the
+  first Catalog Import brings those of Odoo ([ADR-0045](../../docs/adr/0045-odoo-decides-the-tax.md)).
 - Two Service Zones, each one scoped to Provinces.
 
 It creates nothing that a Shopper sees, so it is safe against any database. A

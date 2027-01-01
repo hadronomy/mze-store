@@ -7,7 +7,7 @@ owns what a Shopper sees and buys. This decision is about the line between them.
 
 The Odoo addon `mze_medusa_bridge` gives two methods over JSON-2. Both are
 read-only, and each answer has a version. `mze.medusa.bridge/read_catalog_batch`
-returns pages of `mze.odoo.catalog.v1`, and `mze.medusa.bridge/read_stock`
+returns pages of `mze.odoo.catalog.v2`, and `mze.medusa.bridge/read_stock`
 returns all of `mze.odoo.stock.v1` at once. Medusa never reads a core Odoo
 model, so an Odoo update cannot change what Medusa receives without a change to
 the contract.

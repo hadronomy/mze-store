@@ -4,6 +4,7 @@ import { Listing, Product, Variant } from "./listing";
 import type { ListingChange, Listings, Price, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
 import * as Relation from "./relation";
+import type { Rules } from "./tax";
 
 /** One Product that an import cannot take, and why. */
 export interface Problem {
@@ -15,6 +16,7 @@ export interface Problem {
 export interface Input {
   readonly live: Listings<"Live">;
   readonly sold: ReadonlyArray<Offer.Identified>;
+  readonly rules: Rules;
   /** Every Product that came from Odoo, sold or not. An import leaves the others alone. */
   readonly imported: HashSet.HashSet<ProductId>;
   /** The Variants in open Orders. */
@@ -45,11 +47,19 @@ interface Candidate {
  * Each Product is either all new or all as it was. One that the shop cannot
  * sell keeps its last good version, and the others go on.
  */
-export const from = ({ live, sold, imported, ordered, approved, takenOut }: Input): Decision => {
+export const from = ({
+  live,
+  sold,
+  rules,
+  imported,
+  ordered,
+  approved,
+  takenOut,
+}: Input): Decision => {
   const shelf = new Map(Offer.all(live).map((offer) => [offer.product.id, offer]));
   const candidates = sold.map((identified): Candidate => {
     const now = shelf.get(identified.id);
-    const next = Offer.make(identified).pipe(
+    const next = Offer.make(identified, rules).pipe(
       Result.map((offer) => (now ? keepingOperatorsPart(now, offer, approved) : offer)),
       Result.flatMap((offer) =>
         keepingOrders(

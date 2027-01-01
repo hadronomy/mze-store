@@ -48,7 +48,8 @@ compares its answers with those of the checkout.
 
 - An option with other rules, such as a price for one customer group, does not fit the
   page. The page names it and leaves it alone.
-- When the tax rate of a zone changes, a Shopper pays the same amount for the delivery
-  plus the new tax. The page then shows the new price.
+- When somebody changes the tax rate of a zone in Medusa, a Shopper pays the same amount
+  for the delivery plus the new tax. The page then shows the new price. When Odoo changes
+  it, the price with tax stays (ADR-0045).
 - An Operator can delete a zone while its Orders are on their way. Emails and parcels
   therefore read deleted options too.

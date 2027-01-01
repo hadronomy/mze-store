@@ -3,6 +3,7 @@ import { Array, Equal, HashMap, Record, Result } from "effect";
 import { Barcode, Sku, Variant } from "./listing";
 import type { Choice, Listings, Product, ProductId, SalesChannelId, VariantId } from "./listing";
 import { withoutTax } from "./price";
+import * as Taxes from "./tax";
 
 /** One Product with all its Variants. Medusa takes and gives them together. */
 export interface Offer {
@@ -43,13 +44,12 @@ export const soldIn = ({ template, variants }: CatalogItem): ReadonlyArray<Catal
  * Reads one Odoo Product as the shop would sell it. A failure says what to
  * correct in Odoo.
  */
-export const make = ({
-  id,
-  channel,
-  item: { template },
-  variants: identified,
-}: Identified): Result.Result<Offer, string> =>
+export const make = (
+  { id, channel, item: { template }, variants: identified }: Identified,
+  rules: Taxes.Rules,
+): Result.Result<Offer, string> =>
   Result.gen(function* () {
+    const taxes = yield* Taxes.classOf(rules, template);
     const sold = identified.map(({ variant }) => variant);
     // Odoo keeps attributes for old Variants. A Shopper has nothing to choose there.
     const used = template.attributes.filter(
@@ -113,7 +113,14 @@ export const make = ({
           );
 
     return {
-      product: { id, title: template.name, status: "draft", channel, options },
+      product: {
+        id,
+        title: template.name,
+        status: "draft",
+        channel,
+        ...(taxes === undefined ? null : { taxes }),
+        options,
+      },
       variants,
     } satisfies Offer;
   });
