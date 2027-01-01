@@ -185,11 +185,28 @@ The period past which an Order's personal data may no longer be kept. Set by acc
 A tracked, durable record of an Order's push to the ERP and how far it got. Exists for the same reason as an Erasure Request — a crossing between systems with financial consequences needs a retry anchor and something an Operator can look at, not an event that vanishes.
 
 **Online Allocation**:
-The portion of true stock that the ERP publishes as sellable online. Commerce reserves against this and never against the shop floor.
+The portion of true stock that the web can sell: the free pieces in the ERP without the Keep-back. Commerce reserves against this and never against the shop floor.
 _Avoid_: buffer, quota, available stock
 
+**Keep-back**:
+The pieces of each Variant that stay for the till. One number for the whole shop, and an Operator owns it.
+_Avoid_: safety stock, buffer, reserve
+
+**Stock Reading**:
+One answer of Odoo with the free pieces of every Variant, and everything it changed in the shop.
+_Avoid_: sync, stock import, poll
+
+**Stock Signal**:
+The message from Odoo that its stock changed. It has no numbers and only asks for a Stock Reading.
+_Avoid_: bell (that is the one in the admin), stock event, push
+
 **Reservation**:
-A hold placed on Online Allocation while a Cart progresses toward becoming an Order.
+A hold placed on Online Allocation while a Cart progresses toward becoming an Order. It begins when the payment opens, and lasts 15 minutes or until the Order has one of its own.
+_Avoid_: claim, lock
+
+**Shortage**:
+An Order that needs more pieces than the shop has. An Operator finds the pieces, or cancels the Order.
+_Avoid_: oversell, backorder, conflict
 
 ### Brand and presentation
 

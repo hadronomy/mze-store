@@ -101,7 +101,7 @@ Compliance rides on Odoo core: `l10n_es_edi_verifactu` and `l10n_es_edi_verifact
 
 ## Later
 
-**Inventory sync.** Odoo publishes the Online Allocation (ADR-0009). Phase 7 builds the Order push; the stock pull is the other half and can follow.
+**Inventory.** The web follows the stock of Odoo live (ADR-0043). The Order push of phase 7 is the other half: until Odoo knows what the web sold, the shop cannot open.
 
 **Admin extensions.** Partly decided — phase 5b covers the Account panel. Still undecided: Online Allocation against true stock per Variant, sync-queue triage beyond the basic view in phase 7, manual re-sync. Widget and custom-page work on Medusa's Vite 5 bundler (ADR-0012).
 

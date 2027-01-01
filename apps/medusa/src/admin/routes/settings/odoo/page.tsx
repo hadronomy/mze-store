@@ -4,13 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { OverviewResponse } from "../../../../api/admin/catalog/types";
-import type { OdooResponse } from "../../../../api/admin/odoo/types";
+import type { OdooResponse, StockStatus } from "../../../../api/admin/odoo/types";
 import { PRESS } from "../../../components/catalog/motion";
 import { DayGraph } from "../../../components/odoo/day-graph";
+import { KeepBack } from "../../../components/odoo/keep-back";
 import { Tasks } from "../../../components/tasks";
 import type { Task } from "../../../components/tasks";
 import { overview, useCatalogImports } from "../../../lib/catalog";
-import { formatMoment, plural } from "../../../lib/format";
+import { formatMoment, formatSince, plural } from "../../../lib/format";
 import { answerOf, isFollowing, useOdoo, useSwitchAutomatic } from "../../../lib/odoo";
 
 const LABEL = "Odoo";
@@ -115,10 +116,49 @@ function OdooPage(): ReactNode {
               : "Nothing changed yet"}
           </Text>
         </div>
+        <div className={clx(FLOW, "min-h-14 border-t py-3")}>
+          <Text size="small" weight="plus">
+            <Link to="/inventory" className="hover:text-ui-fg-interactive">
+              Stock
+            </Link>
+          </Text>
+          <Text size="small" className="text-ui-fg-subtle">
+            {data.stock.state === "blind"
+              ? "From Odoo"
+              : `From Odoo, ${data.stock.is_live ? "live" : "each minute"}`}
+          </Text>
+          <StockNews stock={data.stock} />
+        </div>
       </Container>
+
+      {isConnected && <KeepBack pieces={data.stock.keep_back} />}
     </div>
   );
 }
+
+const StockNews = ({ stock }: { stock: StockStatus }): ReactNode => (
+  <div>
+    {stock.state === "blind" && stock.read_at !== null ? (
+      <Text size="small" className="text-ui-fg-error text-pretty tabular-nums">
+        No stock from Odoo {formatSince(stock.read_at).replace("S", "s")}.{" "}
+        {plural(stock.stopped_count, "Variant", "Variants")} with few pieces left{" "}
+        {stock.stopped_count === 1 ? "is" : "are"} not for sale.
+      </Text>
+    ) : (
+      <Text size="small" className="tabular-nums">
+        {stock.latest_change
+          ? `${formatMoment(stock.latest_change.at)}, ${plural(stock.latest_change.variant_count, "Variant")} changed`
+          : "Nothing read yet"}
+      </Text>
+    )}
+    {stock.uncounted_count > 0 && (
+      <Text size="small" className="text-ui-fg-subtle text-pretty tabular-nums">
+        {plural(stock.uncounted_count, "Variant has", "Variants have")} no count in Odoo, so the web
+        does not sell {stock.uncounted_count === 1 ? "it" : "them"}.
+      </Text>
+    )}
+  </div>
+);
 
 const FLOW = "grid items-center gap-x-6 px-6 md:grid-cols-[9rem_14rem_minmax(0,1fr)]";
 
@@ -130,9 +170,26 @@ const OPEN_CATALOG = (
 
 /** What Medusa cannot do alone. */
 const tasksOf = (
-  { status }: OdooResponse,
+  { status, stock }: OdooResponse,
   waiting: OverviewResponse | undefined,
 ): ReadonlyArray<Task> => [
+  ...stock.shortages.map(({ order_id, title }) => ({
+    title,
+    why: "The shop sold the same piece twice. Find one more, or cancel the Order and give the money back.",
+    action: (
+      <Button size="small" variant="secondary" className={PRESS} asChild>
+        <Link to={`/orders/${order_id}`}>Open Order</Link>
+      </Button>
+    ),
+  })),
+  ...(stock.reason !== null && stock.state !== "following" && status.state === "answered"
+    ? [
+        {
+          title: "The stock does not come from Odoo",
+          why: `${stock.reason} The rest of Odoo answers, so somebody must look at it there.`,
+        },
+      ]
+    : []),
   ...(status.state === "stuck"
     ? [
         {

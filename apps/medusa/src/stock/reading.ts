@@ -6,6 +6,7 @@ import { Effect, Result } from "effect";
 import type { OdooModuleService } from "~/modules/odoo";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { Stock } from "~/modules/odoo/service";
+import { alertAboutBlindness, alertAboutShortages, send } from "~/odoo/alerts";
 import * as MedusaOdoo from "~/odoo/connection";
 import { allocate } from "./allocation";
 import { BLIND, following, restock } from "./shelves";
@@ -57,12 +58,12 @@ async function follow(container: MedusaContainer, { variants }: StockReading): P
   const { keep_back: keepBack } = await odooOf(container).stock();
   // Odoo leaves out what it does not sell, and gives no number for what nobody
   // counts. The web sells neither.
-  const said = new Map(
-    variants.map(({ integrationKey, free }) => [
-      integrationKey,
-      allocate({ free: Number(free ?? 0), keepBack }),
-    ]),
-  );
+  const said = variants.map(({ integrationKey: key, free: decimal }) => {
+    // Odoo counts some Products in parts of a piece, and nobody sells a part.
+    const free = Math.floor(Number(decimal ?? 0));
+
+    return { key, free, allocation: allocate({ free, keepBack }) };
+  });
 
   const changed = await restock(container, following(said));
   const now = new Date();
@@ -72,18 +73,22 @@ async function follow(container: MedusaContainer, { variants }: StockReading): P
     uncounted_count: variants.filter(({ free }) => free === null).length,
     ...(changed > 0 ? { changed_at: now, changed_count: changed } : null),
   });
+  await alertAboutShortages(container);
 }
 
 async function sellBlindly(container: MedusaContainer, reason: string): Promise<void> {
   await noteStock(container, { reason });
-  if (!isBlind(await odooOf(container).stock())) {
+  const known = await odooOf(container).stock();
+  if (!isBlind(known)) {
     return;
   }
 
   const stopped = await restock(container, BLIND);
-  if (stopped > 0) {
+  // A shop that was never open has nothing to stop.
+  if (stopped > 0 && known.read_at !== null) {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
       .warn(`Odoo is silent, so ${stopped} scarce Variants are not for sale: ${reason}`);
+    await send(container, [alertAboutBlindness(stopped, known.read_at)]);
   }
 }

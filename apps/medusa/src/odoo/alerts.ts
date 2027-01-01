@@ -9,6 +9,8 @@ import type { CatalogModuleService } from "~/modules/catalog";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
 import type { Contact } from "~/modules/odoo/service";
+import { readShortages, titleOf } from "~/stock/shortages";
+import type { Shortage } from "~/stock/shortages";
 import { CHECK_EVERY_MS } from "./schedule";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -25,7 +27,7 @@ const PROBLEM = {
   silent: {
     title: "Odoo does not answer",
     advice:
-      "The shop sells on with what it knows, and asks again every five minutes. When Odoo comes back, you have nothing to do.",
+      "The shop sells on with what it knows, and asks again and again. After 15 minutes it stops to sell what has only a few pieces left. When Odoo comes back, you have nothing to do.",
     emailAfterMs: HOUR_MS,
   },
   stuck: {
@@ -47,13 +49,31 @@ const bell = (key: string, title: string, description: string): Alert => ({
   idempotency_key: `${key}:bell`,
 });
 
+interface Operator {
+  readonly id: string;
+  readonly email: string;
+}
+
+const emails = (
+  key: string,
+  operators: ReadonlyArray<Operator>,
+  letter: Parameters<typeof writeToOperator>[0],
+): ReadonlyArray<Alert> =>
+  operators.map(({ id, email }) => ({
+    to: email,
+    channel: "email",
+    template: "odoo-problem",
+    content: writeToOperator(letter),
+    idempotency_key: `${key}:${id}`,
+  }));
+
 /**
  * Everything to say about the present stretch. Each alert has a key, and Medusa
  * sends a key once, so every check can ask for all of them.
  */
 export const alertsAbout = (
   { id, state, since, seen_at, reason }: Contact,
-  operators: ReadonlyArray<{ readonly id: string; readonly email: string }>,
+  operators: ReadonlyArray<Operator>,
 ): ReadonlyArray<Alert> => {
   if (state !== "silent" && state !== "stuck") {
     return [];
@@ -64,27 +84,56 @@ export const alertsAbout = (
   return [
     bell(id, title, reason ?? advice),
     ...(isLong
-      ? operators.map((operator) => ({
-          to: operator.email,
-          channel: "email",
-          template: "odoo-problem",
-          content: writeToOperator({
-            subject: title,
-            paragraphs: [
-              `${title} since ${time.format(since)}.`,
-              advice,
-              `The latest check said: “${reason ?? ""}”`,
-            ],
-            link: {
-              name: "Open Odoo in the admin",
-              href: new URL("/app/settings/odoo", ENV.MEDUSA_URL).href,
-            },
-          }),
-          idempotency_key: `${id}:${operator.id}`,
-        }))
+      ? emails(id, operators, {
+          subject: title,
+          paragraphs: [
+            `${title} since ${time.format(since)}.`,
+            advice,
+            `The latest check said: “${reason ?? ""}”`,
+          ],
+          link: {
+            name: "Open Odoo in the admin",
+            href: new URL("/app/settings/odoo", ENV.MEDUSA_URL).href,
+          },
+        })
       : []),
   ];
 };
+
+/** The till sold what an Order needs. Somebody must act before the Shopper waits for nothing, so the email goes at once. */
+export const alertsAboutShortage = (
+  shortage: Shortage,
+  operators: ReadonlyArray<Operator>,
+): ReadonlyArray<Alert> => {
+  const title = titleOf(shortage);
+  const key = `shortage:${shortage.id}`;
+  const advice = "Find the missing pieces, or cancel the Order and give the money back.";
+
+  return [
+    bell(key, title, advice),
+    ...emails(key, operators, {
+      subject: title,
+      paragraphs: [
+        `${title}. The shop sold them to somebody else at nearly the same moment.`,
+        advice,
+      ],
+      link: {
+        name: `Open Order ${shortage.orderNumber}`,
+        href: new URL(`/app/orders/${shortage.orderId}`, ENV.MEDUSA_URL).href,
+      },
+    }),
+  ];
+};
+
+/** Odoo is silent, and more Variants just left the shop. One bell for each silence is enough. */
+export const alertAboutBlindness = (stoppedCount: number, readAt: Date): Alert =>
+  bell(
+    `blind:${readAt.toISOString()}`,
+    stoppedCount === 1
+      ? "1 Variant with few pieces left is not for sale"
+      : `${stoppedCount} Variants with few pieces left are not for sale`,
+    "Odoo does not say what the till sells, so the last pieces can be gone. They come back alone when Odoo answers.",
+  );
 
 /** An automatic import has nobody who looks at its result, so the bell tells what it left for an Operator. */
 export const alertsAfter = (
@@ -106,20 +155,43 @@ export const alertsAfter = (
 
 const decodeChange = Schema.decodeUnknownSync(Listing.Change);
 
-/** Tells the Operators what an automatic import met. */
-export async function alertOperators(container: MedusaContainer, importId: string): Promise<void> {
-  const [contact, { change }, { data: operators }] = await Promise.all([
-    container.resolve<OdooModuleService>(ODOO_MODULE).currentContact(),
-    container.resolve<CatalogModuleService>(CATALOG_MODULE).retrieveCatalogImport(importId),
-    container
+const readOperators = async (container: MedusaContainer): Promise<ReadonlyArray<Operator>> =>
+  (
+    await container
       .resolve(ContainerRegistrationKeys.QUERY)
-      .graph({ entity: "user", fields: ["id", "email"] }),
-  ]);
-  const alerts = [
-    ...(contact === null ? [] : alertsAbout(contact, operators)),
-    ...(change === null ? [] : alertsAfter(importId, Lines.of(decodeChange(change)))),
-  ];
+      .graph({ entity: "user", fields: ["id", "email"] })
+  ).data;
+
+export async function send(
+  container: MedusaContainer,
+  alerts: ReadonlyArray<Alert>,
+): Promise<void> {
   if (alerts.length > 0) {
     await container.resolve(Modules.NOTIFICATION).createNotifications([...alerts]);
+  }
+}
+
+/** Tells the Operators what an automatic import met. */
+export async function alertOperators(container: MedusaContainer, importId: string): Promise<void> {
+  const [contact, { change }, operators] = await Promise.all([
+    container.resolve<OdooModuleService>(ODOO_MODULE).currentContact(),
+    container.resolve<CatalogModuleService>(CATALOG_MODULE).retrieveCatalogImport(importId),
+    readOperators(container),
+  ]);
+  await send(container, [
+    ...(contact === null ? [] : alertsAbout(contact, operators)),
+    ...(change === null ? [] : alertsAfter(importId, Lines.of(decodeChange(change)))),
+  ]);
+}
+
+/** Tells the Operators which Orders the shop cannot fill. */
+export async function alertAboutShortages(container: MedusaContainer): Promise<void> {
+  const shortages = await readShortages(container);
+  if (shortages.length > 0) {
+    const operators = await readOperators(container);
+    await send(
+      container,
+      shortages.flatMap((shortage) => alertsAboutShortage(shortage, operators)),
+    );
   }
 }

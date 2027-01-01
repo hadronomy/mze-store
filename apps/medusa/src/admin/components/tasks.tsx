@@ -32,7 +32,7 @@ export const Tasks = ({ title, tasks }: { title: string; tasks: ReadonlyArray<Ta
                 </Text>
               </div>
             </div>
-            <div className="shrink-0 max-md:pl-[22px]">{action}</div>
+            {action && <div className="shrink-0 max-md:pl-[22px]">{action}</div>}
           </li>
         ))}
       </ul>

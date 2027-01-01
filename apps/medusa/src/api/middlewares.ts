@@ -10,7 +10,7 @@ import {
 import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
 import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
 import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
-import { SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
+import { KeepBackSchema, SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
 import { leavePayment } from "~/api/store/carts/leave-payment";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
@@ -71,6 +71,11 @@ export default defineMiddlewares({
       matcher: "/admin/odoo",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SwitchAutomaticSchema)],
+    },
+    {
+      matcher: "/admin/odoo/stock",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(KeepBackSchema)],
     },
     {
       matcher: "/admin/orders/:id/emails",

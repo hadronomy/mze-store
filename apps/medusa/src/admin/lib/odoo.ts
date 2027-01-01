@@ -42,6 +42,28 @@ export function useSwitchAutomatic() {
   });
 }
 
+/** Changes how many pieces stay for the till. The shop sells by the new number when this ends. */
+export function useKeepBack() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (pieces: number) =>
+      sdk.client.fetch<OdooResponse>(`${PATH}/stock`, {
+        method: "POST",
+        body: { keep_back: pieces },
+      }),
+    onSuccess: async ({ stock }) => {
+      await client.invalidateQueries({ queryKey: ["odoo"] });
+      toast.success(
+        stock.reason === null
+          ? "Saved. The web sells by the new number now."
+          : "Saved. The web sells by the new number when Odoo answers.",
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
+
 export const isFollowing = ({ status }: OdooResponse): boolean =>
   status.state !== "off" && status.state !== "not connected";
 
@@ -81,7 +103,7 @@ export function answerOf(
         title: "Automatic is off",
         text: status.is_undo
           ? `${since}, because ${who} undid an import. Correct Odoo first: the next check brings the same change again.`
-          : `${since}, by ${who}. The shop keeps what it has.`,
+          : `${since}, by ${who}. The Catalog stays as it is. The stock still comes from Odoo.`,
       };
     }
     case "answered":

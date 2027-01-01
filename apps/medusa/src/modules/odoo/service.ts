@@ -19,6 +19,8 @@ export type Stock = Pick<
   | "signalled_at"
 >;
 
+type Allocation = InferTypeOf<typeof OnlineAllocation>;
+
 /** Before the first Stock Reading, and with what an Operator did not decide yet. */
 const UNREAD: Stock = {
   keep_back: 1,
@@ -124,14 +126,24 @@ export default class OdooModuleService extends MedusaService({
     return new Map(known.map((row) => [row.inventory_item_id, row.quantity]));
   }
 
+  /** The Variants that have pieces in Odoo for the web, and that the web does not sell. */
+  async countStopped(keepBack: number): Promise<number> {
+    const [, count] = await this.listAndCountOnlineAllocations(
+      { quantity: 0, free: { $gt: keepBack } },
+      { take: 1, select: ["id"] },
+    );
+
+    return count;
+  }
+
   @InjectTransactionManager()
   async allocate(
-    wanted: ReadonlyMap<string, number>,
+    wanted: ReadonlyMap<string, Pick<Allocation, "free" | "quantity">>,
     @MedusaContext() context: Context = {},
   ): Promise<void> {
-    const rows = [...wanted].map(([inventory_item_id, quantity]) => ({
+    const rows = [...wanted].map(([inventory_item_id, numbers]) => ({
       inventory_item_id,
-      quantity,
+      ...numbers,
     }));
     const before = await this.listOnlineAllocations(
       { inventory_item_id: [...wanted.keys()] },

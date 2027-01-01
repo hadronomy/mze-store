@@ -1,11 +1,13 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import type { OdooResponse, OdooStatus, Stretch } from "~/api/admin/odoo/types";
+import type { OdooResponse, OdooStatus, StockStatus, Stretch } from "~/api/admin/odoo/types";
 import { readOperators } from "~/catalog/operators";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
 import type { Contact } from "~/modules/odoo/service";
+import { isBlind } from "~/stock/reading";
+import { readShortages, titleOf } from "~/stock/shortages";
 import { CHECK_EVERY_MS, nextCheckAfter } from "./schedule";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,10 +18,11 @@ export async function readOdoo(container: MedusaContainer): Promise<OdooResponse
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
   const now = new Date();
   const from = new Date(now.getTime() - DAY_MS);
-  const [contacts, changes, latestImport] = await Promise.all([
+  const [contacts, changes, latestImport, stock] = await Promise.all([
     odoo.contactsSince(from),
     catalog.changesSince(from),
     catalog.latestImport(),
+    describeStock(container, now),
   ]);
   const status = await describeStatus(
     container,
@@ -33,6 +36,7 @@ export async function readOdoo(container: MedusaContainer): Promise<OdooResponse
     is_checking: latestImport?.state === "running",
     next_check_at: isFollowing ? nextCheckAfter(now).toISOString() : null,
     latest_change: changes.latest,
+    stock,
     day: {
       from: from.toISOString(),
       until: now.toISOString(),
@@ -40,6 +44,38 @@ export async function readOdoo(container: MedusaContainer): Promise<OdooResponse
       stretches: contacts.map((contact) => stretchOf(contact, from, now)),
       changes: changes.since,
     },
+  };
+}
+
+async function describeStock(container: MedusaContainer, now: Date): Promise<StockStatus> {
+  const odoo = container.resolve<OdooModuleService>(ODOO_MODULE);
+  const known = await odoo.stock();
+  const state = known.read_at === null ? "unread" : isBlind(known, now) ? "blind" : "following";
+  const [shortages, stopped] = await Promise.all([
+    readShortages(container),
+    state === "blind" ? odoo.countStopped(known.keep_back) : 0,
+  ]);
+
+  return {
+    state,
+    // A signal can only come with a change, so a quiet night is not a broken signal.
+    is_live:
+      known.signalled_at !== null &&
+      (known.changed_at?.getTime() ?? 0) - known.signalled_at.getTime() < DAY_MS,
+    read_at: known.read_at?.toISOString() ?? null,
+    reason: known.reason,
+    latest_change:
+      known.changed_at === null
+        ? null
+        : { at: known.changed_at.toISOString(), variant_count: known.changed_count },
+    keep_back: known.keep_back,
+    uncounted_count: known.uncounted_count,
+    stopped_count: stopped,
+    shortages: shortages.map((shortage) => ({
+      id: shortage.id,
+      order_id: shortage.orderId,
+      title: titleOf(shortage),
+    })),
   };
 }
 
