@@ -148,6 +148,33 @@ export class InvalidStockResponse extends Schema.TaggedError<InvalidStockRespons
   }
 }
 
+export class InvalidOrderResponse extends Schema.TaggedError<InvalidOrderResponse>()(
+  "InvalidOrderResponse",
+  {},
+) {
+  override get message(): string {
+    return "The Odoo Order response does not match its schema.";
+  }
+
+  get isRetryable(): boolean {
+    return false;
+  }
+}
+
+/** Odoo understood the operation, saved nothing, and waits until a person corrects something. */
+export class OperationRefused extends Schema.TaggedError<OperationRefused>()("OperationRefused", {
+  code: Schema.NonEmptyString,
+  reason: Schema.NonEmptyString,
+}) {
+  override get message(): string {
+    return this.reason;
+  }
+
+  get isRetryable(): boolean {
+    return false;
+  }
+}
+
 export class AmbiguousCatalogIdentity extends Schema.TaggedError<AmbiguousCatalogIdentity>()(
   "AmbiguousCatalogIdentity",
   {
@@ -237,6 +264,7 @@ export type InvalidResponseError =
   | InvalidCatalogBatchResponse
   | InvalidDocumentationIndexResponse
   | InvalidModelDocumentationResponse
+  | InvalidOrderResponse
   | InvalidStockResponse;
 
 /** `isRetryable` is true when the same request can succeed later, with no help from a person. */
@@ -247,6 +275,10 @@ export type ReadCatalogBatchError =
   | RequestError;
 
 export type ReadStockError = InvalidStockResponse | RequestError;
+
+export type ReadInvoicesError = InvalidOrderResponse | RequestError;
+
+export type SendError = InvalidOrderResponse | OperationRefused | RequestError;
 
 export type CheckContractError =
   | AmbiguousCatalogIdentity

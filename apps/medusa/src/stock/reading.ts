@@ -41,7 +41,7 @@ export async function bringStock(container: MedusaContainer): Promise<void> {
   await container.resolve(Modules.LOCKING).execute(
     "odoo-stock",
     async () => {
-      const read = await OdooBridge.readStock.pipe(
+      const read = await OdooBridge.readStock().pipe(
         Effect.provide(MedusaOdoo.layer(connection)),
         Effect.result,
         Effect.runPromise,

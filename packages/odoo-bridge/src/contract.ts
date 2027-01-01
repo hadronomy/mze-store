@@ -10,7 +10,7 @@ export const ODOO_STOCK_CONTRACT_VERSION = "mze.odoo.stock.v1" as const;
 const OdooDateTime = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u),
 ).pipe(Schema.brand("@mze-store/odoo-bridge/OdooDateTime"));
-const Decimal = Schema.String.check(Schema.isPattern(/^-?\d+(?:\.\d{1,6})?$/u)).pipe(
+export const DecimalSchema = Schema.String.check(Schema.isPattern(/^-?\d+(?:\.\d{1,6})?$/u)).pipe(
   Schema.brand("@mze-store/odoo-bridge/Decimal"),
 );
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
@@ -153,7 +153,7 @@ export const CatalogMediaReferenceSchema = Schema.Union([
 export type CatalogMediaReference = Schema.Schema.Type<typeof CatalogMediaReferenceSchema>;
 
 export const CatalogTaxSchema = Schema.Struct({
-  amount: Decimal,
+  amount: DecimalSchema,
   amountType: Schema.Literals(["division", "fixed", "group", "percent"]),
   id: OdooTaxIdSchema,
   isBaseAffected: Schema.Boolean,
@@ -192,7 +192,7 @@ export const CatalogVariantSchema = Schema.Struct({
   media: Schema.Array(CatalogVariantMediaReferenceSchema),
   model: Schema.Literal("product.product"),
   name: Schema.NonEmptyString,
-  price: Decimal,
+  price: DecimalSchema,
   priceRuleId: Schema.NullOr(OdooPriceRuleIdSchema),
   saleOk: Schema.Boolean,
   writeDate: OdooDateTime,
@@ -274,7 +274,7 @@ export const VariantStockSchema = Schema.Struct({
    * What is on hand, minus what Odoo already reserved. Less than zero when the
    * till sold more than Odoo counted, and `null` when nobody counts the Product.
    */
-  free: Schema.NullOr(Decimal),
+  free: Schema.NullOr(DecimalSchema),
   integrationKey: OdooIntegrationKeySchema,
 }).pipe(Schema.encodeKeys({ integrationKey: "integration_key" }));
 
@@ -283,9 +283,17 @@ export type VariantStock = Schema.Schema.Type<typeof VariantStockSchema>;
 /** The stock of every Variant that Odoo sells, at one moment. A Variant that is absent is not sold. */
 export const StockReadingSchema = Schema.Struct({
   contractVersion: Schema.Literal(ODOO_STOCK_CONTRACT_VERSION),
+  /** The Orders, out of those the caller named, whose pieces these numbers already leave out. */
+  countedOrders: Schema.Array(Schema.String),
   readAt: OdooDateTime,
   variants: Schema.Array(VariantStockSchema),
-}).pipe(Schema.encodeKeys({ contractVersion: "contract_version", readAt: "read_at" }));
+}).pipe(
+  Schema.encodeKeys({
+    contractVersion: "contract_version",
+    countedOrders: "counted_orders",
+    readAt: "read_at",
+  }),
+);
 
 export type StockReading = Schema.Schema.Type<typeof StockReadingSchema>;
 export type StockReadingEncoded = Schema.Codec.Encoded<typeof StockReadingSchema>;

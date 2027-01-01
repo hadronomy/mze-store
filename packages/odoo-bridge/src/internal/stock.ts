@@ -9,18 +9,16 @@ import type { ReadStockError } from "~/error";
 import { executeJson } from "./http-client";
 import type { Settings } from "./options";
 
-/** JSON-2 takes the arguments of a method as an object, and this method has none. */
-const REQUEST = HttpClientRequest.post(`/json/2/${ODOO_BRIDGE_MODEL}/${ODOO_STOCK_METHOD}`).pipe(
-  HttpClientRequest.bodyJsonUnsafe({}),
-);
-
 export const readStock = (
   client: HttpClient.HttpClient,
   settings: Settings,
+  orderIds: ReadonlyArray<string>,
 ): Effect.Effect<StockReading, ReadStockError> =>
   executeJson(
     client,
-    REQUEST,
+    HttpClientRequest.post(`/json/2/${ODOO_BRIDGE_MODEL}/${ODOO_STOCK_METHOD}`).pipe(
+      HttpClientRequest.bodyJsonUnsafe({ orders: orderIds }),
+    ),
     StockReadingSchema,
     () => new InvalidStockResponse({}),
     settings.requestTimeout,

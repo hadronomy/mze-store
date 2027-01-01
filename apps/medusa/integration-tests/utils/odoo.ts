@@ -136,6 +136,7 @@ export function startOdoo() {
       odoo.stockReadings += 1;
       const reading = {
         contract_version: "mze.odoo.stock.v1",
+        counted_orders: [],
         read_at: WRITTEN_AT,
         variants: odoo.items
           .flatMap(({ variants }) => variants)
