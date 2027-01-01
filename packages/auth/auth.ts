@@ -14,4 +14,5 @@ export const auth = createAuth({
   send: async () => {},
   count: async () => 1,
   addressHeader: "x-forwarded-for",
+  providers: [],
 });

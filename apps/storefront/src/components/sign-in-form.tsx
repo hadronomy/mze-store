@@ -82,7 +82,31 @@ function Step({ label, action, schema, input, onDone }: StepProps) {
   );
 }
 
-export default function SignInForm() {
+interface SignInFormProps {
+  readonly buttons: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly isLastUsed: boolean;
+  }>;
+  /** The provider that this person came back from, and that waits for one Sign-in Code. */
+  readonly joining: string | undefined;
+}
+
+/** Comes back to this page if the provider does not run the mailbox. */
+const through = (provider: string) => ({
+  provider,
+  callbackURL: "/",
+  errorCallbackURL: `/login?provider=${provider}`,
+});
+
+const openProvider = async (provider: string) => {
+  const { error } = await authClient.signIn.social(through(provider));
+  if (error) {
+    toast.error(explain(error));
+  }
+};
+
+export default function SignInForm({ buttons, joining }: SignInFormProps) {
   const navigate = useNavigate({ from: "/login" });
   const [email, setEmail] = useState<string>();
 
@@ -101,21 +125,46 @@ export default function SignInForm() {
       toast.error(explain(error));
       return;
     }
-    await navigate({ to: "/" });
+    // The person just proved the mailbox, so the provider can join now.
+    if (joining === undefined || (await authClient.linkSocial(through(joining))).error) {
+      await navigate({ to: "/" });
+    }
   };
+
+  const waiting = buttons.find(({ id }) => id === joining);
 
   return (
     <div className="mx-auto mt-10 w-full max-w-md space-y-6 p-6">
       <h1 className="text-center text-3xl font-bold">Entrar</h1>
       {email === undefined ? (
-        <Step
-          key="email"
-          label="Correo electrónico"
-          action="Enviarme un código"
-          schema={z.string().trim().pipe(z.email("Escribe un correo electrónico"))}
-          input={{ type: "email", autoComplete: "email" }}
-          onDone={askForCode}
-        />
+        <>
+          {waiting && (
+            <p>
+              Para entrar con {waiting.title}, comprueba tu correo con un código. Solo te lo pedimos
+              esta vez.
+            </p>
+          )}
+          <Step
+            key="email"
+            label="Correo electrónico"
+            action="Enviarme un código"
+            schema={z.string().trim().pipe(z.email("Escribe un correo electrónico"))}
+            input={{ type: "email", autoComplete: "email" }}
+            onDone={askForCode}
+          />
+          {!waiting &&
+            buttons.map(({ id, title, isLastUsed }) => (
+              <Button
+                key={id}
+                variant="outline"
+                className="w-full"
+                onClick={() => void openProvider(id)}
+              >
+                Continuar con {title}
+                {isLastUsed && " (la última vez)"}
+              </Button>
+            ))}
+        </>
       ) : (
         <>
           <p>Hemos enviado un código a {email}.</p>
