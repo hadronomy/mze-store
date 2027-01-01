@@ -4,6 +4,7 @@ import { packageBuildTask, packageTypecheckTask } from "../../tooling/vite/packa
 const entries = {
   index: "src/index.ts",
   spain: "src/spain.ts",
+  "spain-tax-id": "src/spain-tax-id.ts",
 };
 
 export default defineConfig({

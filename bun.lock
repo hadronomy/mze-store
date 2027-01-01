@@ -197,6 +197,7 @@
       "devDependencies": {
         "@mze-store/config": "workspace:*",
         "@types/node": "catalog:",
+        "stdnum": "1.20.0",
         "typescript": "catalog:",
       },
     },
@@ -3421,6 +3422,8 @@
     "std-env": ["std-env@4.3.0", "", {}, "sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag=="],
 
     "stdin-discarder": ["stdin-discarder@0.2.2", "", {}, "sha512-UhDfHmA92YAlNnCfhmq0VeNL5bDbiZGg7sZ2IvPsXubGkiNa9EC+tUTsjBRsYUAz87btI6/1wf4XoVvQ3uRnmQ=="],
+
+    "stdnum": ["stdnum@1.20.0", "", {}, "sha512-jCFb+IjjWDzI3/NJE99HqdGyB/OzgqvY7PuLKv5LvKaX6rNABMDSQeHYTgOiV57S14kKVocb9ysGvlxHQ1vNpA=="],
 
     "storefront": ["storefront@workspace:apps/storefront"],
 

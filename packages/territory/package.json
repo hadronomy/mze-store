@@ -23,6 +23,16 @@
         "types": "./dist/spain.d.cts",
         "default": "./dist/spain.cjs"
       }
+    },
+    "./spain/tax-id": {
+      "import": {
+        "types": "./dist/spain-tax-id.d.mts",
+        "default": "./dist/spain-tax-id.mjs"
+      },
+      "require": {
+        "types": "./dist/spain-tax-id.d.cts",
+        "default": "./dist/spain-tax-id.cjs"
+      }
     }
   },
   "scripts": {
@@ -34,6 +44,7 @@
   "devDependencies": {
     "@mze-store/config": "workspace:*",
     "@types/node": "catalog:",
+    "stdnum": "1.20.0",
     "typescript": "catalog:"
   }
 }

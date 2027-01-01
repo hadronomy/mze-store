@@ -103,6 +103,12 @@ export function shopperOf(
     moveTo: (cartId: string, address: Address) =>
       store.cart.update(cartId, { shipping_address: address }),
 
+    /** The Invoice names somebody else, or has a tax ID. */
+    billTo: (cartId: string, { taxId, ...buyer }: Address & { company?: string; taxId?: string }) =>
+      store.cart.update(cartId, {
+        billing_address: { ...buyer, metadata: { tax_id: taxId } },
+      }),
+
     setQuantity: async ({ id, items }: HttpTypes.StoreCart, quantity: number) => {
       const item = onlyCreated(items ?? [], "line item");
 
