@@ -7,6 +7,13 @@ import { messageOf } from "~/workflows/error-message";
 import type { AccessDetail } from "./detail";
 import type { SignedIn, Who } from "./who";
 
+/** What a request changed, in more words than its address has. The route knows, and the note comes later. */
+const details = new WeakMap<MedusaRequest, AccessDetail>();
+
+export const tell = (req: MedusaRequest, detail: AccessDetail): void => {
+  details.set(req, detail);
+};
+
 /** Who used which Ability on which day. One note a day says enough, and a write for each request costs too much. */
 const noted = new Map<string, string>();
 
@@ -22,9 +29,10 @@ interface Deed {
  * the work of the Operator: it goes to the log of the server.
  */
 export async function note(
-  container: MedusaContainer,
+  req: MedusaRequest,
   { who, abilities, method, path }: Deed,
 ): Promise<void> {
+  const container = req.scope;
   const access = container.resolve(ACCESS_MODULE);
   const at = new Date();
   const today = at.toISOString().slice(0, 10);
@@ -47,6 +55,7 @@ export async function note(
         ability: abilities.at(-1) ?? null,
         method,
         path,
+        detail: details.get(req) ?? null,
       });
     }
   } catch (error) {

@@ -1,6 +1,8 @@
 import { z } from "@medusajs/framework/zod";
 
-/** What changed in who can enter the shop, or in who is in which Operator Group. */
+const Ids = z.array(z.string());
+
+/** What changed in who can do what. Abilities are here by ID, because a title can change later. */
 export const AccessDetail = z.discriminatedUnion("what", [
   z.object({
     what: z.enum(["joined", "returned", "paused", "left"]),
@@ -14,5 +16,24 @@ export const AccessDetail = z.discriminatedUnion("what", [
     removed: z.array(z.string()),
   }),
   z.object({ what: z.literal("group-ended"), group: z.string() }),
+  z.object({
+    what: z.enum(["policy", "undone"]),
+    version: z.number(),
+    changes: z.array(z.object({ group: z.string(), gives: Ids, takes: Ids })),
+  }),
+  z.object({
+    what: z.literal("lent"),
+    person: z.string(),
+    ability: z.string(),
+    until: z.iso.datetime(),
+  }),
+  z.object({ what: z.literal("loan-ended"), person: z.string(), ability: z.string() }),
+  z.object({
+    what: z.enum(["program-made", "program-changed"]),
+    program: z.string(),
+    abilities: Ids,
+    until: z.iso.datetime(),
+  }),
+  z.object({ what: z.literal("program-ended"), program: z.string() }),
 ]);
 export type AccessDetail = z.infer<typeof AccessDetail>;

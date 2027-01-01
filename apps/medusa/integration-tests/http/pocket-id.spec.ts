@@ -4,7 +4,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { passwordSignIn } from "~/access/password";
 import { ACCESS_MODULE } from "~/modules/access";
 import { signInAsOperator } from "../utils/operator";
-import { startPocketId } from "../utils/pocket-id";
+import { openBrowser, startPocketId } from "../utils/pocket-id";
 import { until } from "../utils/until";
 
 jest.setTimeout(120 * 1000);
@@ -54,34 +54,7 @@ medusaIntegrationTestRunner({
         },
       });
 
-    /** The browser of one person: it keeps its cookie, and goes to Pocket ID and back. */
-    const browser = () => {
-      let cookie = "";
-      const headers = () => ({ headers: { cookie } });
-      return {
-        headers,
-        signIn: async (subject: string) => {
-          const { data: asked } = await api.post("/auth/user/pocket-id", {
-            callback_url: "https://elsewhere.example.com",
-          });
-          const back = pocketId.use(asked.location, subject);
-          const { data: came } = await api.get(`/auth/user/pocket-id/callback${back.search}`);
-          const session = await api.post("/auth/session", undefined, {
-            headers: { authorization: `Bearer ${came.token}` },
-          });
-          cookie = String(session.headers["set-cookie"]).split(";")[0] ?? "";
-        },
-        prove: async (subject: string, provedAt?: number) => {
-          const { headers: sent } = await api.get("/admin/access/proof", {
-            ...headers(),
-            maxRedirects: 0,
-            validateStatus: (status: number) => status === 302,
-          });
-          const back = pocketId.use(sent["location"], subject, provedAt);
-          return api.get(`${back.pathname}${back.search}`, headers());
-        },
-      };
-    };
+    const browser = () => openBrowser(api.defaults.baseURL, pocketId);
 
     const events = async () =>
       (await access().listAccessEvents({ who_kind: "pocket-id" }, { order: { at: "ASC" } })).map(
@@ -186,9 +159,7 @@ medusaIntegrationTestRunner({
       });
 
       it("keeps a stranger outside, and makes no User", async () => {
-        await expect(browser().signIn(randomUUID())).rejects.toMatchObject({
-          response: { status: 401 },
-        });
+        expect(await browser().signIn(randomUUID())).toBe(401);
         expect(await getContainer().resolve(Modules.USER).listUsers()).toHaveLength(0);
       });
 
@@ -230,9 +201,7 @@ medusaIntegrationTestRunner({
         await visit.signIn(marta.externalId);
         await scim("PUT", `/Users/${id}`, { ...marta, active: false });
         await expect(api.get("/admin/products", visit.headers())).rejects.toMatchObject(closed);
-        await expect(browser().signIn(marta.externalId)).rejects.toMatchObject({
-          response: { status: 401 },
-        });
+        expect(await browser().signIn(marta.externalId)).toBe(401);
         await scim("PUT", `/Users/${id}`, marta);
         await api.get("/admin/products", visit.headers());
       });
@@ -328,8 +297,7 @@ medusaIntegrationTestRunner({
         await expect(anExport(visit)).rejects.toMatchObject({
           response: { status: 403, data: { type: "proof_needed" } },
         });
-        const { data: page } = await visit.prove(marta.externalId);
-        expect(page).toContain("mze-access");
+        expect(await visit.prove(marta.externalId)).toContain("mze-access");
         await anExport(visit);
 
         const other = browser();
@@ -339,10 +307,9 @@ medusaIntegrationTestRunner({
 
       it("refuses the passkey of somebody else, and an old one", async () => {
         const { marta, visit } = await inGestion();
-        const refused = { response: { status: 403, data: expect.stringContaining("passkey") } };
-        await expect(visit.prove(randomUUID())).rejects.toMatchObject(refused);
-        await expect(visit.prove(marta.externalId, Date.now() - 3_600_000)).rejects.toMatchObject(
-          refused,
+        expect(await visit.prove(randomUUID())).toContain("from another person");
+        expect(await visit.prove(marta.externalId, Date.now() - 3_600_000)).toContain(
+          "did not ask for the passkey",
         );
         await expect(anExport(visit)).rejects.toMatchObject({ response: { status: 403 } });
       });

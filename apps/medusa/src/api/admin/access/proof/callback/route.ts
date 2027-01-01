@@ -1,7 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { passOf } from "~/access/guard";
-import { keepProof, takeAttempt } from "~/access/proof";
+import { keepProof, takeAttempt } from "~/access/session";
 import { ACCESS_MODULE } from "~/modules/access";
 import { pocketId } from "~/pocket-id";
 

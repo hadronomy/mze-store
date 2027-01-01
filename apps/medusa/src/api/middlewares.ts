@@ -9,6 +9,15 @@ import { guard } from "~/access/guard";
 import { onlyTheBell, onlyWhatTheySee } from "~/access/narrow";
 import { onlyPocketId } from "~/access/scim";
 import {
+  ChangeProgramSchema,
+  LendSchema,
+  LookSchema,
+  MakeProgramSchema,
+  SavePolicySchema,
+  UndoPolicySchema,
+} from "~/api/admin/access/schema";
+import { refuseKeyByHand } from "~/api/admin/api-keys/by-hand";
+import {
   CatalogLogQuerySchema,
   StartCatalogImportSchema,
 } from "~/api/admin/catalog/imports/schema";
@@ -37,6 +46,21 @@ export default defineMiddlewares({
     { matcher: "/auth/session", methods: ["POST"], middlewares: [noteSignIn] },
     { matcher: "/admin/invites", methods: ["POST"], middlewares: [refuseInviteByHand] },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [refuseRemovalByHand] },
+    { matcher: "/admin/api-keys", methods: ["POST"], middlewares: [refuseKeyByHand] },
+    ...(
+      [
+        ["/admin/access", SavePolicySchema],
+        ["/admin/access/undo", UndoPolicySchema],
+        ["/admin/access/look", LookSchema],
+        ["/admin/access/loans", LendSchema],
+        ["/admin/access/programs", MakeProgramSchema],
+        ["/admin/access/programs/:id", ChangeProgramSchema],
+      ] as const
+    ).map(([matcher, schema]) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [validateAndTransformBody(schema)],
+    })),
     { matcher: "/admin/notifications", methods: ["GET"], middlewares: [onlyTheBell] },
     { matcher: "/admin/search", methods: ["GET"], middlewares: [onlyWhatTheySee] },
     {

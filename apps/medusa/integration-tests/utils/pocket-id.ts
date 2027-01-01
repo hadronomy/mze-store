@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
+import { z } from "@medusajs/framework/zod";
 
 const ISSUER = process.env["POCKET_ID_URL"] ?? "";
 const CLIENT = process.env["POCKET_ID_CLIENT_ID"] ?? "";
@@ -88,6 +89,44 @@ export async function startPocketId() {
     close: () => {
       server.closeAllConnections();
       server.close();
+    },
+  };
+}
+
+const Asked = z.object({ location: z.url() });
+const Came = z.object({ token: z.string() });
+
+/** The browser of one person: it keeps its cookie, and goes to Pocket ID and back. */
+export function openBrowser(
+  baseURL: string | undefined,
+  pocketId: Awaited<ReturnType<typeof startPocketId>>,
+) {
+  let cookie = "";
+  const go = (path: string, options?: RequestInit) => fetch(`${baseURL}${path}`, options);
+  const headers = () => ({ headers: { cookie } });
+
+  return {
+    headers,
+    /** Gives the status of the answer. Somebody whom the shop does not know gets 401. */
+    signIn: async (subject: string): Promise<number> => {
+      const asked = await go("/auth/user/pocket-id", { method: "POST" });
+      const back = pocketId.use(Asked.parse(await asked.json()).location, subject);
+      const came = await go(`/auth/user/pocket-id/callback${back.search}`);
+      if (!came.ok) {
+        return came.status;
+      }
+      const session = await go("/auth/session", {
+        method: "POST",
+        headers: { authorization: `Bearer ${Came.parse(await came.json()).token}` },
+      });
+      cookie = session.headers.get("set-cookie")?.split(";")[0] ?? "";
+      return session.status;
+    },
+    /** Uses the passkey again, and gives the page that the small window shows. */
+    prove: async (subject: string, provedAt?: number): Promise<string> => {
+      const sent = await go("/admin/access/proof", { ...headers(), redirect: "manual" });
+      const back = pocketId.use(sent.headers.get("location") ?? "", subject, provedAt);
+      return (await go(`${back.pathname}${back.search}`, headers())).text();
     },
   };
 }
