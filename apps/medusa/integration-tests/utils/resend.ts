@@ -49,8 +49,8 @@ export async function startResend() {
       return data.filter(({ to }) => to.includes(address));
     },
 
-    /** The names of the pictures inside the emails to one address. */
-    picturesFor: (address: string) =>
+    /** The names of the files inside the emails to one address. */
+    filesFor: (address: string) =>
       sent
         .flatMap(({ to, attachments }) => (to === address ? attachments : []))
         .map(({ filename }) => filename),

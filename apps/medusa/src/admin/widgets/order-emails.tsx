@@ -31,6 +31,8 @@ const NAME = {
   "order-confirmation": "Order Confirmation",
   "on-its-way": "On its way",
   "ready-in-shop": "Ready in the shop",
+  invoice: "Invoice",
+  "credit-note": "Credit note",
 } as const satisfies Record<OrderEmail["kind"], string>;
 
 const BADGE = {
@@ -49,14 +51,14 @@ function OrderEmailsWidget({ data: order }: DetailWidgetProps<AdminOrder>): Reac
   const query = emailsOf(order.id, order.fulfillments);
   const { data, error } = useQuery(query);
   const send = useMutation({
-    mutationFn: ({ fulfillment_id }: OrderEmail) =>
+    mutationFn: ({ about }: OrderEmail) =>
       sdk.client.fetch<OrderEmailsResponse>(pathOf(order.id), {
         method: "POST",
-        body: fulfillment_id ? { fulfillment_id } : {},
+        body: { about },
       }),
-    onSuccess: (response, { fulfillment_id: about }) => {
+    onSuccess: (response, { about }) => {
       client.setQueryData(query.queryKey, response);
-      const email = response.emails.find(({ fulfillment_id: id }) => id === about);
+      const email = response.emails.find(({ about: id }) => id === about);
       if (email?.state === "sent") {
         toast.success(`${NAME[email.kind]} sent to ${email.to}`);
       } else {
@@ -78,10 +80,7 @@ function OrderEmailsWidget({ data: order }: DetailWidgetProps<AdminOrder>): Reac
         </Text>
       )}
       {data?.emails.map((email) => (
-        <div
-          key={email.fulfillment_id ?? order.id}
-          className="flex items-center justify-between gap-3 px-6 py-4"
-        >
+        <div key={email.about} className="flex items-center justify-between gap-3 px-6 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Text size="small" leading="compact" weight="plus" className="truncate">
@@ -102,7 +101,7 @@ function OrderEmailsWidget({ data: order }: DetailWidgetProps<AdminOrder>): Reac
             size="small"
             variant="secondary"
             className="shrink-0"
-            isLoading={send.isPending && send.variables.fulfillment_id === email.fulfillment_id}
+            isLoading={send.isPending && send.variables.about === email.about}
             disabled={send.isPending || !order.email}
             onClick={() => send.mutate(email)}
           >

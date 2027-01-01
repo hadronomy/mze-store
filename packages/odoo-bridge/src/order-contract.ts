@@ -179,13 +179,23 @@ export const InvoiceSchema = Schema.Struct({
       total: DecimalSchema,
       /** Without tax. */
       unitPrice: DecimalSchema,
-    }).pipe(Schema.encodeKeys({ taxRate: "tax_rate", unitPrice: "unit_price" })),
+      /** With tax. */
+      unitTotal: DecimalSchema,
+    }).pipe(
+      Schema.encodeKeys({
+        taxRate: "tax_rate",
+        unitPrice: "unit_price",
+        unitTotal: "unit_total",
+      }),
+    ),
   ),
   number: Schema.NonEmptyString,
   orderNumber: Schema.NonEmptyString,
   payments: Schema.Array(
     Schema.Struct({ amount: DecimalSchema, label: Schema.NonEmptyString, on: DaySchema }),
   ),
+  /** What is not paid yet. */
+  pending: DecimalSchema,
   /** A *factura simplificada*: it does not name who bought. */
   simplified: Schema.Boolean,
   taxes: Schema.Array(

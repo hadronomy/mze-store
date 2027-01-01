@@ -27,6 +27,16 @@
         "default": "./dist/email.cjs"
       }
     },
+    "./invoice": {
+      "import": {
+        "types": "./dist/invoice.d.mts",
+        "default": "./dist/invoice.mjs"
+      },
+      "require": {
+        "types": "./dist/invoice.d.cts",
+        "default": "./dist/invoice.cjs"
+      }
+    },
     "./theme.css": "./dist/theme.css",
     "./brand/icon.svg": "./brand/icon.svg",
     "./brand/mandala.svg": "./brand/mandala.svg"

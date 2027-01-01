@@ -6,6 +6,8 @@ import {
 import type {
   AnswerEncoded,
   CatalogBatchEncoded,
+  InvoiceEncoded,
+  InvoicesEncoded,
   OperationEncoded,
   OperationKind,
   StockReadingEncoded,
@@ -119,12 +121,83 @@ const kindOf = (pathname: string): OperationKind | undefined =>
     .filter(isKind)
     .find((kind) => pathname.endsWith(`/${ODOO_OPERATIONS[kind].method}`));
 
+const decodeInvoiceRequest = Schema.decodeUnknownSync(Schema.Struct({ order_id: Schema.String }));
+
+const SHOP = {
+  name: "Mizona Ecológica",
+  tax_id: "12345678Z",
+  street: "Calle del Comercio 1",
+  street2: null,
+  zip: "38001",
+  city: "Santa Cruz de Tenerife",
+  province: "Santa Cruz de Tenerife",
+  country: "España",
+};
+
+/** Enough of an Invoice to read and to draw. The real amounts are the work of Odoo. */
+const invoiceOf = (
+  id: number,
+  number: string,
+  order: Extract<OperationEncoded, { readonly kind: "order" }>["request"],
+  correction?: {
+    readonly corrects: string;
+    readonly refund: Extract<OperationEncoded, { readonly kind: "refund" }>["request"];
+  },
+): InvoiceEncoded => {
+  const { total, payment } = correction?.refund ?? order;
+  const base = (Number(total) / 1.07).toFixed(2);
+  const amount = (Number(total) - Number(base)).toFixed(2);
+
+  return {
+    id,
+    number,
+    kind: correction ? "credit_note" : "invoice",
+    simplified: order.customer.tax_id === null,
+    corrects: correction?.corrects ?? null,
+    order_number: order.number,
+    issued_on: payment.on,
+    issuer: SHOP,
+    customer: {
+      name: order.customer.name,
+      tax_id: order.customer.tax_id,
+      street: order.customer.street,
+      street2: order.customer.street2,
+      zip: order.customer.zip,
+      city: order.customer.city,
+      province: order.customer.province,
+      country: order.customer.country,
+    },
+    lines: [
+      {
+        name: "Jabón de aloe vera · 100 g",
+        quantity: 1,
+        tax_rate: "7.0000",
+        unit_price: base,
+        unit_total: total,
+        base,
+        total,
+      },
+    ],
+    base,
+    taxes: [{ name: "IGIC", rate: "7.0000", base, amount }],
+    total,
+    payments: [{ label: payment.label, on: payment.on, amount: total }],
+    pending: "0.00",
+    verifactu_url: "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=12345678Z",
+  };
+};
+
 /**
  * The part of Odoo that takes the web Orders. It does each operation once, and
  * refuses the same one with other data.
  */
 function startSales() {
   const done = new Map<string, { readonly sent: string; readonly answer: AnswerEncoded }>();
+  const numberOf = (kind: OperationKind, id: string) => {
+    const answer = done.get(`${kind} ${id}`)?.answer;
+
+    return (answer?.status === "accepted" && answer.invoice) || { id: 0, number: "" };
+  };
   const sales = {
     /** What Odoo did, oldest first. */
     operations: [] as Array<OperationEncoded>,
@@ -166,6 +239,29 @@ function startSales() {
       done.set(key, { sent, answer });
 
       return answer;
+    },
+
+    /** The Invoice of an Order and its credit notes, or `null` for an unknown Order. */
+    invoicesOf: (orderId: string): InvoicesEncoded["invoices"] => {
+      const order = sales.operations.flatMap(({ kind, request }) =>
+        kind === "order" && request.id === orderId ? request : [],
+      )[0];
+      if (!order) {
+        return null;
+      }
+      const sale = numberOf("order", orderId);
+      const refunds = sales.operations.flatMap(({ kind, request }) =>
+        kind === "refund" && request.order_id === orderId ? request : [],
+      );
+
+      return [
+        invoiceOf(sale.id, sale.number, order),
+        ...refunds.map((refund) => {
+          const { id, number } = numberOf("refund", refund.id);
+
+          return invoiceOf(id, number, order, { corrects: sale.number, refund });
+        }),
+      ];
     },
 
     /** The pieces that the sales took out of the free stock. */
@@ -251,6 +347,17 @@ export function startOdoo() {
       await sleep(odoo.slowMs);
 
       return Response.json(reading);
+    }
+
+    if (pathname.endsWith("/read_invoices")) {
+      const { order_id: orderId } = decodeInvoiceRequest(await request.json());
+
+      return odoo.sales.isDown
+        ? new Response("Bad gateway", { status: 502 })
+        : Response.json({
+            contract_version: "mze.odoo.order.v1",
+            invoices: odoo.sales.invoicesOf(orderId),
+          } satisfies InvoicesEncoded);
     }
 
     const kind = kindOf(pathname);

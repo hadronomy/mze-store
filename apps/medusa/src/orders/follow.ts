@@ -11,10 +11,7 @@ import * as MedusaOdoo from "~/odoo/connection";
 import { messageOf } from "~/workflows/error-message";
 import { findNews } from "./news";
 import { readOperation, writeRequest } from "./request";
-
-/** The wait after the first failure. Each further one waits that much longer, up to five times. */
-const RETRY_MS = 60 * 1000;
-const LONGEST_RETRY = 5;
+import { tryLater } from "./retry";
 
 const odooOf = (container: MedusaContainer) => container.resolve<OdooModuleService>(ODOO_MODULE);
 
@@ -116,12 +113,9 @@ const accept = ({ sale, invoice }: Accepted) => ({
   sale_name: sale.name,
   invoice_id: invoice?.id ?? null,
   invoice_number: invoice?.number ?? null,
-});
-
-const tryLater = ({ tries }: Sync, reason: string) => ({
-  reason,
-  tries: tries + 1,
-  next_try_at: new Date(Date.now() + RETRY_MS * Math.min(tries + 1, LONGEST_RETRY)),
+  // From here on, these count for the delivery of the Invoice.
+  tries: 0,
+  next_try_at: new Date(),
 });
 
 /** How one try ended. When Odoo itself is away, the other records need no try now. */
@@ -180,15 +174,21 @@ export async function followOrders(container: MedusaContainer): Promise<void> {
 }
 
 /**
- * Tries a record again now, because an Operator corrected what was wrong.
+ * The next run takes a record first, because an Operator corrected what was wrong.
  *
  * Odoo saved nothing of a refused one, so Medusa writes its request anew. One
- * that waits keeps its request: Odoo can have it already.
+ * that waits keeps its request: Odoo can have it already. An accepted one sends
+ * its Invoice to the Shopper again.
  */
 export async function askAgain(container: MedusaContainer, syncId: string): Promise<void> {
-  await odooOf(container).updateSyncRecords({
+  const odoo = odooOf(container);
+  const now = { reason: null, next_try_at: new Date() };
+  await odoo.updateSyncRecords({
     selector: { id: syncId, state: ["refused", "waiting"] },
-    data: { state: "waiting", reason: null, next_try_at: new Date() },
+    data: { state: "waiting", ...now },
   });
-  await followOrders(container);
+  await odoo.updateSyncRecords({
+    selector: { id: syncId, state: "accepted" },
+    data: { delivered_at: null, ...now },
+  });
 }

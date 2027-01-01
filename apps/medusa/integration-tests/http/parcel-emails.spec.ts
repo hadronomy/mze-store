@@ -74,7 +74,7 @@ medusaIntegrationTestRunner({
       expect(text).toContain("Jabón de aloe vera, 100 g · 2 unidades");
       expect(text).toContain("Va a\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife");
       expect(html).toContain('href="https://carrier.example/ES123"');
-      expect(shop.resend.picturesFor("home@example.com")).toContain("bloom.png");
+      expect(shop.resend.filesFor("home@example.com")).toContain("bloom.png");
     });
 
     it("says that a parcel holds a part of the Order, and shows no link without a page", async () => {
@@ -97,7 +97,7 @@ medusaIntegrationTestRunner({
       expect(text).toContain(
         "Recógelo en\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
       );
-      expect(shop.resend.picturesFor("pickup@example.com")).toContain("code.png");
+      expect(shop.resend.filesFor("pickup@example.com")).toContain("code.png");
     });
 
     it("leads the code of a pickup to its handover, which an Operator does once", async () => {
@@ -149,18 +149,18 @@ medusaIntegrationTestRunner({
 
       const { data } = await api.post(
         `/admin/orders/${order.id}/emails`,
-        { fulfillment_id: parcel.id },
+        { about: parcel.id },
         operator,
       );
 
       expect(data.emails).toMatchObject([
-        { kind: "order-confirmation", fulfillment_id: null, state: "sent" },
-        { kind: "ready-in-shop", fulfillment_id: parcel.id, state: "sent" },
+        { kind: "order-confirmation", about: order.id, state: "sent" },
+        { kind: "ready-in-shop", about: parcel.id, state: "sent" },
       ]);
       const subjects = (await shop.inboxOf("again@example.com")).map(({ subject }) => subject);
       expect(subjects.filter((subject) => subject.includes("te espera"))).toHaveLength(2);
       await expect(
-        api.post(`/admin/orders/${order.id}/emails`, { fulfillment_id: "ful_other" }, operator),
+        api.post(`/admin/orders/${order.id}/emails`, { about: "ful_other" }, operator),
       ).rejects.toMatchObject({ response: { status: 404 } });
     });
   },

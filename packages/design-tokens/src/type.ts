@@ -44,7 +44,8 @@ export type FontFile = Readonly<{
 }>;
 
 /**
- * Every self-hosted file the Invoice renderer has to register.
+ * Every self-hosted file the Invoice renderer can register. It takes the ones of
+ * the family that its design uses.
  *
  * The Storefront does *not* read this list — it imports Fontsource's own
  * stylesheets, which carry `@font-face` rules subset by `unicode-range` across
@@ -54,9 +55,9 @@ export type FontFile = Readonly<{
  * `fontStack.web` must appear here, and every package listed here must be one
  * the Storefront actually imports.
  *
- * Only the Latin subset is listed, because the renderer embeds and subsets the
- * file itself. Spanish, German, French, and Italian all sit inside Latin-1,
- * which the shop's five languages never leave.
+ * Only Latin is listed, because the renderer embeds and subsets the file itself.
+ * Spanish, German, French, and Italian all sit inside Latin-1, which the shop's
+ * five languages never leave. Names do: the extended file writes “Łukasz”.
  *
  * Spectral is static, so its two cuts are two files. That is still less than
  * the variable pair would cost, and the design uses exactly one weight.
@@ -79,6 +80,12 @@ export const fontFile = [
     weight: "100 900",
     style: "normal",
     source: "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+  },
+  {
+    family: "Inter Variable",
+    weight: "100 900",
+    style: "normal",
+    source: "@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2",
   },
   {
     family: "Geist Mono Variable",

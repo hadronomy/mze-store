@@ -2,9 +2,12 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 import type { MedusaContainer, NotificationDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
-import { MAIL_KINDS, MAIL_STATE, newsOf, sentAbout } from "~/email/mail";
+import { MAIL_KINDS, MAIL_STATE, MAIL_SUBJECT, newsOf, sentAbout } from "~/email/mail";
 import type { MailKind } from "~/email/mail";
 import { readShop } from "~/checkout/shop";
+import { ODOO_MODULE } from "~/modules/odoo";
+import type { OdooModuleService } from "~/modules/odoo";
+import { followOrdersWorkflow } from "~/workflows/follow-orders";
 import { sendOrderEmailWorkflow } from "~/workflows/send-order-email";
 import type { SendOrderEmail } from "./schema";
 import type { OrderEmail, OrderEmailsResponse } from "./types";
@@ -25,12 +28,12 @@ const Parcels = z.object({
 
 const emailOf = (
   kind: MailKind,
-  parcelId: string | null,
+  about: string,
   latest: NotificationDTO | undefined,
 ): OrderEmail => ({
   // The one that went out wins: a parcel can be cancelled after its email.
   kind: latest ? z.enum(MAIL_KINDS).parse(latest.template) : kind,
-  fulfillment_id: parcelId,
+  about,
   state: latest ? MAIL_STATE[latest.status] : "none",
   to: latest?.to ?? null,
   at: latest ? new Date(latest.created_at).toISOString() : null,
@@ -58,12 +61,21 @@ const emailsOf = async (
         isPickup: (await readShop(container, parcel.shipping_option_id)) !== undefined,
       })),
   );
-  const sent = await sentAbout(container, [orderId, ...parcels.map(({ id }) => id)]);
+  const invoices = await container
+    .resolve<OdooModuleService>(ODOO_MODULE)
+    .listSyncRecords(
+      { order_id: orderId, invoice_id: { $ne: null } },
+      { order: { happened_at: "ASC" } },
+    );
+  const sent = await sentAbout(container, [
+    orderId,
+    ...[...parcels, ...invoices].map(({ id }) => id),
+  ]);
   const latestAbout = (id: string) => sent.find(({ resource_id: about }) => about === id);
 
   return {
     emails: [
-      emailOf("order-confirmation", null, latestAbout(orderId)),
+      emailOf("order-confirmation", orderId, latestAbout(orderId)),
       ...parcels.flatMap((parcel) => {
         const latest = latestAbout(parcel.id);
         const news = newsOf({
@@ -74,6 +86,9 @@ const emailsOf = async (
 
         return latest || news ? [emailOf(news ?? "on-its-way", parcel.id, latest)] : [];
       }),
+      ...invoices.map(({ id, kind }) =>
+        emailOf(kind === "refund" ? "credit-note" : "invoice", id, latestAbout(id)),
+      ),
     ],
   };
 };
@@ -91,20 +106,20 @@ export async function POST(
   res: MedusaResponse<OrderEmailsResponse>,
 ): Promise<void> {
   const orderId = req.params["id"] ?? "";
-  const { fulfillment_id: parcelId = null } = req.validatedBody;
+  const { about } = req.validatedBody;
   const { emails } = await emailsOf(req.scope, orderId);
-  if (!emails.some(({ fulfillment_id: id }) => id === parcelId)) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_FOUND,
-      "This Order has no email about that parcel yet.",
-    );
+  const email = emails.find(({ about: id }) => id === about);
+  if (!email) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "This Order has no such email yet.");
   }
-  await sendOrderEmailWorkflow(req.scope).run({
-    input: {
-      about: parcelId ? { type: "fulfillment", id: parcelId } : { type: "order", id: orderId },
-      again: true,
-    },
-  });
+  const type = MAIL_SUBJECT[email.kind];
+  if (type === "invoice") {
+    await followOrdersWorkflow(req.scope).run({ input: { again: about } });
+  } else {
+    await sendOrderEmailWorkflow(req.scope).run({
+      input: { about: { type, id: about }, again: true },
+    });
+  }
 
   res.json(await emailsOf(req.scope, orderId));
 }

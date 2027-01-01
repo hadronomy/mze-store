@@ -35,6 +35,8 @@ const SyncRecord = model
     /** The Invoice of an Order, or the credit note of a refund. */
     invoice_id: model.number().nullable(),
     invoice_number: model.text().nullable(),
+    /** When the Invoice or the credit note went to the Shopper. Nobody keeps the document. */
+    delivered_at: model.dateTime().nullable(),
   })
   .indexes([{ on: ["kind", "key"], unique: true }]);
 

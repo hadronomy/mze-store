@@ -245,6 +245,24 @@ export const Totals = ({
   </Table>
 );
 
+/** What a paper says, one fact on each line. */
+export const Facts = ({
+  facts,
+}: {
+  facts: ReadonlyArray<{ readonly name: string; readonly value: string }>;
+}) => (
+  <Table style={{ marginTop: 34, borderBottom: LINE }}>
+    {facts.map(({ name, value }) => (
+      <tr key={name}>
+        <td style={{ ...QUIET, padding: "11px 0", borderTop: LINE }}>{name}</td>
+        <td align="right" style={{ ...BODY, padding: "11px 0 11px 16px", borderTop: LINE }}>
+          {value}
+        </td>
+      </tr>
+    ))}
+  </Table>
+);
+
 /** A short title with some lines below. */
 export interface Note {
   readonly title: string;
