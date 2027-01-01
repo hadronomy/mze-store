@@ -3,7 +3,9 @@ import { packageBuildTask, packageTypecheckTask } from "../../tooling/vite/packa
 
 const entries = {
   index: "src/index.ts",
-  // The admin panel shows what a role does before anybody saves it, so a browser loads this one alone.
+  // A browser loads these alone: the admin panel reads what an Operator types, and
+  // shows what a role does, before anybody saves it.
+  content: "src/content.ts",
   roles: "src/roles.ts",
 };
 

@@ -156,6 +156,14 @@ _Avoid_: link, external ID, reference
 A title, a text, a Supplier Brand or a list of images that an Operator gave, and that differs from what Odoo says. An import leaves it alone. Every other value follows Odoo.
 _Avoid_: override, manual value, locked field
 
+**Kind**:
+What a Product is for the law: a cosmetic, a food, a supplement or something else. It decides which facts a Shopper must see, and the amount that the unit price is for.
+_Avoid_: product type (Medusa keeps the Tax Class there), category
+
+**Content**:
+How much is in one pack, in millilitres, grams or pieces. The unit price comes from it.
+_Avoid_: size, net weight, volume, quantity
+
 **Attribute Role**:
 What one attribute of an Odoo Product is in the shop. An Operator decides it for each Product. It is one of three: **Own Product** (each value is a Product with its own page), **Choice** (a Shopper selects a value on the page) or **Heading** (it groups the values of a Choice, such as the finish above the colours of a lipstick).
 _Avoid_: split rule, attribute type, variant mode
@@ -236,6 +244,10 @@ Four words that all sound like "how it looks" and mean four separate things.
 **Supplier Brand**:
 A manufacturer whose goods the shop resells — Khadi, Organic India, Dr. Hauschka. A Shopper filters by it, so it is a facet, not decoration. Never shortened to "brand" on its own: that word alone means the shop's own identity. The list of them is in Odoo.
 _Avoid_: brand, vendor, maker, marca
+
+**Maker**:
+The company that answers for the Products of a Supplier Brand by law, with the postal address and the contact on the label. Its name can differ from the Supplier Brand. When it is outside the European Union, the label also names a **Responsible Person** inside it.
+_Avoid_: manufacturer, supplier, importer
 
 **Surface**:
 One of the three places the shop's brand appears: the Storefront, email, or the Invoice. A Surface is a destination for design, never a colour or a background. The Operator admin is not one.

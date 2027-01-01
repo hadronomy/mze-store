@@ -4,10 +4,24 @@ import OdooImage from "~/modules/information/models/odoo-image";
 import ProductInformation from "~/modules/information/models/product-information";
 import SupplierBrand from "~/modules/information/models/supplier-brand";
 
-export type StoredBrand = Pick<InferTypeOf<typeof SupplierBrand>, "id" | "name">;
-/** What the shop knows about one Product. */
+type Brand = InferTypeOf<typeof SupplierBrand>;
+type Record = InferTypeOf<typeof ProductInformation>;
+
+export type StoredBrand = Pick<Brand, "id" | "name">;
+/** Who answers for the Products of a Supplier Brand. */
+export type BrandMaker = Pick<
+  Brand,
+  | "maker"
+  | "maker_address"
+  | "maker_contact"
+  | "responsible"
+  | "responsible_address"
+  | "responsible_contact"
+>;
+
+/** What an import writes about one Product. */
 export type StoredInformation = Pick<
-  InferTypeOf<typeof ProductInformation>,
+  Record,
   | "product_id"
   | "supplier_brand_id"
   | "odoo_title"
@@ -15,17 +29,23 @@ export type StoredInformation = Pick<
   | "odoo_supplier_brand_id"
   | "odoo_images"
   | "odoo_variant_images"
+  | "odoo_news"
 >;
+/** Some fields of one Product. The others stay as they are. */
+export type InformationEdit = Pick<Record, "product_id"> &
+  Partial<
+    StoredInformation & Pick<Record, "kind" | "latin_name" | "content_amount" | "content_unit">
+  >;
 
 export default class InformationModuleService extends MedusaService({
   OdooImage,
   ProductInformation,
   SupplierBrand,
 }) {
-  /** Writes each record over the one of the same Product, or as a new one. */
+  /** Writes each edit to the record of its Product, or to a new one. */
   @InjectTransactionManager()
   async writeInformation(
-    records: ReadonlyArray<StoredInformation>,
+    records: ReadonlyArray<InformationEdit>,
     @MedusaContext() context: Context = {},
   ): Promise<void> {
     const stored = await this.listProductInformations(

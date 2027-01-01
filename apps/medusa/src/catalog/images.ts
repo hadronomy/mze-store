@@ -1,8 +1,9 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { batchVariantImagesWorkflow } from "@medusajs/medusa/core-flows";
-import type { Information, Offer } from "@mze-store/catalog";
+import type { Information, Offer, ProductId } from "@mze-store/catalog";
 import { Equal } from "effect";
+import { addressesOf } from "./information";
 import type { Known } from "./information";
 
 /*
@@ -15,12 +16,6 @@ interface StoredImages {
   readonly images?: ReadonlyArray<{ readonly id: string; readonly url: string }> | null;
 }
 
-/** The address of an image that an Operator added is its ID too. */
-const addressesOf = ({ images }: Known) => {
-  const addresses = new Map([...images].map(([url, id]) => [id, url]));
-  return (id: Information.ImageId): string => addresses.get(id) ?? id;
-};
-
 const allOf = ({ product, variants }: Offer.Shown): ReadonlyArray<Information.ImageId> => [
   ...new Set([product, ...variants].flatMap(({ images = [] }) => images)),
 ];
@@ -31,7 +26,7 @@ const allOf = ({ product, variants }: Offer.Shown): ReadonlyArray<Information.Im
  */
 export function imagesInput(
   known: Known,
-  offer: Offer.Offer,
+  offer: Offer.Shown,
   stored?: StoredImages & { readonly shown: Offer.Shown },
 ) {
   const wanted = allOf(offer);
@@ -59,26 +54,27 @@ export function imagesInput(
 export async function hangImages(
   container: MedusaContainer,
   known: Known,
-  { product, variants }: Offer.Offer,
+  id: ProductId,
+  { variants }: Offer.Shown,
 ): Promise<void> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
     fields: ["id", "images.id", "images.url", "images.variants.id"],
-    filters: { id: product.id },
+    filters: { id },
   });
   const images = data[0]?.images ?? [];
   const addressOf = addressesOf(known);
 
-  for (const { id, images: own = [] } of variants) {
+  for (const { id: variantId, images: own = [] } of variants) {
     const wanted = new Set(own.map(addressOf));
     const isLinked = (image: (typeof images)[number]) =>
-      image.variants?.some((variant) => variant?.id === id) ?? false;
+      image.variants?.some((variant) => variant?.id === variantId) ?? false;
     const add = images.filter((image) => wanted.has(image.url) && !isLinked(image));
     const remove = images.filter((image) => !wanted.has(image.url) && isLinked(image));
     if (add.length + remove.length > 0) {
       await batchVariantImagesWorkflow(container).run({
         input: {
-          variant_id: id,
+          variant_id: variantId,
           add: add.map((image) => image.id),
           remove: remove.map((image) => image.id),
         },

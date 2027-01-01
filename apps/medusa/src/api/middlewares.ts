@@ -7,6 +7,7 @@ import {
   CatalogLogQuerySchema,
   StartCatalogImportSchema,
 } from "~/api/admin/catalog/imports/schema";
+import { EditInformationSchema } from "~/api/admin/catalog/information/schema";
 import { SaveAttributeRolesSchema } from "~/api/admin/catalog/roles/schema";
 import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
 import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
@@ -14,6 +15,7 @@ import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
 import { KeepBackSchema, SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
 import { TryAgainSchema } from "~/api/admin/orders/[id]/odoo/schema";
+import { SaveMakerSchema } from "~/api/admin/supplier-brands/schema";
 import { leavePayment } from "~/api/store/carts/leave-payment";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
 import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
@@ -68,6 +70,16 @@ export default defineMiddlewares({
       matcher: "/admin/catalog/roles",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SaveAttributeRolesSchema)],
+    },
+    {
+      matcher: "/admin/catalog/information",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(EditInformationSchema)],
+    },
+    {
+      matcher: "/admin/supplier-brands/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SaveMakerSchema)],
     },
     {
       matcher: "/admin/catalog/imports",

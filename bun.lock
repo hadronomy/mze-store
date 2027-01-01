@@ -26,6 +26,7 @@
     "apps/medusa": {
       "name": "medusa",
       "dependencies": {
+        "@ariakit/react": "0.4.35",
         "@fontsource-variable/inter": "^6.0.2",
         "@medusajs/admin-sdk": "catalog:",
         "@medusajs/admin-shared": "catalog:",
