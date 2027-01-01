@@ -10,6 +10,7 @@ import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { INFORMATION_MODULE } from "~/modules/information";
 import type { InformationModuleService } from "~/modules/information";
+import { coverOf } from "./images";
 import { describe, DESCRIBED_FIELDS, readKnown } from "./information";
 
 /** What a Shopper reads on the page of a Product, or nothing when these Sales Channels do not sell it. */
@@ -63,13 +64,11 @@ export async function readProductPage(
     }),
     range: sold
       .filter((other) => other.id !== id)
-      .map(({ id: other, handle, title, thumbnail, images }) => ({
+      .map(({ id: other, handle, title, ...pictures }) => ({
         id: other,
         handle,
         title,
-        // The form of Medusa saves images without a thumbnail.
-        thumbnail:
-          thumbnail ?? images.toSorted((one, next) => one.rank - next.rank)[0]?.url ?? null,
+        thumbnail: coverOf(pictures) ?? null,
         name: arranged.get(parts.get(other) ?? "")?.names.join(" ") || title,
       }))
       .toSorted(Lines.byTitle),

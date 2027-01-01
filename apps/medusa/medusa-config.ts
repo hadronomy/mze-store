@@ -90,6 +90,19 @@ export default defineConfig({
       },
     },
     {
+      // In the same PostgreSQL. A migration of `information` makes the language. See ADR-0049.
+      resolve: "@medusajs/medusa/search",
+      options: {
+        providers: [
+          {
+            resolve: "@medusajs/medusa/search-postgres",
+            id: "search-postgres",
+            options: { language: "spanish" },
+          },
+        ],
+      },
+    },
+    {
       resolve: "@medusajs/medusa/cache-redis",
       options: { redisUrl },
     },

@@ -82,3 +82,15 @@ export async function hangImages(
     }
   }
 }
+
+interface Illustrated {
+  readonly thumbnail?: string | null | undefined;
+  readonly images?:
+    | ReadonlyArray<{ readonly url: string; readonly rank: number }>
+    | null
+    | undefined;
+}
+
+/** The image that stands for a Product in a list. The form of Medusa saves images without a thumbnail. */
+export const coverOf = ({ thumbnail, images }: Illustrated): string | undefined =>
+  thumbnail ?? images?.toSorted((one, other) => one.rank - other.rank)[0]?.url;

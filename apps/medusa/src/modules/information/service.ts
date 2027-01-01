@@ -78,12 +78,15 @@ export default class InformationModuleService extends MedusaService({
     );
   }
 
-  /** Brings the list of Odoo. A brand that is absent there stays: a Product can still have it. */
+  /**
+   * Brings the list of Odoo, and tells which brands got a new name. A brand that is absent
+   * there stays: a Product can still have it.
+   */
   @InjectTransactionManager()
   async bringBrands(
     brands: ReadonlyArray<StoredBrand>,
     @MedusaContext() context: Context = {},
-  ): Promise<void> {
+  ): Promise<ReadonlyArray<string>> {
     const stored = new Map(
       (await this.listSupplierBrands({}, { select: ["id", "name"] }, context)).map(
         ({ id, name }) => [id, name],
@@ -94,9 +97,9 @@ export default class InformationModuleService extends MedusaService({
       brands.flatMap(({ id, name }) => (stored.has(id) ? [] : [{ id, name }])),
       context,
     );
-    await this.updateSupplierBrands(
-      brands.filter(({ id, name }) => stored.has(id) && stored.get(id) !== name),
-      context,
-    );
+    const renamed = brands.filter(({ id, name }) => stored.has(id) && stored.get(id) !== name);
+    await this.updateSupplierBrands(renamed, context);
+
+    return renamed.map(({ id }) => id);
   }
 }

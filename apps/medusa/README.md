@@ -220,6 +220,22 @@ The page uses the query client and the router of the Medusa dashboard. Keep
 `@medusajs/dashboard` has. `integration-tests/admin-packages.spec.ts` fails when
 they differ.
 
+## Search
+
+`src/search/product.ts` declares what a Shopper can search, filter and sort. The index is in the
+same PostgreSQL, and events keep it up to date. The storefront asks `POST /store/search`:
+
+```json
+{
+  "entity": "product",
+  "filters": { "q": "jabon", "supplier_brand": ["Florsol"] },
+  "search_options": { "facets": ["supplier_brand", "kind"], "disjunctive_facets": true }
+}
+```
+
+`medusa db:migrate` creates the index, and the first start fills it. See
+[ADR-0049](../../docs/adr/0049-the-shop-searches-in-postgresql.md).
+
 ## Orders in Odoo
 
 Each paid Order goes to Odoo at once, and Odoo makes the sale and the Invoice. The Parcels,

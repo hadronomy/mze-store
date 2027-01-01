@@ -107,6 +107,6 @@ Compliance rides on Odoo core: `l10n_es_edi_verifactu` and `l10n_es_edi_verifact
 
 **Revisit against evidence, not schedule:**
 
-- A search service, if result quality or facet speed on the real catalog proves inadequate (ADR-0010)
+- A search service, if result quality or facet speed on the real catalog proves inadequate (ADR-0049)
 - Ceuta and Melilla (IPSI), if shipping there
 - Subscriptions, which would make better-auth's Stripe plugin worth its collision cost
