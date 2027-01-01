@@ -43,6 +43,8 @@ x-medusa-env: &medusa-env
   # OpenBao or the deployment secret supplies this Service User credential.
   # Keep the empty fallback so a missing credential stops Medusa at startup.
   ODOO_API_KEY: ${ODOO_API_KEY:-}
+  # Nobody sends a Stock Signal to the local stack until you supply a secret of yours.
+  ODOO_SIGNAL_SECRET: ${ODOO_SIGNAL_SECRET:-local-stack-without-signals}
 
 services:
   storefront:
