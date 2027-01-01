@@ -30,5 +30,5 @@ Secondarily: `jwtPublicKey` is passed straight to `jsonwebtoken.verify`, which t
 ## Consequences
 
 - A mint hop and a token cache exist, and are the price of the trust boundary. ADR-0004 covers their lifecycle.
-- The custom auth module provider verifies better-auth's JWT over JWKS, where rotation works normally.
+- The route verifies better-auth's JWT over JWKS, where rotation works normally. The JWT lives for one minute, and only the Storefront server can ask for it: `/api/auth/token` is closed. Its issuer and audience are names and not addresses, so Medusa can read the keys inside the cluster.
 - Re-check on Medusa upgrades: if per-actor-type keys ever land, this decision is worth revisiting, because the shared-signing design is otherwise better.

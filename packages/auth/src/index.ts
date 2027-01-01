@@ -5,6 +5,7 @@ import { getAuthenticatorName, passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { jwt } from "better-auth/plugins/jwt";
 import { lastLoginMethod } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
@@ -29,6 +30,13 @@ export interface AuthOptions {
 }
 
 const DAY = 60 * 60 * 24;
+
+/**
+ * What an Account shows to commerce in a Token Exchange.
+ *
+ * `apps/medusa/src/account/proof.ts` asks for the same two names. Medusa cannot import this package.
+ */
+const PROOF = { issuer: "mze-account", audience: "mze-commerce", expirationTime: "1m" } as const;
 
 /** The shop asks a provider who a person is, and nothing after that. So it keeps no key to them. */
 const withoutTokens = async <Account extends object>(account: Account) => ({
@@ -67,11 +75,13 @@ export function createAuth({
       account: { create: { before: withoutTokens }, update: { before: withoutTokens } },
     },
     hooks: { before: byMailbox(count) },
-    // The code plugin can also set a password. An Account has none.
     disabledPaths: [
+      // The code plugin can also set a password. An Account has none.
       "/email-otp/request-password-reset",
       "/email-otp/reset-password",
       "/forget-password/email-otp",
+      // Only the Storefront server asks for a proof. A browser has its session, and needs no more.
+      "/token",
     ],
     plugins: [
       emailOTP({
@@ -109,6 +119,17 @@ export function createAuth({
             return name === undefined ? {} : { name };
           },
         },
+      }),
+      jwt({
+        jwks: { rotationInterval: 30 * DAY, gracePeriod: DAY },
+        jwt: {
+          ...PROOF,
+          definePayload: ({ user: { email, emailVerified } }) => ({
+            email,
+            email_verified: emailVerified,
+          }),
+        },
+        disableSettingJwtHeader: true,
       }),
       // The page can say “the last time you used Google”.
       lastLoginMethod(),

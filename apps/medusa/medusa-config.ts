@@ -32,7 +32,8 @@ export default defineConfig({
           ...(hasPocketId ? [POCKET_ID] : []),
           ...(ENV.OPERATOR_PASSWORD_SIGN_IN ? ["emailpass"] : []),
         ],
-        customer: ["emailpass"],
+        // An Account comes in through /store/auth/session, and through no other door. See ADR-0014.
+        customer: [],
       },
       // Medusa can make a User for whoever signs in. Here only SCIM makes them.
       requireActorAssociation: { [POCKET_ID]: true },

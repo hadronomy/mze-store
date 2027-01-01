@@ -29,6 +29,13 @@
       "when": 1798847169261,
       "tag": "0003_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798847375021,
+      "tag": "0004_account-keys",
+      "breakpoints": true
     }
   ]
 }

@@ -66,6 +66,7 @@ export async function openShop(container: MedusaContainer, baseUrl: string) {
   return {
     resend,
     inboxOf,
+    publishableKey,
 
     /** What the checkout offers, by name. The price has the tax inside, as in the total of the Cart. */
     offers: async (address: Address, quantity: number) => {

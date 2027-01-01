@@ -75,9 +75,15 @@ export const run = Effect.fn("Dev.run")(function* (target: Target) {
   }
 
   const standIns = yield* startStandIns;
-  const medusa = forever("Medusa", Portless.medusa({ ...environment, ...standIns.medusa })).pipe(
-    Effect.catchTag("CommandFailed", named("Medusa")),
-  );
+  const medusa = forever(
+    "Medusa",
+    Portless.medusa({
+      ...environment,
+      ...standIns.medusa,
+      // The Account service runs in the Storefront, and Medusa reads its public keys.
+      ACCOUNT_SERVICE_URL: (yield* Portless.storefrontUrl).trim(),
+    }),
+  ).pipe(Effect.catchTag("CommandFailed", named("Medusa")));
   return yield* Effect.all([storefront({ ...environment, ...standIns.storefront }), medusa], {
     concurrency: "unbounded",
     discard: true,

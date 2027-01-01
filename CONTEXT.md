@@ -69,10 +69,10 @@ _Avoid_: purchase, transaction, sale
 An Order placed without an Account, identified only by email.
 
 **Provisioning**:
-Binding an Account to the Customer it will act as, on first sign-in. Resolves an existing Customer or creates one; both paths end with the Account able to act.
+Binding an Account to the Customer it will act as. Finds its Customer or creates one; both paths end with the Account able to act.
 
 **Claim**:
-The resolve branch of Provisioning — adopting an existing Guest Order Customer instead of creating a new one, permitted only when the Account's email is verified. Not a separate feature from Provisioning; the same act, taking the other path.
+Moving the Guest Orders of a mailbox to the Customer of the Account that proved it. Not a separate feature from Provisioning; it runs in the same act, at each Token Exchange.
 _Avoid_: merge, link, migration
 
 **Token Exchange**:

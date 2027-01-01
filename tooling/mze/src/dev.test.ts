@@ -27,6 +27,9 @@ const programs = (
     if (command === "portless --version") {
       return "portless 0.15.5\n";
     }
+    if (command === "portless get storefront.mze-store") {
+      return "https://storefront.mze-store.localhost\n";
+    }
     if (command.startsWith("docker compose ps")) {
       return Fakes.containers();
     }
@@ -133,7 +136,10 @@ it.effect("starts a stand-in only for a service without a key, and tells Medusa 
       { _tag: "Note", message: expect.stringContaining("Stripe runs on this computer") },
     ]);
     const medusa = (yield* fake.calls).find(({ command }) => command.endsWith("medusa develop"));
-    expect(medusa?.env).toMatchObject({ STRIPE_STAND_IN: "http://localhost:4242" });
+    expect(medusa?.env).toMatchObject({
+      ACCOUNT_SERVICE_URL: "https://storefront.mze-store.localhost",
+      STRIPE_STAND_IN: "http://localhost:4242",
+    });
     expect(medusa?.env).not.toHaveProperty("RESEND_API_KEY");
   }),
 );
