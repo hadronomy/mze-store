@@ -63,3 +63,5 @@ ADR-0012 pins the Medusa backend to ts-node 10.9.2, which refuses ESM. `varlock/
 - ADR-0012 — the Medusa backend is a tsc island. Why the CJS question had to be measured.
 - ADR-0020 — the auth instance is constructed lazily. Its build-time argument now rests on `.env.build` rather than `SKIP_ENV_VALIDATION`.
 - ADR-0006 — Redis from the first deploy. Why `REDIS_URL` is required rather than optional.
+
+- **Every value is dynamic.** The Vite plugin of Varlock writes a value that is not sensitive into the built server. An image would then keep the database address and the public URL of its build, and ignore the ones of the deployment. `@defaultDynamic=true` in each schema stops that. The smoke test asks the Account service of the built image for a session, which needs the Redis address of Compose.
