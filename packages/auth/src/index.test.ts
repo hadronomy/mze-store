@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import type { Mail } from "./email/mail";
@@ -58,6 +58,12 @@ function shop() {
   };
 }
 
+const cookiesOf = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((value) => value.split(";", 1)[0])
+    .join("; ");
+
 const refusal = async (response: Response) => Refusal.parse(await response.json()).code;
 
 test("a code opens a new Account whose email is proven", async () => {
@@ -71,10 +77,7 @@ test("a code opens a new Account whose email is proven", async () => {
   const entered = await enter("ana@example.com", lastCode());
   expect(entered.status).toBe(200);
 
-  const cookie = entered.headers
-    .getSetCookie()
-    .map((value) => value.split(";", 1)[0])
-    .join("; ");
+  const cookie = cookiesOf(entered);
   const session = await auth.handler(
     new Request(`${baseURL}/api/auth/get-session`, { headers: { cookie } }),
   );
@@ -155,4 +158,35 @@ test.each([
 
   expect((await post(path, body)).ok).toBe(false);
   expect(inbox).toEqual([]);
+});
+
+test("a passkey is for the person who is in, and carries the brand and the email", async () => {
+  const { auth, askFor, enter, lastCode } = shop();
+  const options = (cookie: string) =>
+    auth.handler(
+      new Request(`${baseURL}/api/auth/passkey/generate-register-options`, { headers: { cookie } }),
+    );
+  expect((await options("")).status).toBe(401);
+
+  await askFor("ana@example.com");
+  const allowed = await options(cookiesOf(await enter("ana@example.com", lastCode())));
+  expect(await allowed.json()).toMatchObject({
+    rp: { id: "localhost", name: "MIZONA ECOLÓGICA" },
+    user: { name: "ana@example.com" },
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
+  });
+});
+
+test("a day after the sign-in, a session cannot add a passkey", async () => {
+  vi.useFakeTimers();
+  const { auth, askFor, enter, lastCode } = shop();
+  await askFor("ana@example.com");
+  const cookie = cookiesOf(await enter("ana@example.com", lastCode()));
+  vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+
+  const response = await auth.handler(
+    new Request(`${baseURL}/api/auth/passkey/generate-register-options`, { headers: { cookie } }),
+  );
+  vi.useRealTimers();
+  expect(await refusal(response)).toBe("SESSION_NOT_FRESH");
 });

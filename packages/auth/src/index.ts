@@ -1,6 +1,7 @@
 import type { Db } from "@mze-store/db";
 import * as schema from "@mze-store/db/schema/auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { getAuthenticatorName, passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
@@ -91,6 +92,23 @@ export function createAuth({
             return { emailVerified: claims.success && vouches(claims.data) };
           },
         })),
+      }),
+      passkey({
+        rpName: "MIZONA ECOLÓGICA",
+        authenticatorSelection: {
+          // The browser can then offer the passkey before it knows who the person is.
+          residentKey: "required",
+          // A passkey is the only proof, so an open computer alone must not be enough.
+          userVerification: "required",
+        },
+        registration: {
+          // Where the passkey lives, such as “iCloud Keychain”, so a person can tell two of them apart.
+          afterVerification: async ({ verification: { registrationInfo } }) => {
+            const name = getAuthenticatorName(registrationInfo?.aaguid);
+
+            return name === undefined ? {} : { name };
+          },
+        },
       }),
       // The page can say “the last time you used Google”.
       lastLoginMethod(),

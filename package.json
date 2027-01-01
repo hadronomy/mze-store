@@ -10,6 +10,7 @@
     "catalog": {
       "@better-auth/core": "1.7.32",
       "@better-auth/drizzle-adapter": "1.7.32",
+      "@better-auth/passkey": "1.7.32",
       "@better-auth/redis-storage": "1.7.32",
       "@effect/platform-node": "4.2.3",
       "@effect/vitest": "4.2.3",
@@ -24,6 +25,7 @@
       "@medusajs/js-sdk": "2.25.8",
       "@medusajs/medusa": "2.25.8",
       "@medusajs/test-utils": "2.25.8",
+      "@simplewebauthn/server": "13.3.3",
       "@swc/core": "1.16.32",
       "@tanstack/react-form": "^1.33.6",
       "@tanstack/react-query": "^5.109.0",
