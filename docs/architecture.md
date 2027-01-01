@@ -128,6 +128,8 @@ checkout ──► Order ──payment capture──► Sync Record ──► Od
               (per request, never stored)
 ```
 
+`apps/medusa/src/orders` has one file for each part: `news` finds what happened and is not written down, `request` writes what Odoo gets, `cents` makes the lines add up, and `follow` brings it all to Odoo. ADR-0044 says why nothing gets lost and nothing happens twice.
+
 The renderer reads the same design tokens as the Storefront, so the document a Shopper keeps and the shop they bought it in cannot drift apart. See ADR-0023.
 
 Three rules hold this together:

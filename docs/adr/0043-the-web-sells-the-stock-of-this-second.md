@@ -36,7 +36,7 @@ takes 7 seconds, once.
 
 ```
 Online Allocation = max(free in Odoo − keep-back, 0)
-stock in Medusa   = max(Online Allocation, promised)
+stock in Medusa   = max(Online Allocation − unseen, 0) + promised
 for sale          = stock in Medusa − promised
 ```
 
@@ -46,6 +46,10 @@ for sale          = stock in Medusa − promised
 - **Promised** is every piece in a Reservation. The stock never goes below it. When the till
   sells a promised piece, the Shopper still gets their Order and nobody else can buy
   the Variant.
+- **Unseen** is what the web gave away and Odoo still counts as free: a payment that is open,
+  and an Order that Odoo does not have yet. Odoo takes the pieces of an Order out of its
+  free stock itself, and a piece must not count twice.
+  [ADR-0044](./0044-every-paid-order-reaches-odoo-once.md) says how Medusa knows which.
 - **A Variant that Odoo does not count is not for sale**, because nobody knows if it is there.
 
 Medusa refuses a stock number that an Operator types, and a Variant that it must not
@@ -99,12 +103,6 @@ till counts as one that the shop has.
 
 ## Consequences
 
-- **Odoo does not know yet what the web sold.** It learns that with the Orders
-  ([#139](https://github.com/hadronomy/mze-store/issues/139)). Until then, the next
-  reading brings back the pieces of a Parcel that left, and the till does not see that a
-  piece is promised. The shop must not open before that.
-- With #139, Odoo will subtract the pieces of an Order from its free stock. Medusa must then
-  stop to count the same pieces as promised, or it counts them twice.
 - In Odoo, **Point of Sale > Update quantities in stock** must be **In real time**. With the
   other value, Odoo writes the sales of a day when the till closes.
 - A deployment needs `ODOO_SIGNAL_SECRET` in Medusa. Odoo needs the same value in

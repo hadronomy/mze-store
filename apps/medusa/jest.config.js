@@ -34,7 +34,7 @@ module.exports = {
   moduleNameMapper: {
     "^~/(.*)$": "<rootDir>/src/$1",
     // The clock starts nothing in the middle of a test. A test calls what the job calls.
-    "/src/jobs/follow-(odoo|stock)": "<rootDir>/integration-tests/utils/no-job.ts",
+    "/src/jobs/follow-(odoo|orders|stock)": "<rootDir>/integration-tests/utils/no-job.ts",
   },
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
   setupFiles: ["./integration-tests/setup.js"],

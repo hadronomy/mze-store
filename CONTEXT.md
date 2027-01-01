@@ -182,7 +182,8 @@ The period past which an Order's personal data may no longer be kept. Set by acc
 ### Stock
 
 **Sync Record**:
-A tracked, durable record of an Order's push to the ERP and how far it got. Exists for the same reason as an Erasure Request — a crossing between systems with financial consequences needs a retry anchor and something an Operator can look at, not an event that vanishes.
+One thing that happened to a paid Order and that the ERP must hear of, with how far that got. An Order has one for itself, and one for each Parcel that left, each refund, and its cancellation. Exists for the same reason as an Erasure Request — a crossing between systems with financial consequences needs a retry anchor and something an Operator can look at, not an event that vanishes.
+_Avoid_: sync job, push, outbox
 
 **Online Allocation**:
 The portion of true stock that the web can sell: the free pieces in the ERP without the Keep-back. Commerce reserves against this and never against the shop floor.

@@ -206,6 +206,13 @@ The page uses the query client and the router of the Medusa dashboard. Keep
 `@medusajs/dashboard` has. `integration-tests/admin-packages.spec.ts` fails when
 they differ.
 
+## Orders in Odoo
+
+Each paid Order goes to Odoo at once, and Odoo makes the sale and the Invoice. The Parcels,
+refunds, and the cancellation follow it. The checkout never waits for that. When Odoo is
+away, Medusa tries again each minute, and no Order is there twice. See
+[ADR-0044](../../docs/adr/0044-every-paid-order-reaches-odoo-once.md).
+
 ## The Odoo page
 
 **Settings > Odoo** says if the shop agrees with Odoo, and what an Operator must do

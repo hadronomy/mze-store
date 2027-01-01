@@ -21,6 +21,9 @@ export const titleOf = ({ orderNumber, needs, product, has }: Shortage): string 
 /**
  * The Orders that the shop cannot fill with what the latest Stock Reading counted.
  *
+ * Odoo already left out the pieces of the Orders that it has, so the shop has
+ * those too. When an Order of Odoo misses a piece, the free number is below zero.
+ *
  * The oldest Order gets its pieces first, so only the ones that are left without
  * are here. The piece that stays for the till counts as one that the shop has.
  * A payment that is open is no Order yet, and can still end without one.
@@ -34,7 +37,14 @@ export async function readShortages(container: MedusaContainer): Promise<Readonl
          reservation.id,
          reservation.line_item_id,
          reservation.quantity,
-         known.free,
+         known.free + coalesce(
+           sum(reservation.quantity) filter (where exists (
+             select from order_item as item
+             join sync_record as sale on sale.kind = 'order' and sale.key = item.order_id
+             where item.item_id = reservation.line_item_id and sale.counted_at is not null
+           )) over (partition by reservation.inventory_item_id),
+           0
+         ) as free,
          sum(reservation.quantity) over (
            partition by reservation.inventory_item_id
            order by reservation.created_at, reservation.id

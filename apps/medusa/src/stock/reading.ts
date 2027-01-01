@@ -41,7 +41,8 @@ export async function bringStock(container: MedusaContainer): Promise<void> {
   await container.resolve(Modules.LOCKING).execute(
     "odoo-stock",
     async () => {
-      const read = await OdooBridge.readStock().pipe(
+      const uncounted = await odooOf(container).uncountedOrders();
+      const read = await OdooBridge.readStock(uncounted).pipe(
         Effect.provide(MedusaOdoo.layer(connection)),
         Effect.result,
         Effect.runPromise,
@@ -54,7 +55,10 @@ export async function bringStock(container: MedusaContainer): Promise<void> {
   );
 }
 
-async function follow(container: MedusaContainer, { variants }: StockReading): Promise<void> {
+async function follow(
+  container: MedusaContainer,
+  { variants, countedOrders }: StockReading,
+): Promise<void> {
   const { keep_back: keepBack } = await odooOf(container).stock();
   // Odoo leaves out what it does not sell, and gives no number for what nobody
   // counts. The web sells neither.
@@ -65,7 +69,10 @@ async function follow(container: MedusaContainer, { variants }: StockReading): P
     return { key, free, allocation: allocate({ free, keepBack }) };
   });
 
-  const changed = await restock(container, following(said));
+  const changed = await restock(container, following(said, countedOrders));
+  // Only now, because a stop in between must leave a piece too few for sale and
+  // never one too many.
+  await odooOf(container).noteCounted(countedOrders);
   const now = new Date();
   await noteStock(container, {
     read_at: now,

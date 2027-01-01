@@ -7,6 +7,7 @@ import type { OdooModuleService } from "~/modules/odoo";
 import { messageOf } from "~/workflows/error-message";
 import { stockFor } from "./allocation";
 import { alone, shelfKey, shopLocationId } from "./shelves";
+import { unseenOf } from "./unseen";
 
 /*
  * A Reservation keeps the pieces of a Cart for the Shopper who pays for them.
@@ -138,10 +139,11 @@ async function keepExactly(
   const locationId = await shopLocationId(container);
   await alone(container, itemIds, async () => {
     const inventory = inventoryOf(container);
-    const [kept, levels, allocations] = await Promise.all([
+    const [kept, levels, allocations, unseen] = await Promise.all([
       keptFor(container, cartId),
       inventory.listInventoryLevels({ inventory_item_id: itemIds, location_id: locationId }),
       container.resolve<OdooModuleService>(ODOO_MODULE).allocationsOf(itemIds),
+      unseenOf(container, itemIds),
     ]);
     const shelves = levels.map(({ inventory_item_id: itemId, ...level }) => ({
       itemId,
@@ -156,15 +158,23 @@ async function keepExactly(
 
     await inventory.deleteReservationItems(kept.map(({ id }) => id));
     await inventory.updateInventoryLevels(
-      shelves.map(({ itemId, stocked, forOthers }) => ({
-        inventory_item_id: itemId,
-        location_id: locationId,
-        stocked_quantity: stockFor({
-          // A Variant that did not come from Odoo has no Online Allocation.
-          allocation: allocations.get(itemId) ?? stocked,
-          promised: forOthers + sum(needs, itemId),
-        }),
-      })),
+      shelves.flatMap(({ itemId, forOthers }) => {
+        const allocation = allocations.get(itemId);
+        const change = sum(needs, itemId) - sum(kept, itemId);
+
+        // A Variant that did not come from Odoo has a stock of its own.
+        return allocation === undefined
+          ? []
+          : {
+              inventory_item_id: itemId,
+              location_id: locationId,
+              stocked_quantity: stockFor({
+                allocation,
+                promised: forOthers + sum(needs, itemId),
+                unseen: (unseen.get(itemId) ?? 0) + change,
+              }),
+            };
+      }),
     );
     await keep(container, cartId, needs, new Date(Date.now() + KEPT_MS), locationId);
   });
