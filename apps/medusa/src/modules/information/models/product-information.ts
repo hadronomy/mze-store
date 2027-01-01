@@ -14,6 +14,10 @@ const ProductInformation = model.define("product_information", {
   odoo_title: model.text().nullable(),
   odoo_text: model.text().nullable(),
   odoo_supplier_brand_id: model.text().nullable(),
+  /** Checksums, in the order that a Shopper sees. */
+  odoo_images: model.array().nullable(),
+  /** The checksums of each Variant by its ID. Medusa adds to an object, so a Variant without images has an empty list. */
+  odoo_variant_images: model.json().nullable(),
 });
 
 export default ProductInformation;

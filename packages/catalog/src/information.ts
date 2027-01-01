@@ -1,5 +1,5 @@
 import type { CatalogBatch } from "@mze-store/odoo-bridge";
-import { Equal, Schema, Struct } from "effect";
+import { Array, Equal, Schema, Struct } from "effect";
 
 export const SupplierBrandId = Schema.NonEmptyString.pipe(Schema.brand("SupplierBrandId"));
 export type SupplierBrandId = typeof SupplierBrandId.Type;
@@ -11,10 +11,23 @@ export const SupplierBrand = Schema.Struct({
 });
 export interface SupplierBrand extends Schema.Schema.Type<typeof SupplierBrand> {}
 
+/** One image: its checksum when it came from Odoo, and its address when an Operator added it. */
+export const ImageId = Schema.NonEmptyString.pipe(Schema.brand("ImageId"));
+export type ImageId = typeof ImageId.Type;
+
+/** In the order that a Shopper sees. Absent when there is none. */
+export const Images = Schema.optionalKey(Schema.NonEmptyArray(ImageId));
+export const imagesOf = (ids: Iterable<ImageId>): { readonly images?: typeof Images.Type } => {
+  const images = [...new Set(ids)];
+  return Array.isArrayNonEmpty(images) ? { images } : {};
+};
+
 const FIELDS = {
   title: Schema.String,
   text: Schema.optionalKey(Schema.NonEmptyString),
   supplierBrand: Schema.optionalKey(SupplierBrand),
+  /** Those of the whole Product. A Variant can have more. */
+  images: Images,
 };
 
 /**
@@ -37,20 +50,35 @@ export const isOwn = (information: Information, field: Field): boolean =>
   !Equal.equals(information[field], information.odoo[field]);
 
 /**
- * Takes what Odoo says now, and leaves alone what is the Operator's own. An own
- * value that Odoo says too is not an own value any more, so it follows from then on.
+ * One value after Odoo said something. One that differs from what Odoo said before
+ * is the Operator's own, and stays. When Odoo says the same, it follows from then on.
  */
+const following = <A>(now: A, before: A, odoo: A): A => (Equal.equals(now, before) ? odoo : now);
+
+/** What a Shopper reads after Odoo said something, with everything that is the Operator's own. */
 export const follow = (now: Information, odoo: FromOdoo): Information => {
-  const title = isOwn(now, "title") ? now.title : odoo.title;
-  const text = isOwn(now, "text") ? now.text : odoo.text;
-  const supplierBrand = isOwn(now, "supplierBrand") ? now.supplierBrand : odoo.supplierBrand;
+  const before = now.odoo;
+  const text = following(now.text, before.text, odoo.text);
+  const supplierBrand = following(now.supplierBrand, before.supplierBrand, odoo.supplierBrand);
 
   return {
-    title: title ?? now.title,
+    title: following<string | undefined>(now.title, before.title, odoo.title) ?? now.title,
     ...(text === undefined ? null : { text }),
     ...(supplierBrand === undefined ? null : { supplierBrand }),
+    ...followImages(now, odoo),
     odoo,
   };
+};
+
+export interface Pictured {
+  readonly images?: typeof Images.Type;
+  readonly odoo: { readonly images?: typeof Images.Type };
+}
+
+/** The same rule for the images alone, which a Variant has too. */
+export const followImages = (now: Pictured, odoo: Pictured["odoo"]): Pictured => {
+  const images = following(now.images, now.odoo.images, odoo.images);
+  return { ...(images === undefined ? null : { images }), odoo };
 };
 
 /** The list of Odoo, by its Integration Keys. A brand with a new name is the same one. */

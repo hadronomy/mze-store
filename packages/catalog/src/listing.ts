@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Information } from "./information";
+import { Images, Information } from "./information";
 import * as Relation from "./relation";
 import { TaxClass } from "./tax";
 
@@ -57,6 +57,9 @@ export const Variant = Schema.Struct({
   barcode: Relation.Unique(Barcode),
   /** The SKU of the Inventory Item. Medusa keeps it apart from the Variant's, and it is unique too. */
   stock: Relation.Unique(Sku),
+  /** Only its own. They follow the same rule as the words of the Product. */
+  images: Images,
+  odoo: Schema.Struct({ images: Images }),
 });
 export interface Variant extends Schema.Schema.Type<typeof Variant> {}
 

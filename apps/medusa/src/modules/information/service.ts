@@ -1,5 +1,6 @@
 import type { Context, InferTypeOf } from "@medusajs/framework/types";
 import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
+import OdooImage from "~/modules/information/models/odoo-image";
 import ProductInformation from "~/modules/information/models/product-information";
 import SupplierBrand from "~/modules/information/models/supplier-brand";
 
@@ -7,10 +8,17 @@ export type StoredBrand = Pick<InferTypeOf<typeof SupplierBrand>, "id" | "name">
 /** What the shop knows about one Product. */
 export type StoredInformation = Pick<
   InferTypeOf<typeof ProductInformation>,
-  "product_id" | "supplier_brand_id" | "odoo_title" | "odoo_text" | "odoo_supplier_brand_id"
+  | "product_id"
+  | "supplier_brand_id"
+  | "odoo_title"
+  | "odoo_text"
+  | "odoo_supplier_brand_id"
+  | "odoo_images"
+  | "odoo_variant_images"
 >;
 
 export default class InformationModuleService extends MedusaService({
+  OdooImage,
   ProductInformation,
   SupplierBrand,
 }) {

@@ -15,7 +15,6 @@ import {
 } from "@medusajs/medusa/core-flows";
 import {
   Barcode,
-  Information,
   Listing,
   Offer,
   Price,
@@ -28,14 +27,17 @@ import {
   VariantId,
 } from "@mze-store/catalog";
 import type { Product, Variant } from "@mze-store/catalog";
-import { Effect, Equal, HashSet, Layer, Option, Schema, Struct } from "effect";
+import { Effect, Equal, HashSet, Layer, Option, Schema } from "effect";
 import { findShippingProfile, findStore } from "~/territory/queries";
 import { messageOf } from "~/workflows/error-message";
+import { keepOdooImageWorkflow } from "~/workflows/keep-odoo-image";
 import {
   bringSupplierBrandsWorkflow,
   saveProductInformationWorkflow,
 } from "~/workflows/save-product-information";
-import { INFORMATION_FIELDS, readBrands, readInformation, recordOf } from "./information";
+import { INFORMATION_FIELDS, readInformation, readKnown, recordOf } from "./information";
+import type { Known } from "./information";
+import { hangImages, imagesInput } from "./images";
 import { allowIncomplete } from "./publishing";
 import { bringClasses, followPlaces, readTaxBook, regionsOf, taxesOf } from "./taxes";
 
@@ -71,6 +73,13 @@ export const layer = (container: MedusaContainer) =>
             await bringSupplierBrandsWorkflow(container).run({ input: supplierBrands });
             await followPlaces(container, rules);
           }),
+        pictures: attempt(async () => new Set((await readKnown(container)).images.values())),
+        keepPicture: ({ checksum, content, mimeType }) =>
+          attempt(async () => {
+            await keepOdooImageWorkflow(container).run({
+              input: { checksum, mimeType, content: Buffer.from(content).toString("base64") },
+            });
+          }),
         nextProductId: Effect.sync(() => ProductId.make(generateEntityId(undefined, "prod"))),
         nextVariantId: Effect.sync(() => VariantId.make(generateEntityId(undefined, "variant"))),
         ordered: attempt(() => readOrdered(container)),
@@ -103,51 +112,37 @@ export const layer = (container: MedusaContainer) =>
             ),
           );
           const typeOf = ({ taxes }: Product) => (taxes && types.get(Taxes.titleOf(taxes))) ?? null;
-          const existing = yield* attempt(() => readExisting(container, offers));
+          const known = yield* attempt(() => readKnown(container));
+          const existing = yield* attempt(() => readExisting(container, known, offers));
           const added = offers.filter(({ product }) => !existing.has(product.id));
           const handles = yield* attempt(() => freeHandles(container, added));
 
           const [written, refused] = yield* Effect.partition(
             offers,
-            ({ product: wanted, variants }) => {
-              const stored = existing.get(wanted.id);
+            (wanted) => {
+              const { id } = wanted.product;
+              const stored = existing.get(id);
               // Medusa has it newer than `next`, when an Operator writes during an import.
-              const information = stored
-                ? Information.follow(stored.information, wanted.odoo)
-                : wanted;
-              const product = { ...Struct.omit(wanted, Information.fields), ...information };
+              const offer = stored ? Offer.keepingOwn(stored.shown, wanted) : wanted;
+              const typeId = typeOf(offer.product);
               return attempt(async () => {
                 if (stored) {
-                  await updateProduct(
-                    container,
-                    settings,
-                    { product, variants },
-                    typeOf(product),
-                    stored,
-                  );
+                  await updateProduct(container, settings, known, offer, typeId, stored);
                 } else {
-                  await createProduct(
-                    container,
-                    settings,
-                    { product, variants },
-                    typeOf(product),
-                    handles.get(product.id),
-                  );
+                  await createProduct(container, settings, known, offer, typeId, handles.get(id));
                 }
-                await updateStock(container, variants);
+                await hangImages(container, known, offer);
+                await updateStock(container, offer.variants);
 
-                return recordOf(product.id, product);
+                return recordOf(offer);
               }).pipe(
-                Effect.mapError(({ message }): Shop.Refused => ({
-                  product: product.id,
-                  reason: message,
-                })),
+                Effect.mapError(({ message }): Shop.Refused => ({ product: id, reason: message })),
               );
             },
             { concurrency: PARALLEL_PRODUCTS },
           );
 
-          // Last. After a stop, the next import finds the new words in Medusa, and they
+          // Last. After a stop, the next import finds the new words and images in Medusa, and they
           // are those of Odoo. The other way round, the old ones would look like an Operator's.
           if (written.length > 0) {
             yield* attempt(() => saveProductInformationWorkflow(container).run({ input: written }));
@@ -221,7 +216,7 @@ export async function readRecords(
   { channel, currency }: Settings,
   ids?: ReadonlyArray<string>,
 ) {
-  const [book, brands] = await Promise.all([readTaxBook(container), readBrands(container)]);
+  const [book, known] = await Promise.all([readTaxBook(container), readKnown(container)]);
   const { data } = await queryOf(container).graph({
     entity: "product",
     filters: ids ? { id: [...ids] } : {},
@@ -248,14 +243,15 @@ export async function readRecords(
   });
   // Variants can share one Inventory Item. The first one stands for it.
   const seen = new Set<string>();
+  const shelf = data.map((product) => ({ product, shown: readInformation(product, known) }));
 
   return {
-    Product: data.map((product): Product => {
+    Product: shelf.map(({ product, shown }): Product => {
       const taxes = taxesOf(book, product);
 
       return {
         id: ProductId.make(product.id),
-        ...readInformation(product, brands),
+        ...shown.product,
         status: product.status,
         ...(product.sales_channels?.some((linked) => linked?.id === channel) ? { channel } : null),
         ...(product.metadata?.[WAITS_TO_LEAVE] === true ? { proposal: "leave" as const } : null),
@@ -265,8 +261,8 @@ export async function readRecords(
         ...(taxes === undefined ? null : { taxes }),
       };
     }),
-    Variant: data.flatMap((product) =>
-      (product.variants ?? []).map((variant): Variant => {
+    Variant: shelf.flatMap(({ product, shown }) =>
+      (product.variants ?? []).map((variant, index): Variant => {
         const price = variant.price_set?.prices?.find(
           (candidate) => candidate !== null && isBasePrice(candidate, currency),
         );
@@ -277,6 +273,8 @@ export async function readRecords(
         }
 
         return {
+          odoo: {},
+          ...shown.variants[index],
           id: VariantId.make(variant.id),
           product: ProductId.make(product.id),
           choice: Object.fromEntries(
@@ -318,7 +316,7 @@ const isBasePrice = (price: StoredPrice, currency: string) =>
   (price.min_quantity ?? null) === null;
 
 interface Existing extends FoundProduct {
-  readonly information: Information.Information;
+  readonly shown: Offer.Shown;
 }
 type FoundProduct = Awaited<ReturnType<typeof findExisting>>[number];
 
@@ -328,12 +326,12 @@ const findExisting = async (container: MedusaContainer, ids: ReadonlyArray<Produ
     fields: [
       "id",
       ...INFORMATION_FIELDS,
+      "thumbnail",
       "options.id",
       "options.title",
       "options.is_exclusive",
       "options.values.value",
       "options.values.rank",
-      "variants.id",
       "variants.metadata",
     ],
     filters: { id: [...ids] },
@@ -342,19 +340,20 @@ const findExisting = async (container: MedusaContainer, ids: ReadonlyArray<Produ
   return data;
 };
 
-const readExisting = async (container: MedusaContainer, offers: ReadonlyArray<Offer.Offer>) => {
-  const [products, brands] = await Promise.all([
-    findExisting(
-      container,
-      offers.map(({ product }) => product.id),
-    ),
-    readBrands(container),
-  ]);
+const readExisting = async (
+  container: MedusaContainer,
+  known: Known,
+  offers: ReadonlyArray<Offer.Offer>,
+) => {
+  const products = await findExisting(
+    container,
+    offers.map(({ product }) => product.id),
+  );
 
   return new Map<ProductId, Existing>(
     products.map((product) => [
       ProductId.make(product.id),
-      { ...product, information: readInformation(product, brands) },
+      { ...product, shown: readInformation(product, known) },
     ]),
   );
 };
@@ -384,10 +383,12 @@ const firstFree = (name: string, taken: ReadonlySet<string>, count = 1): string 
 async function createProduct(
   container: MedusaContainer,
   { currency, shippingProfileId }: Settings,
-  { product, variants }: Offer.Offer,
+  known: Known,
+  offer: Offer.Offer,
   typeId: string | null,
   handle: string | undefined,
 ) {
+  const { product, variants } = offer;
   await createProductsWorkflow(container).run({
     input: {
       products: [
@@ -395,6 +396,7 @@ async function createProduct(
           id: product.id,
           title: product.title,
           ...(product.text === undefined ? null : { description: product.text }),
+          ...imagesInput(known, offer),
           status: product.status,
           handle,
           ...(typeId === null ? null : { type_id: typeId }),
@@ -409,16 +411,18 @@ async function createProduct(
 }
 
 /**
- * Only the words that Odoo changed are sent, and never the status: an Operator
+ * Only the words and images that Odoo changed are sent, and never the status: an Operator
  * can write both while an import runs.
  */
 async function updateProduct(
   container: MedusaContainer,
   { currency }: Settings,
-  { product, variants }: Offer.Offer,
+  known: Known,
+  offer: Offer.Offer,
   typeId: string | null,
   stored: Existing,
 ) {
+  const { product, variants } = offer;
   const kept = stored.options.filter(({ title, values }) =>
     Equal.equals(product.options[title], valuesInOrder(values)),
   );
@@ -446,10 +450,11 @@ async function updateProduct(
       products: [
         {
           id: product.id,
-          ...(product.title === stored.information.title ? null : { title: product.title }),
-          ...(product.text === stored.information.text
+          ...(product.title === stored.shown.product.title ? null : { title: product.title }),
+          ...(product.text === stored.shown.product.text
             ? null
             : { description: product.text ?? null }),
+          ...imagesInput(known, offer, stored),
           type_id: typeId,
           sales_channels: channelsOf(product),
           // Medusa adds this to the metadata of a Product, and an empty text removes the key.

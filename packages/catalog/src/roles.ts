@@ -12,7 +12,7 @@ export const Role = Schema.Literals([
 export type Role = typeof Role.Type;
 
 /** How a Shopper sees the values of a choice. */
-export const Look = Schema.Literals(["colours", "buttons", "list"]);
+export const Look = Schema.Literals(["colours", "photos", "buttons", "list"]);
 export type Look = typeof Look.Type;
 
 export const Decision = Schema.Struct({
@@ -115,7 +115,7 @@ const nameIn = ({ id, values }: Attribute, variant: FactVariant): string | undef
   return taken && spaced(taken.name);
 };
 
-const DASH = /\s+[—–]\s+/u;
+const DASH = / [—–] /u;
 
 /**
  * The value without what the other attributes say already: “Melon — Mii 600 ml”

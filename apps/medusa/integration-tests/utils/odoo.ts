@@ -6,6 +6,7 @@ import {
 import type {
   AnswerEncoded,
   CatalogBatchEncoded,
+  ImageEncoded,
   InvoiceEncoded,
   InvoicesEncoded,
   OperationEncoded,
@@ -141,6 +142,13 @@ const kindOf = (pathname: string): OperationKind | undefined =>
   Object.keys(ODOO_OPERATIONS)
     .filter(isKind)
     .find((kind) => pathname.endsWith(`/${ODOO_OPERATIONS[kind].method}`));
+
+const decodeImageRequest = Schema.decodeUnknownSync(
+  Schema.Struct({ integration_key: Schema.String }),
+);
+/** One green dot. */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaGj4DwAEBgIBj8qX2QAAAABJRU5ErkJggg==";
 
 const decodeInvoiceRequest = Schema.decodeUnknownSync(Schema.Struct({ order_id: Schema.String }));
 
@@ -327,6 +335,8 @@ export function startOdoo() {
      * a Product that nobody counts.
      */
     free: {} as Record<number, string | null>,
+    /** What every image is. */
+    imageType: "image/png",
     /** How often somebody read the stock. */
     stockReadings: 0,
     /** Odoo looks at its stock, and then needs this long to send the answer. */
@@ -371,6 +381,20 @@ export function startOdoo() {
       await sleep(odoo.slowMs);
 
       return Response.json(reading);
+    }
+
+    if (pathname.endsWith("/read_image")) {
+      const { integration_key: key } = decodeImageRequest(await request.json());
+      const owner = odoo.items
+        .flatMap(({ template, variants }) => [template, ...variants])
+        .find(({ integration_key }) => integration_key === key);
+
+      return Response.json({
+        checksum: owner?.image ?? "",
+        content: PNG,
+        contract_version: "mze.odoo.image.v1",
+        mime_type: odoo.imageType,
+      } satisfies ImageEncoded);
     }
 
     if (pathname.endsWith("/read_invoices")) {

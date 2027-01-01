@@ -34,6 +34,7 @@ const world = Effect.gen(function* () {
     readonly title?: string;
     readonly text?: string | undefined;
     readonly supplierBrand?: Information.SupplierBrand | undefined;
+    readonly images?: Information.Information["images"];
   }) {
     const live = yield* all.store.read;
     const Product = HashMap.toValues(live.Product).map(
@@ -173,6 +174,92 @@ describe("Information", () => {
         "Flor de Sol",
         "Luna",
       ]);
+    }),
+  );
+
+  const pictures = ({ store }: Effect.Success<typeof world>) =>
+    Effect.map(store.read, ({ Product, Variant }) => [
+      ...HashMap.toValues(Product).map(({ title, images }) => [title, images]),
+      ...HashMap.toValues(Variant)
+        .map(({ sku, images }) => [sku, images])
+        .toSorted(bySize),
+    ]);
+  const shades = (one: string | null, other: string | null) =>
+    [
+      { id: 10, image: one, values: { Color: "Red" } },
+      { id: 11, image: other, values: { Color: "Blue" } },
+    ] as const;
+
+  it.effect("shows the images of Odoo, each in one place", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* all.importFrom(product({ image: "range", variants: shades("red", null) }));
+      expect(yield* pictures(all)).toEqual([
+        ["Product 1", ["range"]],
+        ["SKU-10", ["red"]],
+        ["SKU-11", undefined],
+      ]);
+      expect([...(yield* Ref.get(all.pictures))].toSorted()).toEqual(["range", "red"]);
+
+      yield* all.importFrom(product({ image: "red", variants: shades("red", "blue") }));
+      expect(yield* pictures(all)).toEqual([
+        ["Product 1", undefined],
+        ["SKU-10", ["red"]],
+        ["SKU-11", ["blue"]],
+      ]);
+      expect(yield* all.log).toEqual(["Product 1 images →", "Product 1 Blue images →"]);
+
+      yield* all.decide(rolesOf(1, { Color: { role: "own" } }));
+      yield* all.importFrom(product({ image: "range", variants: shades("red", null) }));
+      expect(yield* pictures(all)).toEqual(
+        expect.arrayContaining([
+          ["Product 1 Red", undefined],
+          ["Product 1 Blue", ["range"]],
+        ]),
+      );
+    }),
+  );
+
+  it.effect("leaves the images of an Operator alone, and a new Variant still brings its own", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      yield* all.importFrom(product({ image: "range", variants: shades("red", null) }));
+      yield* all.write({ images: [Information.ImageId.make("mine")] });
+      yield* all.importFrom(product({ image: "range 2", variants: shades("red", "blue") }));
+
+      expect(yield* pictures(all)).toEqual([
+        ["Product 1", ["mine"]],
+        ["SKU-10", ["red"]],
+        ["SKU-11", ["blue"]],
+      ]);
+    }),
+  );
+
+  it.effect("keeps a Product as it was when nobody can use its new image", () =>
+    Effect.gen(function* () {
+      const all = yield* world;
+      const both = (image: string, price: string) =>
+        [
+          product({ image, variants: [{ id: 10, price }] }),
+          { id: 2, variants: [{ id: 20, price }] },
+        ] as const;
+      yield* all.importFrom(...both("old", "5.00"));
+
+      for (const [answer, reason] of [
+        [{ mimeType: "image/svg+xml" }, "Its image is “image/svg+xml”."],
+        [{ checksum: "another" }, "Its image changed during the import."],
+      ] as const) {
+        yield* Ref.set(all.gives, (checksum) => ({ checksum, ...answer }));
+        const { problems } = yield* all.importFrom(...both("new", "6.00"));
+        expect(problems).toEqual([
+          { odooId: 1, name: "Product 1", reason: expect.stringContaining(reason) },
+        ]);
+      }
+      expect(yield* all.shelf).toEqual({
+        "Product 1": { "SKU-10": 5 },
+        "Product 2": { "SKU-20": 6 },
+      });
+      expect(yield* pictures(all)).toContainEqual(["Product 1", ["old"]]);
     }),
   );
 
@@ -791,6 +878,7 @@ describe("Import", () => {
         product: product.id,
         choice: { Form: "Default" },
         sku: Sku.make("MINE"),
+        odoo: {},
       });
       const byHand = Result.getOrThrow(
         Listing.state("Wanted", { Product: [product], Variant: [variant] }),
@@ -842,10 +930,12 @@ const Sketch = Schema.Struct({
   sold: Schema.Boolean,
   description: Schema.Literals(["", "One.", "Two."]),
   brand: Schema.NullOr(Schema.Literals([1, 2])),
+  image: Schema.NullOr(Schema.Literals(["range", "red"])),
   isDivided: Schema.Boolean,
   variants: Schema.Array(
     Schema.Struct({
       slot: Schema.Literals([0, 1, 2]),
+      image: Schema.NullOr(Schema.Literals(["range", "red", "blue"])),
       sku: Schema.NullOr(Schema.Literals(["A", "B", "C", "D", "E"])),
       barcode: Schema.NullOr(Schema.Literals(["1", "2", "3"])),
       price: Schema.Literals(["0.00", "5.00", "8.45"]),
@@ -864,12 +954,13 @@ const History = Schema.Array(Catalog).check(Schema.isMinLength(1), Schema.isMaxL
 
 const productsOf = (catalog: typeof Catalog.Type): ReadonlyArray<ProductSketch> =>
   ([1, 2, 3] as const).map((id) => {
-    const { sold, description, brand, variants } = catalog[id];
+    const { sold, description, brand, image, variants } = catalog[id];
     const slots = [...new Map(variants.map((variant) => [variant.slot, variant])).values()];
     return {
       id,
       sold,
       description,
+      image,
       ...(brand === null ? null : { brand }),
       variants: slots.map(({ slot, ...variant }) => ({
         ...variant,
@@ -950,6 +1041,7 @@ it.effect.prop(
               Product: HashMap.toValues(live.Product).map((product) => ({
                 ...product,
                 status: "published" as const,
+                images: [Information.ImageId.make("mine")] as const,
               })),
               Variant: HashMap.toValues(live.Variant),
             }),
@@ -964,6 +1056,10 @@ it.effect.prop(
 
       const refused = new Set(problems.map(({ odooId }) => odooId));
       const live = yield* store.read;
+      for (const { product, images = [] } of HashMap.values(live.Variant)) {
+        const shared = new Set(Option.getOrThrow(HashMap.get(live.Product, product)).images);
+        expect(images.filter((image) => shared.has(image))).toEqual([]);
+      }
       const rowsOf = (id: number) => {
         const products = new Map(
           HashMap.toValues(live.Product).flatMap((product) =>

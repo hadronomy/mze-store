@@ -14,6 +14,7 @@ export interface VariantSketch {
   readonly id: number;
   readonly sku?: string | null;
   readonly barcode?: string | null;
+  readonly image?: string | null;
   readonly price?: string;
   readonly sold?: boolean;
   readonly values?: Readonly<Record<string, string>>;
@@ -24,6 +25,7 @@ export interface ProductSketch {
   readonly description?: string;
   /** Which `brandKey` it has. */
   readonly brand?: number;
+  readonly image?: string | null;
   readonly sold?: boolean;
   /** Value to its colour. */
   readonly colors?: Readonly<Record<string, string>>;
@@ -82,6 +84,7 @@ export const itemOf = ({
   name = `Product ${id}`,
   description,
   brand,
+  image = null,
   sold = true,
   colors = {},
   taxes = [],
@@ -110,7 +113,7 @@ export const itemOf = ({
       description: description ?? null,
       id,
       integration_key: keyOf("8000", id),
-      image: null,
+      image,
       model: "product.template",
       name,
       position_taxes: positionTaxes,
@@ -121,7 +124,15 @@ export const itemOf = ({
     },
     variants: mapNonEmpty(
       variants,
-      ({ id, sku = `SKU-${id}`, barcode = null, price = "10.00", sold = true, values = {} }) => ({
+      ({
+        id,
+        sku = `SKU-${id}`,
+        barcode = null,
+        image = null,
+        price = "10.00",
+        sold = true,
+        values = {},
+      }) => ({
         active: sold,
         attribute_values: Object.entries(values).map(([title, value]) => ({
           attribute_id: idOf(title),
@@ -131,7 +142,7 @@ export const itemOf = ({
         default_code: sku,
         id,
         integration_key: keyOf("9000", id),
-        image: null,
+        image,
         model: "product.product",
         name: `Variant ${id}`,
         price,

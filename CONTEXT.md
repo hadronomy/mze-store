@@ -153,7 +153,7 @@ The pair of one Odoo record and the one Medusa record that stands for it.
 _Avoid_: link, external ID, reference
 
 **Own value**:
-A title, a text or a Supplier Brand that an Operator wrote, and that differs from what Odoo says. An import leaves it alone. Every other value follows Odoo.
+A title, a text, a Supplier Brand or a list of images that an Operator gave, and that differs from what Odoo says. An import leaves it alone. Every other value follows Odoo.
 _Avoid_: override, manual value, locked field
 
 **Attribute Role**:

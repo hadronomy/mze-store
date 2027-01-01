@@ -107,8 +107,13 @@ const patience = Schedule.max([
   Schedule.recurs(5),
 ]);
 
+const patiently = <A, E extends { readonly isRetryable: boolean }, R>(
+  request: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.retry(request, { while: ({ isRetryable }) => isRetryable, schedule: patience });
+
 /**
- * The same Odoo, but a page that fails for a passing reason is read again.
+ * The same Odoo, but a page or an image that fails for a passing reason is read again.
  * It is for work in the background: a person who waits for an answer wants the
  * failure at once.
  */
@@ -117,10 +122,8 @@ export const patient: Layer.Layer<Service, never, Service> = Layer.effect(
   Effect.map(Service, (bridge) =>
     Service.of({
       ...bridge,
-      readCatalogBatch: (input) =>
-        bridge
-          .readCatalogBatch(input)
-          .pipe(Effect.retry({ while: ({ isRetryable }) => isRetryable, schedule: patience })),
+      readCatalogBatch: (input) => patiently(bridge.readCatalogBatch(input)),
+      readImage: (integrationKey) => patiently(bridge.readImage(integrationKey)),
     }),
   ),
 );

@@ -1,6 +1,7 @@
-import type { CatalogItem, CatalogVariant } from "@mze-store/odoo-bridge";
-import { Array, Equal, HashMap, Record, Result } from "effect";
-import type { SupplierBrand } from "./information";
+import type { CatalogItem, CatalogVariant, OdooIntegrationKey } from "@mze-store/odoo-bridge";
+import { Array, Equal, HashMap, Order, Record, Result, Struct } from "effect";
+import { fields, follow, followImages, ImageId, imagesOf } from "./information";
+import type { Information, Pictured, SupplierBrand } from "./information";
 import { Barcode, Sku, Variant } from "./listing";
 import type { Choice, Listings, Product, ProductId, SalesChannelId, VariantId } from "./listing";
 import { withoutTax } from "./price";
@@ -13,7 +14,16 @@ export interface Offer {
   readonly variants: ReadonlyArray<Variant>;
 }
 
-/** Every Product at one moment, each with its Variants. */
+/** The place of a Variant when the last option changes first: red small, red large, pink small. */
+const placeIn =
+  ({ options }: Product) =>
+  ({ choice }: Variant): number =>
+    Object.entries(options).reduce(
+      (place, [title, values]) => place * values.length + values.indexOf(choice[title] ?? ""),
+      0,
+    );
+
+/** Every Product at one moment, each with its Variants in the order that a Shopper chooses. */
 export const all = <Moment extends string>({
   Product,
   Variant,
@@ -21,8 +31,37 @@ export const all = <Moment extends string>({
   const variants = Map.groupBy(HashMap.values(Variant), ({ product }) => product);
   return HashMap.toValues(Product).map((product) => ({
     product,
-    variants: variants.get(product.id) ?? [],
+    variants: Array.sortWith(variants.get(product.id) ?? [], placeIn(product), Order.Number),
   }));
+};
+
+/** The part of an offer that an Operator can write too. */
+export interface Shown {
+  readonly product: Information;
+  readonly variants: ReadonlyArray<Pictured & { readonly id: VariantId }>;
+}
+
+/** `next`, with everything that is the Operator's own in `now`. */
+export const keepingOwn = (now: Shown, next: Offer): Offer => {
+  const shown = new Map(now.variants.map((variant) => [variant.id, variant]));
+  const variants = next.variants.map((variant) => {
+    const before = shown.get(variant.id);
+    return before
+      ? { ...Struct.omit(variant, ["images"]), ...followImages(before, variant.odoo) }
+      : variant;
+  });
+  // Medusa has an image once: of some Variants, or of the whole Product. So a Variant takes it.
+  const taken = new Set(variants.flatMap(({ images = [] }) => images));
+  const information = follow(now.product, next.product.odoo);
+
+  return {
+    product: {
+      ...Struct.omit(next.product, fields),
+      ...Struct.omit(information, ["images"]),
+      ...imagesOf((information.images ?? []).filter((image) => !taken.has(image))),
+    },
+    variants,
+  };
 };
 
 /** One part of an Odoo Product that is sold, and the Medusa records that stand for it. */
@@ -74,6 +113,16 @@ export const factsOf = (item: CatalogItem): Facts => ({
   })),
 });
 
+/** Each image of an Odoo Product, and the Integration Key of the record that has it. */
+export const picturesOf = (item: CatalogItem): ReadonlyMap<ImageId, OdooIntegrationKey> =>
+  new Map(
+    [item.template, ...soldIn(item)].flatMap(({ image, integrationKey }) =>
+      image === null ? [] : [[ImageId.make(image), integrationKey] as const],
+    ),
+  );
+
+const pictured = (image: string | null) => imagesOf(image === null ? [] : [ImageId.make(image)]);
+
 /** What Odoo says about all its Products. */
 export interface Book {
   readonly rules: Taxes.Rules;
@@ -112,6 +161,8 @@ export const make = (
             ...(price === undefined ? null : { price }),
             ...sku,
             ...(variant.barcode === null ? null : { barcode: Barcode.make(variant.barcode) }),
+            ...pictured(variant.image),
+            odoo: pictured(variant.image),
           });
         }),
       ),
@@ -120,10 +171,14 @@ export const make = (
     const text = template.description?.trim();
     const supplierBrand =
       template.supplierBrand === null ? undefined : supplierBrands.get(template.supplierBrand);
+    const own = new Set(identified.map(({ variant }) => variant.image));
+    // A picture of the whole range says nothing about a part that has its own.
+    const isOfRange = part.names.length > 0 && !own.has(null);
     const odoo = {
       title: [template.name, ...part.names].join(" "),
       ...(text ? { text } : null),
       ...(supplierBrand === undefined ? null : { supplierBrand }),
+      ...pictured(isOfRange || own.has(template.image) ? null : template.image),
     };
 
     return {
