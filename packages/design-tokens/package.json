@@ -39,6 +39,7 @@
     },
     "./theme.css": "./dist/theme.css",
     "./brand/icon.svg": "./brand/icon.svg",
+    "./brand/lockup.svg": "./brand/lockup.svg",
     "./brand/mandala.svg": "./brand/mandala.svg"
   },
   "scripts": {
