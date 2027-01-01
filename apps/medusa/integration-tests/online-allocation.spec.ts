@@ -11,9 +11,10 @@ describe("the Online Allocation", () => {
   });
 
   it.each([
-    { allocation: 4, promised: 1, stock: 4 },
-    { allocation: 0, promised: 2, stock: 2 },
-  ])("needs a stock of $stock for $allocation with $promised promised", (given) => {
+    { allocation: 4, promised: 1, unseen: 1, stock: 4 },
+    { allocation: 3, promised: 1, unseen: 0, stock: 4 },
+    { allocation: 0, promised: 2, unseen: 2, stock: 2 },
+  ])("needs a stock of $stock for $allocation, $promised promised, and $unseen unseen", (given) => {
     expect(stockFor(given)).toBe(given.stock);
   });
 });

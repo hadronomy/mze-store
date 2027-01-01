@@ -1,5 +1,15 @@
-import { CatalogBatchRequestSchema } from "@mze-store/odoo-bridge";
-import type { CatalogBatchEncoded, StockReadingEncoded } from "@mze-store/odoo-bridge";
+import {
+  CatalogBatchRequestSchema,
+  ODOO_OPERATIONS,
+  OperationSchema,
+} from "@mze-store/odoo-bridge";
+import type {
+  AnswerEncoded,
+  CatalogBatchEncoded,
+  OperationEncoded,
+  OperationKind,
+  StockReadingEncoded,
+} from "@mze-store/odoo-bridge";
 import { Schema } from "effect";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -94,6 +104,93 @@ export function odooItem(
 
 const decodeRequest = Schema.decodeUnknownSync(CatalogBatchRequestSchema);
 
+type Refusal = Extract<AnswerEncoded, { readonly status: "refused" }>["code"];
+
+const decodeOperation = Schema.decodeUnknownSync(OperationSchema);
+const encodeOperation = Schema.encodeSync(OperationSchema);
+const decodeBody = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json));
+const decodeOrders = Schema.decodeUnknownSync(
+  Schema.Struct({ orders: Schema.Array(Schema.String) }),
+);
+
+const isKind = (name: string): name is OperationKind => name in ODOO_OPERATIONS;
+const kindOf = (pathname: string): OperationKind | undefined =>
+  Object.keys(ODOO_OPERATIONS)
+    .filter(isKind)
+    .find((kind) => pathname.endsWith(`/${ODOO_OPERATIONS[kind].method}`));
+
+/**
+ * The part of Odoo that takes the web Orders. It does each operation once, and
+ * refuses the same one with other data.
+ */
+function startSales() {
+  const done = new Map<string, { readonly sent: string; readonly answer: AnswerEncoded }>();
+  const sales = {
+    /** What Odoo did, oldest first. */
+    operations: [] as Array<OperationEncoded>,
+    /** How often somebody called, with the calls that Odoo did already. */
+    calls: 0,
+    /** Odoo does the work, and the answer does not arrive. */
+    losesAnswers: false,
+    isDown: false,
+    /** Why Odoo refuses each new operation. */
+    refusal: null as { readonly code: Refusal; readonly message: string } | null,
+
+    answer: (operation: OperationEncoded): AnswerEncoded => {
+      const contract_version = "mze.odoo.order.v1";
+      const key = `${operation.kind} ${operation.request.id}`;
+      const sent = JSON.stringify(operation.request);
+      const before = done.get(key);
+      if (before) {
+        return before.sent === sent
+          ? before.answer
+          : { contract_version, status: "refused", code: "conflict", message: "Other data." };
+      }
+      if (sales.refusal) {
+        return { contract_version, status: "refused", ...sales.refusal };
+      }
+      sales.operations.push(operation);
+      const id = sales.operations.length;
+      const number = String(id).padStart(5, "0");
+      const answer = {
+        contract_version,
+        status: "accepted",
+        sale: { id, name: `S${number}` },
+        invoice:
+          operation.kind === "order"
+            ? { id, number: `WEB/2027/${number}` }
+            : operation.kind === "refund"
+              ? { id, number: `RWEB/2027/${number}` }
+              : null,
+      } satisfies AnswerEncoded;
+      done.set(key, { sent, answer });
+
+      return answer;
+    },
+
+    /** The pieces that the sales took out of the free stock. */
+    takenOf: (integrationKey: string): number => {
+      const cancelled = new Set(
+        sales.operations.flatMap(({ kind, request }) =>
+          kind === "cancellation" ? request.order_id : [],
+        ),
+      );
+
+      return sales.operations
+        .flatMap(({ kind, request }) =>
+          kind === "order" && !cancelled.has(request.id) ? request.lines : [],
+        )
+        .filter((line) => line.integration_key === integrationKey)
+        .reduce((sum, { quantity }) => sum + quantity, 0);
+    },
+
+    /** The Orders among these that Odoo has. */
+    among: (orderIds: ReadonlyArray<string>) => orderIds.filter((id) => done.has(`order ${id}`)),
+  };
+
+  return sales;
+}
+
 /**
  * An Odoo that answers from a list in memory.
  *
@@ -104,7 +201,11 @@ export function startOdoo() {
   const realFetch = globalThis.fetch;
   const odoo = {
     items: [] as ReadonlyArray<OdooItem>,
-    /** The free quantity by Variant ID. `null` stands for a Product that nobody counts. */
+    sales: startSales(),
+    /**
+     * The free quantity by Variant ID, before the web Orders. `null` stands for
+     * a Product that nobody counts.
+     */
     free: {} as Record<number, string | null>,
     /** How often somebody read the stock. */
     stockReadings: 0,
@@ -134,21 +235,40 @@ export function startOdoo() {
 
     if (pathname.endsWith("/read_stock")) {
       odoo.stockReadings += 1;
+      const { orders } = decodeOrders(await request.json());
       const reading = {
         contract_version: "mze.odoo.stock.v1",
-        counted_orders: [],
+        counted_orders: odoo.sales.among(orders),
         read_at: WRITTEN_AT,
         variants: odoo.items
           .flatMap(({ variants }) => variants)
           .filter(({ active, sale_ok }) => active && sale_ok)
           .map(({ id, integration_key }) => ({
             integration_key,
-            free: id in odoo.free ? (odoo.free[id] ?? null) : "0.0000",
+            free: freeOf(odoo.free[id], odoo.sales.takenOf(integration_key)),
           })),
       } satisfies StockReadingEncoded;
       await sleep(odoo.slowMs);
 
       return Response.json(reading);
+    }
+
+    const kind = kindOf(pathname);
+    if (kind !== undefined) {
+      odoo.sales.calls += 1;
+      if (odoo.sales.isDown) {
+        return new Response("Bad gateway", { status: 502 });
+      }
+      const body = decodeBody(await request.json());
+      // The real one reads a request strictly too.
+      const operation = encodeOperation(
+        decodeOperation({ kind, request: body[ODOO_OPERATIONS[kind].argument] }),
+      );
+      const answer = odoo.sales.answer(operation);
+
+      return odoo.sales.losesAnswers
+        ? new Response("Gateway timeout", { status: 504 })
+        : Response.json(answer);
     }
 
     const { cursor, limit } = decodeRequest(await request.json());
@@ -169,6 +289,9 @@ export function startOdoo() {
 
   return odoo;
 }
+
+const freeOf = (there: string | null | undefined, taken: number): string | null =>
+  there === null ? null : (Number(there ?? 0) - taken).toFixed(4);
 
 const keyOf = (group: string, id: number): string =>
   `00000000-0000-4000-${group}-${String(id).padStart(12, "0")}`;

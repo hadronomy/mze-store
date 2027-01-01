@@ -16,6 +16,8 @@ export interface Shelf {
   readonly allocation: number;
   /** The pieces in Reservations: for an Order, or for a payment that is open. */
   readonly promised: number;
+  /** The pieces that the web gave away and that Odoo still counts as free. */
+  readonly unseen: number;
 }
 
 /** A Variant with this many pieces or fewer can be gone before Odoo says so. */
@@ -27,8 +29,13 @@ export const allocate = ({ free, keepBack }: Count): number => Math.max(free - k
 /**
  * The stock that Medusa writes. Medusa sells this number minus what is promised.
  *
+ * Odoo takes the pieces of an Order out of its free stock as soon as it has the
+ * Order. So only what Odoo has not seen comes off here, or a sold piece would
+ * count twice.
+ *
  * It never goes below what is promised. The till can sell the piece of a Shopper
  * who pays at that moment. They still get their Order, an Operator hears of the
  * Shortage, and nobody else can buy the Variant.
  */
-export const stockFor = ({ allocation, promised }: Shelf): number => Math.max(allocation, promised);
+export const stockFor = ({ allocation, promised, unseen }: Shelf): number =>
+  Math.max(allocation - unseen, 0) + promised;

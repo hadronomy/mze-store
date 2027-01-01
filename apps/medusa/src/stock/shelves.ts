@@ -4,6 +4,7 @@ import { z } from "@medusajs/framework/zod";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
 import { SCARCE } from "./allocation";
+import { UNSEEN } from "./unseen";
 
 export const shelfKey = (itemId: string) => `stock:${itemId}`;
 
@@ -67,11 +68,14 @@ export interface Target {
   readonly free: string;
   readonly allocation: string;
   readonly said: ReadonlyArray<Said>;
+  /** The Orders whose pieces these numbers leave out, and that are not marked so yet. */
+  readonly counted: ReadonlyArray<string>;
 }
 
 /** The numbers of a Stock Reading. A Variant that is absent has no pieces. */
-export const following = (said: ReadonlyArray<Said>): Target => ({
+export const following = (said: ReadonlyArray<Said>, counted: ReadonlyArray<string>): Target => ({
   said,
+  counted,
   free: "coalesce(said.free, 0)",
   allocation: "coalesce(said.allocation, 0)",
 });
@@ -79,9 +83,10 @@ export const following = (said: ReadonlyArray<Said>): Target => ({
 /** The numbers that stay while nobody knows what the till does. Plenty stays for sale, and a scarce Variant does not. */
 export const BLIND: Target = {
   said: [],
+  counted: [],
   free: "coalesce(known.free, 0)",
   allocation: `case
-    when coalesce(known.quantity, 0) - coalesce(level.reserved_quantity, 0) <= ${SCARCE} then 0
+    when coalesce(known.quantity, 0) - coalesce(unseen.pieces, 0) <= ${SCARCE} then 0
     else known.quantity
   end`,
 };
@@ -93,11 +98,11 @@ export const BLIND: Target = {
  * already. The database compares them all in place, and only the few that differ
  * travel. To load 20,000 records of four modules for that takes seconds.
  *
- * `greatest` is the rule of `stockFor`. A change there needs the same change here.
+ * `stock` is the rule of `stockFor`. A change there needs the same change here.
  */
 async function differencesFrom(
   container: MedusaContainer,
-  { said, free, allocation }: Target,
+  { said, counted, free, allocation }: Target,
   locationId: string,
   among: ReadonlyArray<string> | "all",
 ): Promise<ReadonlyArray<z.infer<typeof Difference>>> {
@@ -107,7 +112,7 @@ async function differencesFrom(
       `with said as (
        select * from unnest(cast(? as text[]), cast(? as integer[]), cast(? as integer[]))
          as said (odoo_key, free, allocation)
-     ), shelf as (
+     ), unseen as (${UNSEEN}), shelf as (
        select
          item.inventory_item_id,
          ${free} as free,
@@ -116,7 +121,8 @@ async function differencesFrom(
          known.quantity as known_allocation,
          level.id as level_id,
          level.stocked_quantity,
-         coalesce(level.reserved_quantity, 0) as promised
+         coalesce(level.reserved_quantity, 0) as promised,
+         coalesce(unseen.pieces, 0) as unseen
        from catalog_mapping as mapping
        join product_variant_inventory_item as item
          on item.variant_id = mapping.medusa_id and item.deleted_at is null
@@ -127,24 +133,28 @@ async function differencesFrom(
          on level.inventory_item_id = item.inventory_item_id
          and level.location_id = ?
          and level.deleted_at is null
+       left join unseen on unseen.inventory_item_id = item.inventory_item_id
        where mapping.kind = 'variant' and mapping.deleted_at is null
+     ), goal as (
+       select *, greatest(allocation - unseen, 0) + promised as stock from shelf
      )
      select
        inventory_item_id as "itemId",
        free,
        allocation,
-       greatest(allocation, promised) as stock,
+       stock,
        level_id is not null as "hasLevel",
        (known_free, known_allocation) is distinct from (free, allocation) as "isNews"
-     from shelf
+     from goal
      where (
        (known_free, known_allocation) is distinct from (free, allocation)
-       or stocked_quantity is distinct from greatest(allocation, promised)
+       or stocked_quantity is distinct from stock
      ) and (? or inventory_item_id = any(cast(? as text[])))`,
       [
         said.map(({ key }) => key),
         said.map((variant) => variant.free),
         said.map((variant) => variant.allocation),
+        [...counted],
         locationId,
         among === "all",
         among === "all" ? [] : [...among],

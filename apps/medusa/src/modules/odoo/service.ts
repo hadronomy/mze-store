@@ -3,6 +3,7 @@ import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusaj
 import OdooContact from "~/modules/odoo/models/odoo-contact";
 import OdooStock from "~/modules/odoo/models/odoo-stock";
 import OnlineAllocation from "~/modules/odoo/models/online-allocation";
+import SyncRecord from "~/modules/odoo/models/sync-record";
 import type { Check, OdooOptions, SwitchedOff } from "~/modules/odoo/types";
 import type { OdooConnection } from "~/odoo/connection";
 import { CHECK_EVERY_MS } from "~/odoo/schedule";
@@ -18,6 +19,8 @@ export type Stock = Pick<
   | "uncounted_count"
   | "signalled_at"
 >;
+
+export type Sync = InferTypeOf<typeof SyncRecord>;
 
 type Allocation = InferTypeOf<typeof OnlineAllocation>;
 
@@ -37,13 +40,14 @@ const GAP_MS = 3 * CHECK_EVERY_MS;
 
 /**
  * What Medusa knows about its connection to Odoo. Two callers must not write at
- * the same time: `~/odoo/contact`, `~/stock/reading`
- * and `~/stock/shelves` hold the locks.
+ * the same time: `~/odoo/contact`, `~/orders/follow`, `~/stock/reading`, and
+ * `~/stock/shelves` hold the locks.
  */
 export default class OdooModuleService extends MedusaService({
   OdooContact,
   OdooStock,
   OnlineAllocation,
+  SyncRecord,
 }) {
   readonly connection: OdooConnection;
 
@@ -124,6 +128,24 @@ export default class OdooModuleService extends MedusaService({
     const known = await this.listOnlineAllocations({ inventory_item_id: [...itemIds] });
 
     return new Map(known.map((row) => [row.inventory_item_id, row.quantity]));
+  }
+
+  /** The Orders whose pieces Odoo can still count as free. */
+  async uncountedOrders(): Promise<ReadonlyArray<string>> {
+    const records = await this.listSyncRecords(
+      { kind: "order", counted_at: null },
+      { select: ["key"] },
+    );
+
+    return records.map(({ key }) => key);
+  }
+
+  /** A Stock Reading left the pieces of these Orders out. */
+  async noteCounted(orderIds: ReadonlyArray<string>, now = new Date()): Promise<void> {
+    await this.updateSyncRecords({
+      selector: { kind: "order", key: [...orderIds] },
+      data: { counted_at: now },
+    });
   }
 
   /** The Variants that have pieces in Odoo for the web, and that the web does not sell. */
