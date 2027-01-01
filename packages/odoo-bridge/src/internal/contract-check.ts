@@ -6,6 +6,7 @@ import {
   ODOO_BRIDGE_MODEL,
   ODOO_BRIDGE_MODULE,
   ODOO_CATALOG_METHOD,
+  ODOO_IMAGE_METHOD,
   ODOO_STOCK_METHOD,
 } from "~/contract";
 import type { BridgeContractCheck } from "~/contract";
@@ -26,7 +27,12 @@ import type { Settings } from "./options";
 import { readStock } from "./stock";
 
 /** Odoo sends these to a database that cannot be written. */
-const READS: ReadonlyArray<string> = [ODOO_CATALOG_METHOD, ODOO_STOCK_METHOD, ODOO_INVOICES_METHOD];
+const READS: ReadonlyArray<string> = [
+  ODOO_CATALOG_METHOD,
+  ODOO_IMAGE_METHOD,
+  ODOO_STOCK_METHOD,
+  ODOO_INVOICES_METHOD,
+];
 /** The check never calls these: each one leaves a record in the books. */
 const WRITES = Object.values(ODOO_OPERATIONS).map(({ method }) => method);
 

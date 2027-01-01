@@ -152,6 +152,14 @@ _Avoid_: pending removal, soft delete, orphan
 The pair of one Odoo record and the one Medusa record that stands for it.
 _Avoid_: link, external ID, reference
 
+**Attribute Role**:
+What one attribute of an Odoo Product is in the shop. An Operator decides it for each Product. It is one of three: **Own Product** (each value is a Product with its own page), **Choice** (a Shopper selects a value on the page) or **Heading** (it groups the values of a Choice, such as the finish above the colours of a lipstick).
+_Avoid_: split rule, attribute type, variant mode
+
+**Range**:
+The Products of the shop that come from one Odoo Product, because one of its attributes has the role Own Product. A Product page links to the others of its Range.
+_Avoid_: family, group, collection, parent product
+
 **Odoo Integration Key**:
 An immutable UUID on an Odoo Product or Variant. It says which record this is. It is not a SKU and it is not an API key.
 _Avoid_: external ID, source ID, product code

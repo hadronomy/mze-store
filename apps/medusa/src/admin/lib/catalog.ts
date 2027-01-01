@@ -15,6 +15,7 @@ import type {
   LatestImportResponse,
   LogEntry,
   LogResponse,
+  OdooProductRoles,
   OverviewResponse,
   PreviewResponse,
   StartedImportResponse,
@@ -125,6 +126,16 @@ export interface CatalogImports {
   readonly start: () => void;
   readonly approve: (approvals: ReadonlyArray<Approval>) => void;
   readonly undo: (importId: string) => void;
+  /** Saves the Attribute Roles of some Odoo Products, and imports them by these. */
+  readonly decide: (decisions: ReadonlyArray<Omit<OdooProductRoles, "facts">>) => void;
+}
+
+interface Request {
+  readonly path: string;
+  readonly body?: {
+    readonly approve?: ReadonlyArray<Approval>;
+    readonly decisions?: ReadonlyArray<Omit<OdooProductRoles, "facts">>;
+  };
 }
 
 /** The import that runs or ran last, and everything that starts one. */
@@ -135,11 +146,8 @@ export function useCatalogImports(): CatalogImports {
   const isRefreshing = useIsFetching({ queryKey: ["catalog"] }) > 0;
 
   const run = useMutation({
-    mutationFn: ({ path, approve }: { path: string; approve?: ReadonlyArray<Approval> }) =>
-      sdk.client.fetch<StartedImportResponse>(`${CATALOG}/imports${path}`, {
-        method: "POST",
-        body: approve ? { approve } : {},
-      }),
+    mutationFn: ({ path, body = {} }: Request) =>
+      sdk.client.fetch<StartedImportResponse>(`${CATALOG}${path}`, { method: "POST", body }),
     // The buttons stay busy until the page knows about the new import.
     onSuccess: () => client.invalidateQueries({ queryKey: latestImport.queryKey }),
     onError: showError,
@@ -159,7 +167,7 @@ export function useCatalogImports(): CatalogImports {
   }, [client, ended]);
 
   const isAsked = (id: string) =>
-    (run.variables?.approve ?? []).some((approval) => subjectOf(approval) === id);
+    (run.variables?.body?.approve ?? []).some((approval) => subjectOf(approval) === id);
 
   return {
     latest,
@@ -170,9 +178,10 @@ export function useCatalogImports(): CatalogImports {
     // Until the page has the new data, or “Approve” would come back for a moment.
     isApproving: (id) => (isBusy || isRefreshing) && isAsked(id),
     isApproved: (id) => ended?.state === "done" && isAsked(id),
-    start: () => run.mutate({ path: "" }),
-    approve: (approve) => run.mutate({ path: "", approve }),
-    undo: (importId) => run.mutate({ path: `/${importId}/undo` }),
+    start: () => run.mutate({ path: "/imports" }),
+    approve: (approve) => run.mutate({ path: "/imports", body: { approve } }),
+    undo: (importId) => run.mutate({ path: `/imports/${importId}/undo` }),
+    decide: (decisions) => run.mutate({ path: "/roles", body: { decisions } }),
   };
 }
 

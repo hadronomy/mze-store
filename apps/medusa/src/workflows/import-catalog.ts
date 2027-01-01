@@ -32,6 +32,8 @@ interface ImportCatalogInput {
   readonly approve: StartCatalogImport["approve"];
   /** The import to take back. Then this one does not read Odoo. */
   readonly undoes: string | null;
+  /** Something changed that an import which runs already does not know. */
+  readonly needsNewRead?: boolean;
 }
 
 /** What the background part needs. */
@@ -49,9 +51,12 @@ const LOOK_AGAIN_MS = 200;
 
 const beginImportStep = createStep(
   "begin-catalog-import",
-  async ({ operatorId, approve, undoes }: ImportCatalogInput, { container }) => {
+  async (
+    { operatorId, approve, undoes, needsNewRead = false }: ImportCatalogInput,
+    { container },
+  ) => {
     const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
-    const wantsMore = approve.length > 0 || undoes !== null;
+    const wantsMore = approve.length > 0 || undoes !== null || needsNewRead;
 
     for (const deadline = Date.now() + MOST_PATIENCE_MS; ; await sleep(LOOK_AGAIN_MS)) {
       if (undoes !== null && (await catalog.undoableImport())?.id !== undoes) {

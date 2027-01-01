@@ -5,12 +5,13 @@ import type {
   ReadCatalogBatchError,
   SourceRevision,
 } from "@mze-store/odoo-bridge";
-import { Array, Data, Effect, HashMap, HashSet, Option, Result, Stream } from "effect";
+import { Array, Data, Effect, HashMap, Option, Result, Stream } from "effect";
 import * as History from "./history";
 import * as Lines from "./lines";
 import { Listing } from "./listing";
 import type { ListingChange, Listings, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
+import * as Roles from "./roles";
 import * as Shop from "./shop";
 import * as Taxes from "./tax";
 import * as Wanted from "./wanted";
@@ -45,43 +46,39 @@ export const plan = Effect.fn("Import.plan")(function* ({
   takenOut = [],
 }: Options = {}) {
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
-  const { odoo, live, ordered, mappings } = yield* Effect.all(
+  const { odoo, live, ordered, mappings, roles } = yield* Effect.all(
     {
       odoo: readOdoo(shop.currency),
       live: shop.read,
       ordered: shop.ordered,
       mappings: history.mappings,
+      roles: history.roles,
     },
     { concurrency: "unbounded" },
   );
   const { items, answer } = odoo;
   const rules = Taxes.rulesOf(shop.taxRegions, answer);
-  const sold = yield* identify(items, mappings, live);
-  const known = new Map(
-    mappings.flatMap((mapping) =>
-      mapping.kind === "product" ? [[mapping.odooKey, mapping.medusaId] as const] : [],
-    ),
-  );
+  const onSale = items.filter((item) => Offer.soldIn(item).length > 0);
+  const [parts, refused] = Array.partition(onSale, (item) => arrange(item, roles));
+  const sold = yield* identify(parts.flat(), mappings, live);
+  const imported = odooIdsOf(mappings);
   const { wanted, problems } = Wanted.from({
     live,
     sold,
+    refused,
     rules,
     ordered,
     approved: new Map(approved),
     takenOut: new Set(takenOut),
-    imported: HashSet.fromIterable(known.values()),
+    imported,
   });
   const change = Listing.diff(live, wanted);
 
   const touched = Lines.productsOf(change);
   const created = HashMap.toValues(change.Product).filter(({ _tag }) => _tag === "Added").length;
   const failed = new Set(problems.map(({ odooId }) => odooId));
-  const [inShop, others] = Array.partition(items, (item) => {
-    const id = known.get(item.template.integrationKey);
-    return id !== undefined && HashMap.has(live.Product, id)
-      ? Result.succeed({ id, odooId: item.template.id })
-      : Result.fail(item);
-  });
+  const inShop = new Map([...imported].filter(([id]) => HashMap.has(live.Product, id)));
+  const wasInShop = new Set(inShop.values());
 
   return {
     live,
@@ -89,11 +86,19 @@ export const plan = Effect.fn("Import.plan")(function* ({
     change,
     sold,
     rules,
+    seen: onSale.map((item): History.Seen => ({
+      odooKey: item.template.integrationKey,
+      odooId: item.template.id,
+      facts: Offer.factsOf(item),
+    })),
     report: {
       created,
       updated: touched.size - created,
-      unchanged: inShop.filter(({ id, odooId }) => !touched.has(id) && !failed.has(odooId)).length,
-      skipped: others.filter((item) => Offer.soldIn(item).length === 0).length,
+      unchanged: [...inShop].filter(([id, odooId]) => !touched.has(id) && !failed.has(odooId))
+        .length,
+      skipped: items.filter(
+        (item) => Offer.soldIn(item).length === 0 && !wasInShop.has(item.template.id),
+      ).length,
       problems,
     } satisfies Report,
   };
@@ -101,9 +106,10 @@ export const plan = Effect.fn("Import.plan")(function* ({
 
 /** Brings the shop in line with Odoo. After a stop there is nothing to clean: the next import finishes the work. */
 export const run = Effect.fn("Import.run")(function* (options: Options = {}) {
-  const { live, wanted, change, sold, rules, report } = yield* plan(options);
-  const { follow } = yield* Shop.Service;
-  yield* follow(rules);
+  const { live, wanted, change, sold, rules, seen, report } = yield* plan(options);
+  const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
+  yield* history.remember(seen);
+  yield* shop.follow(rules);
 
   return yield* apply({
     live,
@@ -130,11 +136,7 @@ export const undo = Effect.fn("Import.undo")(function* (taken: ListingChange) {
       (id) => Effect.map(shop.nextVariantId, (next) => [id, next] as const),
     ),
   );
-  const odooIds = new Map(
-    mappings.flatMap((mapping) =>
-      mapping.kind === "product" ? [[mapping.medusaId, mapping.odooId] as const] : [],
-    ),
-  );
+  const odooIds = odooIdsOf(mappings);
   const { wanted, problems } = Wanted.undo({ live, change: taken, ordered, odooIds, renewed });
   const change = Listing.diff(live, wanted);
 
@@ -226,6 +228,33 @@ const sameCurrency = ({ priceList }: CatalogBatch, shop: string) =>
     ? Effect.void
     : Effect.fail(new WrongCurrency({ odoo: priceList.currency, shop }));
 
+/** One part of an Odoo Product, before anybody knows its Medusa records. */
+type Arranged = Pick<Offer.Identified, "item" | "part">;
+
+const arrange = (
+  item: CatalogItem,
+  roles: ReadonlyMap<string, Roles.Roles>,
+): Result.Result<ReadonlyArray<Arranged>, Wanted.Problem> => {
+  const { id: odooId, name, integrationKey } = item.template;
+
+  return Roles.arrange(Offer.factsOf(item), roles.get(integrationKey) ?? {}).pipe(
+    Result.mapBoth({
+      onSuccess: (parts) => parts.map((part) => ({ item, part })),
+      onFailure: (reason) => ({ odooId, name, reason }),
+    }),
+  );
+};
+
+const odooIdsOf = (mappings: ReadonlyArray<History.Mapping>): ReadonlyMap<ProductId, number> =>
+  new Map(
+    mappings.flatMap((mapping) =>
+      mapping.kind === "product" ? [[mapping.medusaId, mapping.odooId] as const] : [],
+    ),
+  );
+
+/** The same Odoo record has another Medusa record in each part of its Product. */
+const identityOf = (odooKey: string, part: string) => `${odooKey}/${part}`;
+
 /**
  * Finds the Medusa records that stand for what Odoo sells.
  *
@@ -233,7 +262,7 @@ const sameCurrency = ({ priceList }: CatalogBatch, shop: string) =>
  * a deleted record, so the record that replaces it needs a new one.
  */
 const identify = Effect.fnUntraced(function* (
-  items: ReadonlyArray<CatalogItem>,
+  parts: ReadonlyArray<Arranged>,
   mappings: ReadonlyArray<History.Mapping>,
   live: Listings<"Live">,
 ) {
@@ -241,25 +270,34 @@ const identify = Effect.fnUntraced(function* (
   const products = new Map<string, ProductId>();
   const variants = new Map<string, VariantId>();
   for (const mapping of mappings) {
+    const identity = identityOf(mapping.odooKey, mapping.part);
     if (mapping.kind === "product" && HashMap.has(live.Product, mapping.medusaId)) {
-      products.set(mapping.odooKey, mapping.medusaId);
+      products.set(identity, mapping.medusaId);
     }
     if (mapping.kind === "variant" && HashMap.has(live.Variant, mapping.medusaId)) {
-      variants.set(mapping.odooKey, mapping.medusaId);
+      variants.set(identity, mapping.medusaId);
     }
   }
 
   return yield* Effect.forEach(
-    items.filter((item) => Offer.soldIn(item).length > 0),
-    Effect.fnUntraced(function* (item) {
+    parts,
+    Effect.fnUntraced(function* ({ item, part }) {
+      const sold = Offer.soldIn(item);
       return {
         item,
+        part,
         channel,
-        id: products.get(item.template.integrationKey) ?? (yield* nextProductId),
+        id:
+          products.get(identityOf(item.template.integrationKey, part.key)) ??
+          (yield* nextProductId),
         variants: yield* Effect.forEach(
-          Offer.soldIn(item),
-          Effect.fnUntraced(function* (variant) {
-            return { variant, id: variants.get(variant.integrationKey) ?? (yield* nextVariantId) };
+          part.variants.flatMap(({ index, choice }) => {
+            const variant = sold[index];
+            return variant ? [{ variant, choice }] : [];
+          }),
+          Effect.fnUntraced(function* ({ variant, choice }) {
+            const known = variants.get(identityOf(variant.integrationKey, part.key));
+            return { variant, choice, id: known ?? (yield* nextVariantId) };
           }),
         ),
       } satisfies Offer.Identified;
@@ -274,8 +312,8 @@ const isNew = (edit: Option.Option<{ readonly _tag: string }>) =>
 const newMappings = (
   sold: ReadonlyArray<Offer.Identified>,
   change: ListingChange,
-): ReadonlyArray<History.Mapping> => {
-  return sold.flatMap(({ item: { template }, id, variants }): ReadonlyArray<History.Mapping> => [
+): ReadonlyArray<History.Mapping> =>
+  sold.flatMap(({ item: { template }, part, id, variants }): ReadonlyArray<History.Mapping> => [
     ...(isNew(HashMap.get(change.Product, id))
       ? [
           {
@@ -283,6 +321,7 @@ const newMappings = (
             medusaId: id,
             odooId: template.id,
             odooKey: template.integrationKey,
+            part: part.key,
           },
         ]
       : []),
@@ -293,6 +332,6 @@ const newMappings = (
         medusaId,
         odooId: variant.id,
         odooKey: variant.integrationKey,
+        part: part.key,
       })),
   ]);
-};

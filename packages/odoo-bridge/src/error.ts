@@ -148,6 +148,19 @@ export class InvalidStockResponse extends Schema.TaggedError<InvalidStockRespons
   }
 }
 
+export class InvalidImageResponse extends Schema.TaggedError<InvalidImageResponse>()(
+  "InvalidImageResponse",
+  {},
+) {
+  override get message(): string {
+    return "The Odoo image response does not match its schema.";
+  }
+
+  get isRetryable(): boolean {
+    return false;
+  }
+}
+
 export class InvalidOrderResponse extends Schema.TaggedError<InvalidOrderResponse>()(
   "InvalidOrderResponse",
   {},
@@ -263,6 +276,7 @@ export type RequestError =
 export type InvalidResponseError =
   | InvalidCatalogBatchResponse
   | InvalidDocumentationIndexResponse
+  | InvalidImageResponse
   | InvalidModelDocumentationResponse
   | InvalidOrderResponse
   | InvalidStockResponse;
@@ -275,6 +289,8 @@ export type ReadCatalogBatchError =
   | RequestError;
 
 export type ReadStockError = InvalidStockResponse | RequestError;
+
+export type ReadImageError = InvalidImageResponse | RequestError;
 
 export type ReadInvoicesError = InvalidOrderResponse | RequestError;
 

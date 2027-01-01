@@ -13,7 +13,11 @@ import type { Money } from "../lib/format";
 
 const MOST_LINES = 5;
 
-export const config = defineWidgetConfig({ zone: "product.details.side.after" });
+export const config = defineWidgetConfig({
+  // `migration-scripts/005-product-page.ts` says where it stands, by this id.
+  id: "mze:catalog-product",
+  zone: "product.details.side.after",
+});
 
 /** What Odoo means for this Product: what it still needs, what waits, and what changed lately. */
 function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>): ReactNode {
