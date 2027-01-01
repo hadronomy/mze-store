@@ -17,6 +17,6 @@ Admin extensions close the gap this would otherwise leave — an Operator editin
 ## Consequences
 
 - `entity_id` on the Medusa auth identity is the better-auth user id, **never** the email. Email is mutable; keying on it means an address change silently forks a Shopper into a second Customer and orphans their order history. Email lives in metadata and is refreshed on each sign-in.
-- **Operators are out of scope.** Medusa admin users stay on native `emailpass`. Bridging the admin actor is real work for a surface only staff touch.
+- **Operators are out of scope.** They are in Pocket ID, and not in better-auth. See ADR-0051.
 - The bridge is not on the critical path to revenue. Guest checkout means a Shopper can buy without ever authenticating, so this can slip without blocking sales.
 - We now maintain a bridge indefinitely. Medusa 2.18 shipped native MFA and verification providers, narrowing the capability gap that justifies it — worth revisiting if the social and passkey features go unused.

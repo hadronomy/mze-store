@@ -46,6 +46,25 @@ need the same secret: `ODOO_SIGNAL_SECRET` here, `MZE_MEDUSA_SIGNAL_SECRET` in O
 Without it, the stock comes once each minute. See
 [ADR-0043](../../docs/adr/0043-the-web-sells-the-stock-of-this-second.md).
 
+### Operators
+
+In production, the Operators come from Pocket ID. In development, `bun run operator:create`
+makes one with a password, and that one can do everything.
+
+Pocket ID needs an OpenID Connect client with these two callback addresses:
+
+- `<MEDUSA_URL>/pocket-id/sign-in`
+- `<MEDUSA_URL>/admin/access/proof/callback`
+
+The same client needs a SCIM provider, with the address of Medusa inside the cluster and the
+value of `POCKET_ID_SCIM_TOKEN`: `http://<medusa>:9000/scim/v2`.
+
+If Pocket ID is down, set `OPERATOR_PASSWORD_SIGN_IN=true`, start Medusa again, and make a
+local Operator in the container, with an email that is not in Pocket ID:
+`node_modules/.bin/medusa user -e <email> -p <password>`. Set the switch back to false
+after that. See
+[ADR-0051](../../docs/adr/0051-operators-come-from-pocket-id.md).
+
 `MEDUSA_URL` is the address where an Operator opens the admin. The email of a pickup
 has a code that leads there. The phone at the counter must reach that address, and
 the Operator must be signed in on it. See

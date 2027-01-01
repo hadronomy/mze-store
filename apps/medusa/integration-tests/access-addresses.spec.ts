@@ -75,12 +75,17 @@ describe("the addresses of the admin API", () => {
     expect(new Set(closed.map((address) => address.split("/")[2]))).toEqual(new Set(ONLY_OWNERS));
   });
 
-  it("has only two that are for everybody inside a larger one", () => {
+  it("has only these for everybody inside a larger one", () => {
     const both = [...MEDUSA, ...OURS].filter(
       (address) =>
         abilitiesFor(...split(address))?.length === 0 && Shop.asks(...split(address)).length > 0,
     );
-    expect(both).toEqual(["GET /admin/users/me", "GET /admin/access/me"]);
+    expect(both).toEqual([
+      "GET /admin/users/me",
+      "GET /admin/access/me",
+      "GET /admin/access/proof",
+      "GET /admin/access/proof/callback",
+    ]);
   });
 
   it("knows the list of everything that the search can find", () => {

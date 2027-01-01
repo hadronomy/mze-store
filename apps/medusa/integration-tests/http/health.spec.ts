@@ -1,6 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules } from "@medusajs/framework/utils";
-import type { ICacheService, ILockingModule } from "@medusajs/framework/types";
+import type { ICachingModuleService, ILockingModule } from "@medusajs/framework/types";
 import Redis from "ioredis";
 
 jest.setTimeout(60 * 1000);
@@ -49,8 +49,8 @@ medusaIntegrationTestRunner({
       it("caches in Redis", async () => {
         // Caching and locking write only when used, so unlike the two above
         // they have to be exercised before Redis can be asked about them.
-        const cache = getContainer().resolve<ICacheService>(Modules.CACHE);
-        await cache.set("mze-store:cache-probe", { probed: true }, 60);
+        const cache = getContainer().resolve<ICachingModuleService>(Modules.CACHING);
+        await cache.set({ key: "mze-store:cache-probe", data: { probed: true }, ttl: 60 });
 
         const cached = await withRedis((redis) => redis.keys("*mze-store:cache-probe*"));
 

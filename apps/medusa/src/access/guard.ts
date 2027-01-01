@@ -1,26 +1,15 @@
-import type {
-  AuthContext,
-  MedusaNextFunction,
-  MedusaRequest,
-  MedusaResponse,
-} from "@medusajs/framework/http";
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { z } from "@medusajs/framework/zod";
 import type { Ability } from "@mze-store/access";
 import { Decision } from "@mze-store/access";
 import { note } from "./activity";
 import { readPolicy } from "./policy";
 import { privateDataIn } from "./private-data";
+import { provedAtIn } from "./proof";
 import { abilitiesFor, Shop } from "./shop";
 import type { AbilityId } from "./shop";
 import { readWho } from "./who";
-import type { Who } from "./who";
-
-/** When this browser last proved who is in front of it, in epoch milliseconds. */
-const ProofSession = z.looseObject({ proved_at: z.number() });
-
-const provedAtIn = ({ session }: MedusaRequest) =>
-  ProofSession.safeParse(session).data?.proved_at ?? 0;
+import type { SignedIn, Who } from "./who";
 
 /** Medusa serves these without a sign-in. */
 const WITHOUT_SIGN_IN = new Set(["/admin/feature-flags"]);
@@ -86,7 +75,7 @@ async function changedFields(
  * each Ability that it needs is there, and it keeps what the request did.
  */
 export async function guard(
-  req: MedusaRequest & { readonly auth_context?: AuthContext },
+  req: MedusaRequest & { readonly auth_context?: SignedIn },
   res: MedusaResponse,
   next: MedusaNextFunction,
 ): Promise<void> {
@@ -98,7 +87,8 @@ export async function guard(
     return;
   }
 
-  const who = req.auth_context && (await readWho(scope, req.auth_context, provedAtIn(req)));
+  const sender = req.auth_context;
+  const who = sender && (await readWho(scope, sender, provedAtIn(req, sender.actor_id)));
   if (!who) {
     refuse(res, {
       type: "access_refused",

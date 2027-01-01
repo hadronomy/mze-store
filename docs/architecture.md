@@ -81,7 +81,8 @@ Medusa's two-phase identity model — authenticated but unable to act — stays 
 
 **Claims** fire on better-auth's `afterEmailVerification`, not as a post-purchase prompt — that is the instant a Claim becomes permissible.
 
-Operators are not bridged — admin sign-in stays on Medusa's native `emailpass`.
+Operators come from Pocket ID: SCIM brings the people and their groups, and they sign in
+there with a passkey. See ADR-0051.
 
 A Shopper can complete a purchase with no Account at all. Nothing in the buying path may assume an authenticated Shopper. See ADR-0008.
 

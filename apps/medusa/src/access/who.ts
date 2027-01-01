@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { Decision } from "@mze-store/access";
 import { ACCESS_MODULE } from "~/modules/access";
+import { passwordSignIn } from "./password";
 import { Shop } from "./shop";
 import type { AbilityId } from "./shop";
 import { OWNERS } from "./start";
@@ -17,6 +18,11 @@ export interface Who {
   readonly holder: Decision.Holder<AbilityId>;
 }
 
+/** What Medusa knows about the sender. Its type leaves out the provider. */
+export type SignedIn = Pick<AuthContext, "actor_id" | "actor_type"> & {
+  readonly auth_provider?: string;
+};
+
 /**
  * Finds who asks, and what they have at this moment. It reads the database each
  * time: Medusa trusts a session until it ends, and a person who left the shop must
@@ -24,10 +30,17 @@ export interface Who {
  */
 export const readWho = (
   container: MedusaContainer,
-  { actor_id: id, actor_type: type }: Pick<AuthContext, "actor_id" | "actor_type">,
+  { actor_id: id, actor_type: type, auth_provider: provider }: SignedIn,
   provedAt: number,
-): Promise<Who | undefined> =>
-  type === "api-key" ? readProgram(container, id) : readOperator(container, id, provedAt);
+): Promise<Who | undefined> => {
+  if (type === "api-key") {
+    return readProgram(container, id);
+  }
+  const isByPassword = provider === "emailpass";
+  return isByPassword && !passwordSignIn.isOpen
+    ? Promise.resolve(undefined)
+    : readOperator(container, { id, isByPassword }, provedAt);
+};
 
 async function readProgram(container: MedusaContainer, id: string): Promise<Who | undefined> {
   const [[program], key] = await Promise.all([
@@ -53,7 +66,7 @@ async function readProgram(container: MedusaContainer, id: string): Promise<Who 
 
 async function readOperator(
   container: MedusaContainer,
-  id: string,
+  { id, isByPassword }: { readonly id: string; readonly isByPassword: boolean },
   provedAt: number,
 ): Promise<Who | undefined> {
   const access = container.resolve(ACCESS_MODULE);
@@ -67,7 +80,9 @@ async function readOperator(
     access.listAccessLoans({ user_id: id, until: { $gt: new Date() } }),
   ]);
   const [user] = users;
-  if (user === undefined || person?.is_active === false) {
+  // Without a record of Pocket ID, only a password shows that somebody with the
+  // keys of the server made this User. The record of a person who left is closed.
+  if (user === undefined || (person ? !person.is_active : !isByPassword)) {
     return undefined;
   }
 

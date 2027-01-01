@@ -1,8 +1,11 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { ACCESS_MODULE } from "~/modules/access";
+import { POCKET_ID } from "~/pocket-id";
 import { messageOf } from "~/workflows/error-message";
-import type { Who } from "./who";
+import type { AccessDetail } from "./detail";
+import type { SignedIn, Who } from "./who";
 
 /** Who used which Ability on which day. One note a day says enough, and a write for each request costs too much. */
 const noted = new Map<string, string>();
@@ -50,5 +53,53 @@ export async function note(
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
       .error(`Could not keep what ${who.id} did: ${method} ${path}. ${messageOf(error)}`);
+  }
+}
+
+/** Keeps what Pocket ID changed: who came, who left, and who is in which group. */
+export async function noteFromPocketId(
+  container: MedusaContainer,
+  detail: AccessDetail | undefined,
+): Promise<void> {
+  if (!detail) {
+    return;
+  }
+  await container.resolve(ACCESS_MODULE).createAccessEvents({
+    at: new Date(),
+    who_id: POCKET_ID,
+    who_name: "Pocket ID",
+    who_kind: "pocket-id",
+    ability: null,
+    method: "POST",
+    path: "/scim/v2",
+    detail,
+  });
+}
+
+/** Keeps when a person from Pocket ID opened the admin. */
+export function noteSignIn(
+  req: MedusaRequest & { readonly auth_context?: SignedIn },
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+): void {
+  res.on("finish", () => {
+    if (res.statusCode < 400 && req.auth_context?.actor_type === "user") {
+      void keepSeen(req.scope, req.auth_context.actor_id);
+    }
+  });
+  next();
+}
+
+async function keepSeen(container: MedusaContainer, userId: string): Promise<void> {
+  const access = container.resolve(ACCESS_MODULE);
+  try {
+    await access.updateAccessOperators({
+      selector: { user_id: userId },
+      data: { seen_at: new Date() },
+    });
+  } catch (error) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`Could not keep the sign-in of ${userId}. ${messageOf(error)}`);
   }
 }

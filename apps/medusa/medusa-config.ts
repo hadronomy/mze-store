@@ -3,10 +3,12 @@ import { resolve } from "node:path";
 import { adminFavicon } from "~/admin/favicon";
 import { ENV } from "~/environment";
 import { STRIPE_MODULE_ID, WITHOUT_STRIPE_ACCOUNT } from "~/payment/stripe";
+import { POCKET_ID } from "~/pocket-id";
 import type { OdooOptions } from "~/modules/odoo/types";
 
 const redisUrl = ENV.REDIS_URL;
 const sendsEmail = ENV.RESEND_API_KEY !== undefined;
+const hasPocketId = ENV.POCKET_ID_URL !== undefined;
 
 export default defineConfig({
   admin: {
@@ -25,6 +27,15 @@ export default defineConfig({
       authCors: ENV.AUTH_CORS,
       jwtSecret: ENV.JWT_SECRET,
       cookieSecret: ENV.COOKIE_SECRET,
+      authMethodsPerActor: {
+        user: [
+          ...(hasPocketId ? [POCKET_ID] : []),
+          ...(ENV.OPERATOR_PASSWORD_SIGN_IN ? ["emailpass"] : []),
+        ],
+        customer: ["emailpass"],
+      },
+      // Medusa can make a User for whoever signs in. Here only SCIM makes them.
+      requireActorAssociation: { [POCKET_ID]: true },
     },
   },
   // Keep these modules unconditional. The environment parser requires Redis
@@ -32,6 +43,15 @@ export default defineConfig({
   // backend use in-memory defaults and lose shared state across processes or
   // restarts, which is the correctness failure described in ADR-0006.
   modules: [
+    {
+      resolve: "@medusajs/medusa/auth",
+      options: {
+        providers: [
+          { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
+          ...(hasPocketId ? [{ resolve: "./src/modules/pocket-id", id: POCKET_ID }] : []),
+        ],
+      },
+    },
     {
       resolve: "@medusajs/medusa/payment",
       options: {
@@ -119,8 +139,18 @@ export default defineConfig({
       },
     },
     {
-      resolve: "@medusajs/medusa/cache-redis",
-      options: { redisUrl },
+      // It also keeps the sign-ins that are half done, so each server must see the same ones.
+      resolve: "@medusajs/medusa/caching",
+      options: {
+        providers: [
+          {
+            resolve: "@medusajs/medusa/caching-redis",
+            id: "caching-redis",
+            is_default: true,
+            options: { redisUrl },
+          },
+        ],
+      },
     },
     {
       resolve: "@medusajs/medusa/event-bus-redis",

@@ -40,8 +40,8 @@ because one minute of it is enough to keep it.
   question is “can this group do this?”, and a set answers it. Two of their ideas stay: what
   is not allowed is refused, and the order of the rules changes nothing.
 - **A generated table from the addresses of Medusa to its own resources.** It has about 460
-  rows that nobody reads. The Abilities name about a third of the addresses, with patterns,
-  and a person can review them.
+  rows that nobody reads. The Abilities name the addresses with patterns, and a person can
+  review them.
 
 ## Consequences
 

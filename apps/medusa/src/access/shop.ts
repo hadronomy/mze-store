@@ -11,6 +11,8 @@ const enter = Ability.make("shop.enter", {
     "GET /admin/users/me",
     "POST /admin/users/me",
     "GET /admin/access/me",
+    "GET /admin/access/proof",
+    "GET /admin/access/proof/callback",
     "GET /admin/currencies/*",
     "GET /admin/feature-flags",
     "GET /admin/fulfillment-providers/*",

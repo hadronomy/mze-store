@@ -4,13 +4,16 @@ import {
   validateAndTransformBody,
   validateAndTransformQuery,
 } from "@medusajs/framework/http";
+import { noteSignIn } from "~/access/activity";
 import { guard } from "~/access/guard";
 import { onlyTheBell, onlyWhatTheySee } from "~/access/narrow";
+import { onlyPocketId } from "~/access/scim";
 import {
   CatalogLogQuerySchema,
   StartCatalogImportSchema,
 } from "~/api/admin/catalog/imports/schema";
 import { EditInformationSchema } from "~/api/admin/catalog/information/schema";
+import { refuseInviteByHand, refuseRemovalByHand } from "~/api/admin/users/by-hand";
 import { PublishSchema } from "~/api/admin/catalog/publishing/schema";
 import { SaveAttributeRolesSchema } from "~/api/admin/catalog/roles/schema";
 import { SavePauseSchema } from "~/api/admin/checkout/pause/schema";
@@ -30,6 +33,10 @@ export default defineMiddlewares({
   routes: [
     // Without a method, Medusa runs it before all the others. It must see every request.
     { matcher: "/admin", middlewares: [guard] },
+    { matcher: "/scim/v2", middlewares: [onlyPocketId] },
+    { matcher: "/auth/session", methods: ["POST"], middlewares: [noteSignIn] },
+    { matcher: "/admin/invites", methods: ["POST"], middlewares: [refuseInviteByHand] },
+    { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [refuseRemovalByHand] },
     { matcher: "/admin/notifications", methods: ["GET"], middlewares: [onlyTheBell] },
     { matcher: "/admin/search", methods: ["GET"], middlewares: [onlyWhatTheySee] },
     {

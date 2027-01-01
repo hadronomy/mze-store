@@ -52,6 +52,12 @@ x-medusa-env: &medusa-env
   ODOO_API_KEY: ${ODOO_API_KEY:-}
   # Nobody sends a Stock Signal to the local stack until you supply a secret of yours.
   ODOO_SIGNAL_SECRET: ${ODOO_SIGNAL_SECRET:-local-stack-without-signals}
+  # Nothing answers at this address. The Operators of the local stack use a password.
+  POCKET_ID_URL: ${POCKET_ID_URL:-http://localhost:9}
+  POCKET_ID_CLIENT_ID: ${POCKET_ID_CLIENT_ID:-no-account}
+  POCKET_ID_CLIENT_SECRET: ${POCKET_ID_CLIENT_SECRET:-no-account}
+  POCKET_ID_SCIM_TOKEN: ${POCKET_ID_SCIM_TOKEN:-local-stack-without-pocket-id-0000}
+  OPERATOR_PASSWORD_SIGN_IN: ${OPERATOR_PASSWORD_SIGN_IN:-true}
 
 services:
   storefront:
