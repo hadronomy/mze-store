@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import type { Context, InferTypeOf, MedusaContainer } from "@medusajs/framework/types";
 import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import OdooContact from "~/modules/odoo/models/odoo-contact";
 import OdooStock from "~/modules/odoo/models/odoo-stock";
 import OnlineAllocation from "~/modules/odoo/models/online-allocation";
 import SyncRecord from "~/modules/odoo/models/sync-record";
+import UntaxedProvince from "~/modules/odoo/models/untaxed-province";
 import type { Check, OdooOptions, SwitchedOff } from "~/modules/odoo/types";
 import type { OdooConnection } from "~/odoo/connection";
 import { CHECK_EVERY_MS } from "~/odoo/schedule";
@@ -21,6 +23,8 @@ export type Stock = Pick<
 >;
 
 export type Sync = InferTypeOf<typeof SyncRecord>;
+
+export type Untaxed = Pick<InferTypeOf<typeof UntaxedProvince>, "province" | "reason">;
 
 type Allocation = InferTypeOf<typeof OnlineAllocation>;
 
@@ -48,6 +52,7 @@ export default class OdooModuleService extends MedusaService({
   OdooStock,
   OnlineAllocation,
   SyncRecord,
+  UntaxedProvince,
 }) {
   readonly connection: OdooConnection;
 
@@ -169,6 +174,24 @@ export default class OdooModuleService extends MedusaService({
     );
 
     return count;
+  }
+
+  /** Replaces what the latest Catalog Import said about the Provinces. */
+  @InjectTransactionManager()
+  async noteUntaxed(
+    untaxed: ReadonlyArray<Untaxed>,
+    @MedusaContext() context: Context = {},
+  ): Promise<void> {
+    const before = await this.listUntaxedProvinces({}, {}, context);
+    const textOf = ({ province, reason }: Untaxed) => `${province} ${reason}`;
+    if (isDeepStrictEqual(before.map(textOf).toSorted(), untaxed.map(textOf).toSorted())) {
+      return;
+    }
+    await this.deleteUntaxedProvinces(
+      before.map(({ id }) => id),
+      context,
+    );
+    await this.createUntaxedProvinces([...untaxed], context);
   }
 
   @InjectTransactionManager()

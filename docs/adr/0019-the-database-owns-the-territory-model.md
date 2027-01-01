@@ -6,6 +6,11 @@ Every editable piece of the territory model exists twice: as a starting value in
 
 **The database is authoritative. The constants only start a new one.**
 
+**Since ADR-0045, Odoo owns the rates.** The first Catalog Import replaces the starting
+rates with those of Odoo, and each later one keeps them equal. An Operator still owns
+which Tax Regions and Service Zones exist. What follows about a rate that an Operator
+edits is true for a shop that is not connected to Odoo.
+
 ## Why not the code
 
 A rate changes by law, on a date no release schedule can predict. The gestor who confirms a rate talks to an Operator, not to a developer. No Shopper request reads the Spanish Territory Declaration. Only the code that creates a database with no model applies it.

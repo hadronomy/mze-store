@@ -23,6 +23,7 @@ import {
   SalesChannelId,
   Shop,
   Sku,
+  Taxes,
   VariantId,
 } from "@mze-store/catalog";
 import type { Product, Variant } from "@mze-store/catalog";
@@ -30,6 +31,7 @@ import { Effect, Equal, HashSet, Layer, Option, Schema } from "effect";
 import { findShippingProfile, findStore } from "~/territory/queries";
 import { messageOf } from "~/workflows/error-message";
 import { allowIncomplete } from "./publishing";
+import { bringClasses, followPlaces, readTaxBook, regionsOf, taxesOf } from "./taxes";
 
 const PARALLEL_PRODUCTS = 4;
 
@@ -52,10 +54,13 @@ export const layer = (container: MedusaContainer) =>
     Effect.gen(function* () {
       const settings = yield* attempt(() => findSettings(container));
       const { channel, currency } = settings;
+      const taxRegions = regionsOf(yield* attempt(() => readTaxBook(container)));
 
       return Shop.Service.of({
         channel,
         currency,
+        taxRegions,
+        follow: (rules) => attempt(() => followPlaces(container, rules)),
         nextProductId: Effect.sync(() => ProductId.make(generateEntityId(undefined, "prod"))),
         nextVariantId: Effect.sync(() => VariantId.make(generateEntityId(undefined, "variant"))),
         ordered: attempt(() => readOrdered(container)),
@@ -80,6 +85,14 @@ export const layer = (container: MedusaContainer) =>
             ...put.Variant.map(({ product }) => product),
           ]);
           const offers = Offer.all(next).filter(({ product }) => touched.has(product.id));
+          // First, so that a Product never has its new price with its old tax for long.
+          const types = yield* attempt(() =>
+            bringClasses(
+              container,
+              offers.map(({ product }) => product),
+            ),
+          );
+          const typeOf = ({ taxes }: Product) => (taxes && types.get(Taxes.titleOf(taxes))) ?? null;
           const existing = yield* attempt(() => readExisting(container, offers));
           const added = offers.filter(({ product }) => !existing.has(product.id));
           const handles = yield* attempt(() => freeHandles(container, added));
@@ -90,12 +103,19 @@ export const layer = (container: MedusaContainer) =>
               const stored = existing.get(product.id);
               return attempt(async () => {
                 if (stored) {
-                  await updateProduct(container, settings, { product, variants }, stored);
+                  await updateProduct(
+                    container,
+                    settings,
+                    { product, variants },
+                    typeOf(product),
+                    stored,
+                  );
                 } else {
                   await createProduct(
                     container,
                     settings,
                     { product, variants },
+                    typeOf(product),
                     handles.get(product.id),
                   );
                 }
@@ -178,11 +198,13 @@ export async function readRecords(
   { channel, currency }: Settings,
   ids?: ReadonlyArray<string>,
 ) {
+  const book = await readTaxBook(container);
   const { data } = await queryOf(container).graph({
     entity: "product",
     filters: ids ? { id: [...ids] } : {},
     fields: [
       "id",
+      "type_id",
       "title",
       "status",
       "metadata",
@@ -205,16 +227,21 @@ export async function readRecords(
   const seen = new Set<string>();
 
   return {
-    Product: data.map((product): Product => ({
-      id: ProductId.make(product.id),
-      title: product.title,
-      status: product.status,
-      ...(product.sales_channels?.some((linked) => linked?.id === channel) ? { channel } : null),
-      ...(product.metadata?.[WAITS_TO_LEAVE] === true ? { proposal: "leave" as const } : null),
-      options: Object.fromEntries(
-        (product.options ?? []).map(({ title, values }) => [title, valuesInOrder(values)]),
-      ),
-    })),
+    Product: data.map((product): Product => {
+      const taxes = taxesOf(book, product);
+
+      return {
+        id: ProductId.make(product.id),
+        title: product.title,
+        status: product.status,
+        ...(product.sales_channels?.some((linked) => linked?.id === channel) ? { channel } : null),
+        ...(product.metadata?.[WAITS_TO_LEAVE] === true ? { proposal: "leave" as const } : null),
+        options: Object.fromEntries(
+          (product.options ?? []).map(({ title, values }) => [title, valuesInOrder(values)]),
+        ),
+        ...(taxes === undefined ? null : { taxes }),
+      };
+    }),
     Variant: data.flatMap((product) =>
       (product.variants ?? []).map((variant): Variant => {
         const price = variant.price_set?.prices?.find(
@@ -325,6 +352,7 @@ async function createProduct(
   container: MedusaContainer,
   { currency, shippingProfileId }: Settings,
   { product, variants }: Offer.Offer,
+  typeId: string | null,
   handle: string | undefined,
 ) {
   await createProductsWorkflow(container).run({
@@ -335,6 +363,7 @@ async function createProduct(
           title: product.title,
           status: product.status,
           handle,
+          ...(typeId === null ? null : { type_id: typeId }),
           shipping_profile_id: shippingProfileId,
           sales_channels: channelsOf(product),
           options: Object.entries(product.options).map(exclusiveOption),
@@ -350,6 +379,7 @@ async function updateProduct(
   container: MedusaContainer,
   { currency }: Settings,
   { product, variants }: Offer.Offer,
+  typeId: string | null,
   stored: Existing,
 ) {
   const kept = stored.options.filter(({ title, values }) =>
@@ -379,6 +409,7 @@ async function updateProduct(
       products: [
         {
           id: product.id,
+          type_id: typeId,
           sales_channels: channelsOf(product),
           // Medusa adds this to the metadata of a Product, and an empty text removes the key.
           metadata: { [WAITS_TO_LEAVE]: product.proposal === "leave" ? true : "" },

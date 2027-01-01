@@ -20,6 +20,7 @@ export interface ProductSketch {
   readonly name?: string;
   readonly sold?: boolean;
   readonly taxes?: Item["template"]["taxes"];
+  readonly positionTaxes?: Item["template"]["position_taxes"];
   readonly variants: readonly [VariantSketch, ...Array<VariantSketch>];
 }
 
@@ -37,12 +38,23 @@ export const IGIC: Item["template"]["taxes"][number] = {
 };
 
 export const EMPTY_BATCH: CatalogBatchEncoded = {
-  contract_version: "mze.odoo.catalog.v1",
+  contract_version: "mze.odoo.catalog.v2",
+  delivery_taxes: [],
+  fiscal_positions: [],
   items: [],
   next_cursor: null,
   price_list: { currency: "EUR", id: 1, name: "Public" },
   priced_at: WRITTEN_AT,
 };
+
+export const CANARY = { id: 1, name: "Canary Islands", provinces: ["es-gc", "es-tf"] };
+export const PENINSULA = { id: 2, name: "Península", provinces: ["es-m", "es-pm"] };
+
+/** The taxes under both fiscal positions, in percent. */
+export const taxed = (igic: number, iva: number) => [
+  { position_id: 1, tax: { name: "IGIC", percent: String(igic) } },
+  { position_id: 2, tax: { name: "IVA", percent: String(iva) } },
+];
 
 const idOf = (name: string) =>
   1 + Buffer.from(name).reduce((sum, byte) => (sum * 31 + byte) % 1_000_000, 7);
@@ -61,6 +73,7 @@ export const itemOf = ({
   name = `Product ${id}`,
   sold = true,
   taxes = [],
+  positionTaxes = [],
   variants,
 }: ProductSketch): CatalogItem => {
   const titles = [...new Set(variants.flatMap(({ values = {} }) => Object.keys(values)))];
@@ -87,6 +100,7 @@ export const itemOf = ({
       media: [],
       model: "product.template",
       name,
+      position_taxes: positionTaxes,
       sale_ok: true,
       taxes,
       write_date: WRITTEN_AT,

@@ -18,6 +18,7 @@ export interface ChangeLinesProps {
 
 /** What an Operator meets most often comes first, because the filter lists them in this order. */
 export const KIND = {
+  tax: "Tax",
   price: "Price",
   "new Variant": "New Variant",
   draft: "New draft",

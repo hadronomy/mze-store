@@ -4,7 +4,7 @@ export const ODOO_BRIDGE_MODEL = "mze.medusa.bridge" as const;
 export const ODOO_BRIDGE_MODULE = "mze_medusa_bridge" as const;
 export const ODOO_CATALOG_METHOD = "read_catalog_batch" as const;
 export const ODOO_STOCK_METHOD = "read_stock" as const;
-export const ODOO_CATALOG_CONTRACT_VERSION = "mze.odoo.catalog.v1" as const;
+export const ODOO_CATALOG_CONTRACT_VERSION = "mze.odoo.catalog.v2" as const;
 export const ODOO_STOCK_CONTRACT_VERSION = "mze.odoo.stock.v1" as const;
 
 const OdooDateTime = Schema.String.check(
@@ -174,6 +174,34 @@ export const CatalogTaxSchema = Schema.Struct({
 
 export type CatalogTax = Schema.Schema.Type<typeof CatalogTaxSchema>;
 
+export const OdooFiscalPositionIdSchema = PositiveInt.pipe(
+  Schema.brand("@mze-store/odoo-bridge/OdooFiscalPositionId"),
+);
+export type OdooFiscalPositionId = Schema.Schema.Type<typeof OdooFiscalPositionIdSchema>;
+
+/** The Provinces where Odoo applies one set of taxes by itself. */
+export const FiscalPositionSchema = Schema.Struct({
+  id: OdooFiscalPositionIdSchema,
+  name: Schema.NonEmptyString,
+  /** ISO 3166-2 in lowercase, such as `es-tf`. */
+  provinces: Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z]{2}-[a-z0-9]{1,3}$/u))),
+});
+
+export type FiscalPosition = Schema.Schema.Type<typeof FiscalPositionSchema>;
+
+/** The tax of one Product under one fiscal position. Without exactly one percent tax there is none. */
+export const PositionTaxSchema = Schema.Struct({
+  positionId: OdooFiscalPositionIdSchema,
+  tax: Schema.NullOr(
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      percent: DecimalSchema,
+    }),
+  ),
+}).pipe(Schema.encodeKeys({ positionId: "position_id" }));
+
+export type PositionTax = Schema.Schema.Type<typeof PositionTaxSchema>;
+
 export const CatalogPriceListSchema = Schema.Struct({
   currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
   id: OdooPriceListIdSchema,
@@ -218,12 +246,16 @@ export const CatalogTemplateSchema = Schema.Struct({
   media: Schema.Array(CatalogTemplateMediaReferenceSchema),
   model: Schema.Literal("product.template"),
   name: Schema.NonEmptyString,
+  /** What a Shopper pays, under each fiscal position of the batch. */
+  positionTaxes: Schema.Array(PositionTaxSchema),
   saleOk: Schema.Boolean,
+  /** What Odoo has on the Product. They say what its price contains. */
   taxes: Schema.Array(CatalogTaxSchema),
   writeDate: OdooDateTime,
 }).pipe(
   Schema.encodeKeys({
     integrationKey: "integration_key",
+    positionTaxes: "position_taxes",
     saleOk: "sale_ok",
     writeDate: "write_date",
   }),
@@ -248,6 +280,10 @@ export type CatalogItem = Schema.Schema.Type<typeof CatalogItemSchema>;
 
 export const CatalogBatchSchema = Schema.Struct({
   contractVersion: Schema.Literal(ODOO_CATALOG_CONTRACT_VERSION),
+  /** The same as `positionTaxes`, for the delivery. */
+  deliveryTaxes: Schema.Array(PositionTaxSchema),
+  /** A Province that is absent has no rule in Odoo. */
+  fiscalPositions: Schema.Array(FiscalPositionSchema),
   items: Schema.Array(CatalogItemSchema).check(Schema.isMaxLength(100)),
   nextCursor: Schema.NullOr(SourceRevisionSchema),
   priceList: CatalogPriceListSchema,
@@ -255,6 +291,8 @@ export const CatalogBatchSchema = Schema.Struct({
 }).pipe(
   Schema.encodeKeys({
     contractVersion: "contract_version",
+    deliveryTaxes: "delivery_taxes",
+    fiscalPositions: "fiscal_positions",
     nextCursor: "next_cursor",
     priceList: "price_list",
     pricedAt: "priced_at",

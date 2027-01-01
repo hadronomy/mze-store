@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import * as Relation from "./relation";
+import { TaxClass } from "./tax";
 
 export const ProductId = Schema.NonEmptyString.pipe(Schema.brand("ProductId"));
 export type ProductId = typeof ProductId.Type;
@@ -38,6 +39,8 @@ export const Product = Schema.Struct({
   channel: Schema.optionalKey(SalesChannelId),
   /** Odoo does not sell the Product any more, and the shop still does until an Operator agrees. */
   proposal: Schema.optionalKey(Schema.Literal("leave")),
+  /** From Odoo. Without one, Medusa charges the default rate of the place. */
+  taxes: Schema.optionalKey(TaxClass),
   /** Option title to its values, in the order that a Shopper sees. */
   options: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 });
