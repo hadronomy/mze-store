@@ -7,6 +7,7 @@ import {
   CatalogLogQuerySchema,
   StartCatalogImportSchema,
 } from "~/api/admin/catalog/imports/schema";
+import { SaveAttributeRolesSchema } from "~/api/admin/catalog/roles/schema";
 import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
 import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
 import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
@@ -62,6 +63,11 @@ export default defineMiddlewares({
       matcher: "/admin/catalog/imports",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(StartCatalogImportSchema)],
+    },
+    {
+      matcher: "/admin/catalog/roles",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SaveAttributeRolesSchema)],
     },
     {
       matcher: "/admin/catalog/imports",

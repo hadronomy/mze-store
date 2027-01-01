@@ -5,7 +5,7 @@ import * as Lines from "~/lines";
 import { Listing, Product, ProductId, SalesChannelId, Sku, Variant, VariantId } from "~/listing";
 import type { Listings, Proposal } from "~/listing";
 import * as Offer from "~/offer";
-import { CANARY, IGIC, PENINSULA, itemOf, taxed } from "./utils/odoo";
+import { CANARY, IGIC, PENINSULA, itemOf, rolesOf, taxed } from "./utils/odoo";
 import type { ProductSketch } from "./utils/odoo";
 import { makeWorld } from "./utils/shop";
 
@@ -27,6 +27,9 @@ const world = Effect.gen(function* () {
       next: live,
     } as never);
   });
+
+  const decide = (...roles: ReadonlyArray<ReturnType<typeof rolesOf>>) =>
+    Ref.set(all.roles, new Map(roles));
 
   /** What waits for an Operator, as the admin panel shows it. */
   const proposals = Effect.map(all.store.read, ({ Variant }) =>
@@ -59,7 +62,7 @@ const world = Effect.gen(function* () {
     Effect.provide(all.layer),
   );
 
-  return { ...all, importFrom, approve, takeOut, proposals, publish, log, undo };
+  return { ...all, importFrom, approve, takeOut, proposals, publish, decide, log, undo };
 });
 
 describe("Taxes", () => {
@@ -538,6 +541,106 @@ describe("Import", () => {
     }),
   );
 
+  describe("when an Operator divides a Product", () => {
+    const oil = {
+      id: 1,
+      name: "Oil",
+      variants: [
+        { id: 10, values: { Scent: "Lemon", Form: "Drops" } },
+        { id: 11, values: { Scent: "Lemon", Form: "Spray" } },
+        { id: 12, values: { Scent: "Rose", Form: "Drops" } },
+      ],
+    } as const;
+    const WHOLE = { Oil: { "SKU-10": 10, "SKU-11": 10, "SKU-12": 10 } };
+    const byScent = rolesOf(1, { Scent: { role: "own" } });
+
+    it.effect("gives each value a Product, and the old one leaves with its records", () =>
+      Effect.gen(function* () {
+        const { importFrom, decide, shelf, seen, store } = yield* world;
+        yield* importFrom(oil);
+        yield* decide(byScent);
+
+        expect(yield* importFrom(oil)).toMatchObject({ created: 2, updated: 1, problems: [] });
+        expect(yield* shelf).toEqual({
+          "(Oil)": { "-": 10 },
+          "Oil Lemon": { "SKU-10": 10, "SKU-11": 10 },
+          "Oil Rose": { "SKU-12": 10 },
+        });
+        expect(HashMap.size((yield* store.read).Variant)).toBe(6);
+        expect(yield* importFrom(oil)).toMatchObject({ created: 0, updated: 0, unchanged: 3 });
+        expect(yield* Ref.get(seen)).toMatchObject([{ odooId: 1, facts: { name: "Oil" } }]);
+      }),
+    );
+
+    it.effect("brings the first Product back with its old records", () =>
+      Effect.gen(function* () {
+        const { importFrom, decide, shelf, store } = yield* world;
+        yield* importFrom(oil);
+        const before = yield* store.read;
+        yield* decide(byScent);
+        yield* importFrom(oil);
+        yield* decide();
+        yield* importFrom(oil);
+
+        expect(yield* shelf).toMatchObject(WHOLE);
+        const after = yield* store.read;
+        for (const id of HashMap.keys(before.Variant)) {
+          expect(HashMap.get(after.Variant, id)).toEqual(HashMap.get(before.Variant, id));
+        }
+      }),
+    );
+
+    it.effect("takes the division back with Undo", () =>
+      Effect.gen(function* () {
+        const { importFrom, decide, shelf, undo } = yield* world;
+        yield* importFrom(oil);
+        yield* decide(byScent);
+        yield* importFrom(oil);
+
+        expect(yield* undo).toMatchObject({ problems: [] });
+        expect(yield* shelf).toMatchObject({ ...WHOLE, "(Oil Rose)": {} });
+      }),
+    );
+
+    it.effect("does not wait for an Operator, however many Products it replaces", () =>
+      Effect.gen(function* () {
+        const { importFrom, decide, publish, shelf } = yield* world;
+        const oils = Array.from({ length: 11 }, (_, index) => ({
+          id: index + 1,
+          name: `Oil ${index}`,
+          variants: [
+            { id: index * 10 + 100, values: { Scent: "Lemon" } },
+            { id: index * 10 + 101, values: { Scent: "Rose" } },
+          ] as const,
+        }));
+        yield* importFrom(...oils);
+        for (const { name } of oils) {
+          yield* publish(name);
+        }
+        yield* decide(...oils.map(({ id }) => rolesOf(id, { Scent: { role: "own" } })));
+
+        expect(yield* importFrom(...oils)).toMatchObject({ created: 22, problems: [] });
+        expect(Object.keys(yield* shelf).filter((title) => title.endsWith("?"))).toEqual([]);
+      }),
+    );
+
+    it.effect("keeps everything as it is when a role is not possible any more", () =>
+      Effect.gen(function* () {
+        const { importFrom, decide, shelf } = yield* world;
+        yield* decide(byScent);
+        yield* importFrom(oil);
+        const before = yield* shelf;
+        yield* decide(rolesOf(1, { Scent: { role: "own" }, Form: { role: "heading" } }));
+
+        expect(yield* importFrom(oil)).toMatchObject({
+          updated: 0,
+          problems: [{ odooId: 1, name: "Oil", reason: expect.stringContaining("heading") }],
+        });
+        expect(yield* shelf).toEqual(before);
+      }),
+    );
+  });
+
   it.effect("leaves a Product alone that an Operator made by hand", () =>
     Effect.gen(function* () {
       const { importFrom, shelf, store } = yield* world;
@@ -602,6 +705,7 @@ describe("Import", () => {
 
 const Sketch = Schema.Struct({
   sold: Schema.Boolean,
+  isDivided: Schema.Boolean,
   variants: Schema.Array(
     Schema.Struct({
       slot: Schema.Literals([0, 1, 2]),
@@ -636,6 +740,11 @@ const productsOf = (catalog: typeof Catalog.Type): ReadonlyArray<ProductSketch> 
     };
   });
 
+const rolesIn = (catalog: typeof Catalog.Type) =>
+  ([1, 2, 3] as const).flatMap((id) =>
+    catalog[id].isDivided ? [rolesOf(id, { Size: { role: "own" } })] : [],
+  );
+
 const bySize = (one: ReadonlyArray<unknown>, other: ReadonlyArray<unknown>) =>
   String(one[0]).localeCompare(String(other[0]));
 
@@ -659,14 +768,16 @@ it.effect.prop(
   [History, Catalog],
   ([history, last]) =>
     Effect.gen(function* () {
-      const { importFrom, undo, store, changes, writesLeft } = yield* world;
+      const { importFrom, decide, undo, store, changes, writesLeft } = yield* world;
       for (const catalog of history) {
+        yield* decide(...rolesIn(catalog));
         yield* importFrom(...productsOf(catalog));
       }
       const before = contentOf(yield* store.read);
       const count = (yield* Ref.get(changes)).length;
 
       yield* Ref.set(writesLeft, last.stopAfter);
+      yield* decide(...rolesIn(last));
       yield* Effect.exit(importFrom(...productsOf(last)));
       yield* Ref.set(writesLeft, Number.POSITIVE_INFINITY);
       if ((yield* Ref.get(changes)).length === count) {
@@ -688,9 +799,10 @@ it.effect.prop(
   [History],
   ([history]) =>
     Effect.gen(function* () {
-      const { importFrom, approve, proposals, store, writesLeft } = yield* world;
+      const { importFrom, approve, decide, proposals, store, writesLeft } = yield* world;
       for (const catalog of history) {
         yield* Ref.set(writesLeft, catalog.stopAfter);
+        yield* decide(...rolesIn(catalog));
         yield* Effect.exit(importFrom(...productsOf(catalog)));
         if (catalog.publish) {
           const live = yield* store.read;
@@ -714,13 +826,17 @@ it.effect.prop(
       const refused = new Set(problems.map(({ odooId }) => odooId));
       const live = yield* store.read;
       const rowsOf = (id: number) => {
-        const product = HashMap.toValues(live.Product).find(
-          ({ title }) => title === `Product ${id}`,
-        )!;
+        const products = new Map(
+          HashMap.toValues(live.Product).flatMap((product) =>
+            product.channel && product.title.startsWith(`Product ${id}`)
+              ? [[product.id, product.title.replace(`Product ${id}`, "").trim()] as const]
+              : [],
+          ),
+        );
         return HashMap.toValues(live.Variant)
-          .filter((variant) => variant.product === product.id)
-          .map(({ choice, sku, stock, barcode, price }) => [
-            choice["Size"],
+          .filter(({ product }) => products.has(product))
+          .map(({ product, choice, sku, stock, barcode, price }) => [
+            choice["Size"] ?? products.get(product),
             sku,
             stock,
             barcode,

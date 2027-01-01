@@ -9,6 +9,7 @@ import type {
 } from "~/api/admin/catalog/types";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
+import { readDivision } from "./division";
 import { isAboutImports } from "./filter";
 import type { Filter } from "./filter";
 import { findNeeds } from "./publishing";
@@ -93,6 +94,7 @@ export async function readCatalogProduct(
     missing: needs.missing,
     waiting: await describeWaiting(container, records),
     waits_to_leave: records.Product.some(({ proposal }) => proposal === "leave"),
+    division: await readDivision(container, id, settings.channel),
     shopper_prices: await readShopperPrices(
       container,
       id,

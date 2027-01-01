@@ -1,12 +1,29 @@
 import type { Context, InferTypeOf } from "@medusajs/framework/types";
 import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
-import { ProductId, VariantId } from "@mze-store/catalog";
+import { ProductId, Roles, VariantId } from "@mze-store/catalog";
 import type { History, Import } from "@mze-store/catalog";
-import type { Schema } from "effect";
+import { Schema } from "effect";
+import { isDeepStrictEqual } from "node:util";
 import type { Filter } from "~/catalog/filter";
 import { wantsSomeChanges } from "~/catalog/filter";
 import CatalogImport from "~/modules/catalog/models/catalog-import";
 import CatalogMapping from "~/modules/catalog/models/catalog-mapping";
+import CatalogOdooProduct from "~/modules/catalog/models/catalog-odoo-product";
+
+/** One Odoo Product, and what an Operator decided about its attributes. */
+export interface OdooProduct {
+  /** The Integration Key. */
+  readonly key: string;
+  readonly odooId: number;
+  readonly facts: Roles.Facts;
+  readonly roles: Roles.Roles;
+}
+export type RolesDecision = Pick<OdooProduct, "key" | "roles">;
+
+const readFacts = Schema.decodeUnknownSync(Roles.Facts);
+const readRoles = Schema.decodeUnknownSync(
+  Schema.Struct({ chosen: Schema.Array(Schema.Tuple([Schema.String, Roles.Decision])) }),
+);
 
 export type StoredImport = InferTypeOf<typeof CatalogImport>;
 export type CatalogImportRecord = Omit<StoredImport, "change" | "product_ids">;
@@ -31,23 +48,81 @@ const SUMMARY = [
 /** An import shows a sign of life much more often, so a longer silence means that the process is gone. */
 const SILENCE_MS = 60 * 1000;
 
+const identityOf = (key: string, part: string) => `${key}/${part}`;
+
 const startedAs = ({ importedAt, operators }: Filter) => ({
   ...(importedAt ? { created_at: importedAt } : null),
   ...(operators ? { started_by: [...operators] } : null),
 });
 
-export default class CatalogModuleService extends MedusaService({ CatalogImport, CatalogMapping }) {
+export default class CatalogModuleService extends MedusaService({
+  CatalogImport,
+  CatalogMapping,
+  CatalogOdooProduct,
+}) {
   async listMappings(): Promise<Array<History.Mapping>> {
     const stored = await this.listCatalogMappings();
 
-    return stored.map(({ kind, odoo_key: odooKey, odoo_id: odooId, medusa_id: medusaId }) =>
+    return stored.map(({ kind, odoo_key: odooKey, odoo_id: odooId, part, medusa_id: medusaId }) =>
       kind === "product"
-        ? { kind, odooKey, odooId, medusaId: ProductId.make(medusaId) }
-        : { kind, odooKey, odooId, medusaId: VariantId.make(medusaId) },
+        ? { kind, odooKey, odooId, part, medusaId: ProductId.make(medusaId) }
+        : { kind, odooKey, odooId, part, medusaId: VariantId.make(medusaId) },
     );
   }
 
-  /** Saves what an import is about to do. A new mapping replaces the earlier one of the same Odoo record. */
+  /** Every Odoo Product that is or was for sale, or only those with one of the keys. */
+  async listOdooProducts(keys?: ReadonlyArray<string>): Promise<Array<OdooProduct>> {
+    const stored = await this.listCatalogOdooProducts(keys ? { odoo_key: [...keys] } : {});
+
+    return stored.map(({ odoo_key: key, odoo_id: odooId, facts, roles }) => ({
+      key,
+      odooId,
+      facts: readFacts(facts),
+      roles: Object.fromEntries(readRoles(roles).chosen),
+    }));
+  }
+
+  /** Saves what an import saw. Most Products never change, so it writes only those that did. */
+  async rememberOdooProducts(seen: ReadonlyArray<History.Seen>): Promise<void> {
+    const stored = new Map(
+      (await this.listCatalogOdooProducts({})).map((product) => [product.odoo_key, product]),
+    );
+    const fresh = seen.map(({ odooKey, odooId, facts: { name, attributes, variants } }) => ({
+      odoo_key: odooKey,
+      odoo_id: odooId,
+      facts: { name, attributes, variants },
+    }));
+
+    await this.createCatalogOdooProducts(fresh.filter(({ odoo_key: key }) => !stored.has(key)));
+    await this.updateCatalogOdooProducts(
+      fresh.flatMap((product) => {
+        const before = stored.get(product.odoo_key);
+
+        return before &&
+          !(before.odoo_id === product.odoo_id && isDeepStrictEqual(before.facts, product.facts))
+          ? [{ ...product, id: before.id }]
+          : [];
+      }),
+    );
+  }
+
+  async decideRoles(decisions: ReadonlyArray<RolesDecision>): Promise<void> {
+    const stored = await this.listCatalogOdooProducts(
+      { odoo_key: decisions.map(({ key }) => key) },
+      { select: ["id", "odoo_key"] },
+    );
+    const ids = new Map(stored.map(({ id, odoo_key: key }) => [key, id]));
+
+    await this.updateCatalogOdooProducts(
+      decisions.flatMap(({ key, roles }) => {
+        const id = ids.get(key);
+
+        return id === undefined ? [] : [{ id, roles: { chosen: Object.entries(roles) } }];
+      }),
+    );
+  }
+
+  /** Saves what an import is about to do. A new mapping replaces the earlier one of the same Odoo record and part. */
   @InjectTransactionManager()
   async recordIntent(
     importId: string,
@@ -63,19 +138,23 @@ export default class CatalogModuleService extends MedusaService({ CatalogImport,
       return;
     }
 
-    const replaced = await this.listCatalogMappings(
+    const fresh = new Set(mappings.map(({ odooKey, part }) => identityOf(odooKey, part)));
+    const sameKeys = await this.listCatalogMappings(
       { odoo_key: mappings.map(({ odooKey }) => odooKey) },
-      { select: ["id"] },
+      { select: ["id", "odoo_key", "part"] },
       context,
     );
     await this.deleteCatalogMappings(
-      replaced.map(({ id }) => id),
+      sameKeys.flatMap(({ id, odoo_key: key, part }) =>
+        fresh.has(identityOf(key, part)) ? id : [],
+      ),
       context,
     );
     await this.createCatalogMappings(
-      mappings.map(({ kind, odooKey, odooId, medusaId }) => ({
+      mappings.map(({ kind, odooKey, odooId, part, medusaId }) => ({
         kind,
         odoo_key: odooKey,
+        part,
         odoo_id: odooId,
         medusa_id: medusaId,
       })),

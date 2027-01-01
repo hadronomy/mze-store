@@ -68,7 +68,7 @@ export function odooVariant(
     default_code: `SKU-${id}`,
     id,
     integration_key: keyOf("9000", id),
-    media: [],
+    image: null,
     model: "product.product",
     name: `Variant ${id}`,
     price: "10.00",
@@ -87,6 +87,7 @@ export function odooAttribute(
 ): OdooTemplate["attributes"][number] {
   const [first, ...rest] = Object.entries(values).map(([valueId, valueName]) => ({
     id: Number(valueId),
+    color: null,
     name: valueName,
     template_value_id: Number(valueId) + 1000,
   }));
@@ -110,11 +111,12 @@ export function odooItem(
       description: null,
       id,
       integration_key: keyOf("8000", id),
-      media: [],
+      image: null,
       model: "product.template",
       name: `Product ${id}`,
       position_taxes: odooTaxes(7, 21),
       sale_ok: true,
+      supplier_brand: null,
       taxes: [],
       write_date: WRITTEN_AT,
       ...template,
@@ -318,6 +320,7 @@ export function startOdoo() {
     items: [] as ReadonlyArray<OdooItem>,
     fiscalPositions: FISCAL_POSITIONS,
     deliveryTaxes: odooTaxes(7, 21),
+    supplierBrands: [] as CatalogBatchEncoded["supplier_brands"],
     sales: startSales(),
     /**
      * The free quantity by Variant ID, before the web Orders. `null` stands for
@@ -407,13 +410,14 @@ export function startOdoo() {
     const isLast = start + limit >= odoo.items.length;
 
     return Response.json({
-      contract_version: "mze.odoo.catalog.v2",
+      contract_version: "mze.odoo.catalog.v3",
       delivery_taxes: odoo.deliveryTaxes,
       fiscal_positions: odoo.fiscalPositions,
       items,
       next_cursor: isLast ? null : (items.at(-1)?.source_revision ?? null),
       price_list: { currency: "EUR", id: 1, name: "Public Pricelist" },
       priced_at: WRITTEN_AT,
+      supplier_brands: odoo.supplierBrands,
     } satisfies CatalogBatchEncoded);
   };
 

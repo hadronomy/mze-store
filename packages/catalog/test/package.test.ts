@@ -12,7 +12,7 @@ test("the packed types are complete", () => {
       [
         "--noEmit --ignoreConfig --strict --module nodenext --target es2024",
         "--lib es2024,dom,dom.iterable,dom.asynciterable,esnext.disposable",
-        "--types node dist/index.d.mts dist/index.d.cts",
+        "--types node dist/index.d.mts dist/index.d.cts dist/roles.d.mts dist/roles.d.cts",
       ].flatMap((line) => line.split(" ")),
       { cwd: packageDirectory, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );

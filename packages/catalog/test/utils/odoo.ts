@@ -1,5 +1,6 @@
 import { decodeCatalogBatch } from "@mze-store/odoo-bridge";
 import type { CatalogBatchEncoded, CatalogItem } from "@mze-store/odoo-bridge";
+import type { Decision } from "~/roles";
 
 type Item = CatalogBatchEncoded["items"][number];
 const WRITTEN_AT = "2026-08-08T11:40:28Z";
@@ -19,6 +20,8 @@ export interface ProductSketch {
   readonly id: number;
   readonly name?: string;
   readonly sold?: boolean;
+  /** Value to its colour. */
+  readonly colors?: Readonly<Record<string, string>>;
   readonly taxes?: Item["template"]["taxes"];
   readonly positionTaxes?: Item["template"]["position_taxes"];
   readonly variants: readonly [VariantSketch, ...Array<VariantSketch>];
@@ -38,13 +41,14 @@ export const IGIC: Item["template"]["taxes"][number] = {
 };
 
 export const EMPTY_BATCH: CatalogBatchEncoded = {
-  contract_version: "mze.odoo.catalog.v2",
+  contract_version: "mze.odoo.catalog.v3",
   delivery_taxes: [],
   fiscal_positions: [],
   items: [],
   next_cursor: null,
   price_list: { currency: "EUR", id: 1, name: "Public" },
   priced_at: WRITTEN_AT,
+  supplier_brands: [],
 };
 
 export const CANARY = { id: 1, name: "Canary Islands", provinces: ["es-gc", "es-tf"] };
@@ -72,6 +76,7 @@ export const itemOf = ({
   id,
   name = `Product ${id}`,
   sold = true,
+  colors = {},
   taxes = [],
   positionTaxes = [],
   variants,
@@ -88,6 +93,7 @@ export const itemOf = ({
           name: title,
           values: mapNonEmpty([...names], (value) => ({
             id: idOf(title + value),
+            color: colors[value] ?? null,
             name: value,
             template_value_id: idOf(value),
           })),
@@ -97,11 +103,12 @@ export const itemOf = ({
       description: null,
       id,
       integration_key: keyOf("8000", id),
-      media: [],
+      image: null,
       model: "product.template",
       name,
       position_taxes: positionTaxes,
       sale_ok: true,
+      supplier_brand: null,
       taxes,
       write_date: WRITTEN_AT,
     },
@@ -117,7 +124,7 @@ export const itemOf = ({
         default_code: sku,
         id,
         integration_key: keyOf("9000", id),
-        media: [],
+        image: null,
         model: "product.product",
         name: `Variant ${id}`,
         price,
@@ -133,3 +140,10 @@ export const itemOf = ({
   }
   return decoded;
 };
+
+/** The roles of one Product, by attribute name, as the shop keeps them. */
+export const rolesOf = (id: number, roles: Readonly<Record<string, Decision>>) =>
+  [
+    keyOf("8000", id),
+    Object.fromEntries(Object.entries(roles).map(([name, role]) => [String(idOf(name)), role])),
+  ] as const;

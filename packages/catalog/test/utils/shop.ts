@@ -5,6 +5,7 @@ import * as History from "~/history";
 import { Listing, ProductId, SalesChannelId, VariantId } from "~/listing";
 import type { ListingChange } from "~/listing";
 import type * as Relation from "~/relation";
+import type { Roles } from "~/roles";
 import * as Shop from "~/shop";
 import { Place } from "~/tax";
 import type { Rules } from "~/tax";
@@ -18,6 +19,8 @@ export const makeWorld = Effect.gen(function* () {
   const followed = yield* Ref.make<Pick<Rules, "delivery" | "untaxed"> | undefined>(undefined);
   const changes = yield* Ref.make<ReadonlyArray<ListingChange>>([]);
   const mappings = yield* Ref.make<ReadonlyMap<string, History.Mapping>>(new Map());
+  const roles = yield* Ref.make<ReadonlyMap<string, Roles>>(new Map());
+  const seen = yield* Ref.make<ReadonlyArray<History.Seen>>([]);
   const ordered = yield* Ref.make(HashSet.empty<VariantId>());
   const writesLeft = yield* Ref.make(Number.POSITIVE_INFINITY);
   const count = yield* Ref.make(0);
@@ -50,18 +53,24 @@ export const makeWorld = Effect.gen(function* () {
     }),
     Layer.succeed(History.Service, {
       mappings: Effect.map(Ref.get(mappings), (all) => [...all.values()]),
+      roles: Ref.get(roles),
+      remember: (fresh) => Ref.set(seen, fresh),
       record: ({ change, mappings: fresh }) =>
         Effect.andThen(
           Ref.update(changes, (all) => [...all, change]),
           Ref.update(
             mappings,
             (all) =>
-              new Map([...all, ...fresh.map((mapping) => [mapping.odooKey, mapping] as const)]),
+              new Map([
+                ...all,
+                ...fresh.map((mapping) => [`${mapping.odooKey}/${mapping.part}`, mapping] as const),
+              ]),
           ),
         ),
     }),
     Layer.succeed(OdooBridge.Service, {
       checkContract: () => Effect.die("not used"),
+      readImage: () => Effect.die("not used"),
       readInvoices: () => Effect.die("not used"),
       readStock: () => Effect.die("not used"),
       send: () => Effect.die("not used"),
@@ -98,5 +107,17 @@ export const makeWorld = Effect.gen(function* () {
     ),
   );
 
-  return { layer, store, items, answer, followed, changes, ordered, writesLeft, shelf };
+  return {
+    layer,
+    store,
+    items,
+    answer,
+    followed,
+    changes,
+    roles,
+    seen,
+    ordered,
+    writesLeft,
+    shelf,
+  };
 });

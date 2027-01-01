@@ -16,9 +16,11 @@ export interface Problem {
 export interface Input {
   readonly live: Listings<"Live">;
   readonly sold: ReadonlyArray<Offer.Identified>;
+  /** What Odoo sells, and nobody can arrange. Its Products stay as they are. */
+  readonly refused: ReadonlyArray<Problem>;
   readonly rules: Rules;
-  /** Every Product that came from Odoo, sold or not. An import leaves the others alone. */
-  readonly imported: HashSet.HashSet<ProductId>;
+  /** Every Product that came from Odoo, sold or not, and its Odoo ID. An import leaves the others alone. */
+  readonly imported: ReadonlyMap<ProductId, number>;
   /** The Variants in open Orders. */
   readonly ordered: HashSet.HashSet<VariantId>;
   /** The proposals that an Operator approves with this import. */
@@ -50,6 +52,7 @@ interface Candidate {
 export const from = ({
   live,
   sold,
+  refused,
   rules,
   imported,
   ordered,
@@ -77,17 +80,28 @@ export const from = ({
 
   const isSold = new Set(sold.map(({ id }) => id));
   const claimed = namesOf(candidates);
-  const [gone, byHand] = Array.partition(
+  const isRefused = new Set(refused.map(({ odooId }) => odooId));
+  const [gone, staying] = Array.partition(
     [...shelf.values()].filter(({ product }) => !isSold.has(product.id)),
-    (offer) =>
-      HashSet.has(imported, offer.product.id) ? Result.succeed(offer) : Result.fail(offer),
+    (offer) => {
+      const odooId = imported.get(offer.product.id);
+      return odooId === undefined || isRefused.has(odooId)
+        ? Result.fail(offer)
+        : Result.succeed(offer);
+    },
   );
-  const waits = waitingToLeave(gone, takenOut);
+  // Other Products sell the same goods now, so nothing leaves the shop.
+  const inOtherParts = new Set(candidates.map(({ odooId }) => odooId));
+  const waits = waitingToLeave(
+    gone.filter(({ product }) => !inOtherParts.has(imported.get(product.id) ?? 0)),
+    takenOut,
+  );
 
-  return settle(candidates, [
-    ...byHand,
+  const { wanted, problems } = settle(candidates, [
+    ...staying,
     ...gone.map((offer) => (waits.has(offer.product.id) ? held(offer) : retired(offer, claimed))),
   ]);
+  return { wanted, problems: [...refused, ...problems] };
 };
 
 export interface UndoInput {

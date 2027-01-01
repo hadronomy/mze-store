@@ -1,4 +1,4 @@
-import type { Import, Lines } from "@mze-store/catalog";
+import type { Import, Lines, Roles } from "@mze-store/catalog";
 
 /*
  * What the catalog routes answer, for the routes and for the admin pages that
@@ -126,6 +126,26 @@ export interface ShopperPrice {
   } | null;
 }
 
+/** One Odoo Product, and what an Operator decided about its attributes. */
+export interface OdooProductRoles {
+  readonly odoo_key: string;
+  readonly facts: Roles.Facts;
+  readonly roles: Roles.Roles;
+}
+
+/** The Products of the shop that stand for one Odoo Product now. */
+export interface Division extends OdooProductRoles {
+  readonly products: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly status: string;
+    /** The key of its part. */
+    readonly part: string;
+  }>;
+  /** The other Odoo Products that have one of these attributes too. */
+  readonly sharing: ReadonlyArray<OdooProductRoles>;
+}
+
 export interface CatalogProductResponse {
   readonly currency_code: string;
   readonly is_in_odoo: boolean;
@@ -133,6 +153,8 @@ export interface CatalogProductResponse {
   readonly missing: ReadonlyArray<string>;
   readonly waiting: ReadonlyArray<WaitingPrice>;
   readonly waits_to_leave: boolean;
+  /** `null` when Odoo does not know the Product, or when it has only one Variant there. */
+  readonly division: Division | null;
   /** Nothing while no Variant has a price. */
   readonly shopper_prices: ReadonlyArray<ShopperPrice>;
 }

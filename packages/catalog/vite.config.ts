@@ -3,6 +3,8 @@ import { packageBuildTask, packageTypecheckTask } from "../../tooling/vite/packa
 
 const entries = {
   index: "src/index.ts",
+  // The admin panel shows what a role does before anybody saves it, so a browser loads this one alone.
+  roles: "src/roles.ts",
 };
 
 export default defineConfig({
