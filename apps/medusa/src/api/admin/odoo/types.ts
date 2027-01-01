@@ -58,6 +58,19 @@ export interface StockStatus {
   }>;
 }
 
+/** The Orders, Parcels and refunds that Medusa tells Odoo about. */
+export interface OrdersStatus {
+  readonly latest: { readonly at: string; readonly order_number: number } | null;
+  /** The Orders that Odoo does not know all about yet. */
+  readonly waiting_count: number;
+  /** What Medusa cannot finish alone. */
+  readonly problems: ReadonlyArray<{
+    readonly order_id: string;
+    readonly title: string;
+    readonly reason: string;
+  }>;
+}
+
 export interface OdooResponse {
   readonly status: OdooStatus;
   /** An import runs now. */
@@ -66,6 +79,7 @@ export interface OdooResponse {
   readonly next_check_at: string | null;
   readonly latest_change: CatalogChange | null;
   readonly stock: StockStatus;
+  readonly orders: OrdersStatus;
   /** The last 24 hours, the oldest first. */
   readonly day: {
     readonly from: string;

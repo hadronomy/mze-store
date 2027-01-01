@@ -215,7 +215,13 @@ away, Medusa tries again each minute, and no Order is there twice. See
 
 The Shopper then gets the Invoice by email, as a PDF. A refund brings a credit note the same
 way. Medusa draws the document from what Odoo says and keeps no copy.
-`GET /admin/orders/:id/invoices/:record_id` draws it again for an Operator.
+
+The page of an Order has a card **Odoo**. It shows the sale, each Parcel, and each refund, and
+opens their Invoices as a PDF. When Odoo refuses something, the card says why. Correct it, then
+press **Try again**. The card **Emails** sends an Invoice again.
+
+An Operator hears of a refusal at once, by the bell and by email. An Order that waits for
+Odoo, or an Invoice that does not leave, is worth a message after one hour.
 
 ## The Odoo page
 

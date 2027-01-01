@@ -1,11 +1,18 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import type { OdooResponse, OdooStatus, StockStatus, Stretch } from "~/api/admin/odoo/types";
+import type {
+  OdooResponse,
+  OdooStatus,
+  OrdersStatus,
+  StockStatus,
+  Stretch,
+} from "~/api/admin/odoo/types";
 import { readOperators } from "~/catalog/operators";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
 import type { Contact } from "~/modules/odoo/service";
+import { numbersOf, readOrderProblems } from "~/orders/problems";
 import { isBlind } from "~/stock/reading";
 import { readShortages, titleOf } from "~/stock/shortages";
 import { CHECK_EVERY_MS, nextCheckAfter } from "./schedule";
@@ -18,11 +25,12 @@ export async function readOdoo(container: MedusaContainer): Promise<OdooResponse
   const catalog = container.resolve<CatalogModuleService>(CATALOG_MODULE);
   const now = new Date();
   const from = new Date(now.getTime() - DAY_MS);
-  const [contacts, changes, latestImport, stock] = await Promise.all([
+  const [contacts, changes, latestImport, stock, orders] = await Promise.all([
     odoo.contactsSince(from),
     catalog.changesSince(from),
     catalog.latestImport(),
     describeStock(container, now),
+    describeOrders(container, now),
   ]);
   const status = await describeStatus(
     container,
@@ -37,6 +45,7 @@ export async function readOdoo(container: MedusaContainer): Promise<OdooResponse
     next_check_at: isFollowing ? nextCheckAfter(now).toISOString() : null,
     latest_change: changes.latest,
     stock,
+    orders,
     day: {
       from: from.toISOString(),
       until: now.toISOString(),
@@ -76,6 +85,27 @@ async function describeStock(container: MedusaContainer, now: Date): Promise<Sto
       order_id: shortage.orderId,
       title: titleOf(shortage),
     })),
+  };
+}
+
+async function describeOrders(container: MedusaContainer, now: Date): Promise<OrdersStatus> {
+  const odoo = container.resolve<OdooModuleService>(ODOO_MODULE);
+  const [[latest], waiting, problems] = await Promise.all([
+    odoo.listSyncRecords({ state: "accepted" }, { order: { accepted_at: "DESC" }, take: 1 }),
+    odoo.listSyncRecords({ state: "waiting" }, { select: ["order_id"] }),
+    readOrderProblems(container, now),
+  ]);
+  const numbers = await numbersOf(container, latest ? [latest.order_id] : []);
+
+  return {
+    latest: latest?.accepted_at
+      ? {
+          at: latest.accepted_at.toISOString(),
+          order_number: numbers.get(latest.order_id) ?? 0,
+        }
+      : null,
+    waiting_count: new Set(waiting.map(({ order_id: id }) => id)).size,
+    problems: problems.map(({ orderId, title, reason }) => ({ order_id: orderId, title, reason })),
   };
 }
 

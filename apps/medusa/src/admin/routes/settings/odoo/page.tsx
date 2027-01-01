@@ -129,6 +129,17 @@ function OdooPage(): ReactNode {
           </Text>
           <StockNews stock={data.stock} />
         </div>
+        <div className={clx(FLOW, "min-h-14 border-t py-3")}>
+          <Text size="small" weight="plus">
+            <Link to="/orders" className="hover:text-ui-fg-interactive">
+              Orders
+            </Link>
+          </Text>
+          <Text size="small" className="text-ui-fg-subtle">
+            To Odoo, at once
+          </Text>
+          <OrderNews orders={data.orders} />
+        </div>
       </Container>
 
       {isConnected && <KeepBack pieces={data.stock.keep_back} />}
@@ -160,6 +171,21 @@ const StockNews = ({ stock }: { stock: StockStatus }): ReactNode => (
   </div>
 );
 
+const OrderNews = ({
+  orders: { latest, waiting_count: waiting },
+}: Pick<OdooResponse, "orders">): ReactNode => (
+  <div>
+    <Text size="small" className="tabular-nums">
+      {latest ? `${formatMoment(latest.at)}, Order ${latest.order_number}` : "Nothing sent yet"}
+    </Text>
+    {waiting > 0 && (
+      <Text size="small" className="text-ui-fg-subtle tabular-nums">
+        {plural(waiting, "Order waits", "Orders wait")} for Odoo. The shop tries again alone.
+      </Text>
+    )}
+  </div>
+);
+
 const FLOW = "grid items-center gap-x-6 px-6 md:grid-cols-[9rem_14rem_minmax(0,1fr)]";
 
 const OPEN_CATALOG = (
@@ -170,12 +196,21 @@ const OPEN_CATALOG = (
 
 /** What Medusa cannot do alone. */
 const tasksOf = (
-  { status, stock }: OdooResponse,
+  { status, stock, orders }: OdooResponse,
   waiting: OverviewResponse | undefined,
 ): ReadonlyArray<Task> => [
   ...stock.shortages.map(({ order_id, title }) => ({
     title,
     why: "The shop sold the same piece twice. Find one more, or cancel the Order and give the money back.",
+    action: (
+      <Button size="small" variant="secondary" className={PRESS} asChild>
+        <Link to={`/orders/${order_id}`}>Open Order</Link>
+      </Button>
+    ),
+  })),
+  ...orders.problems.map(({ order_id, title, reason }) => ({
+    title,
+    why: reason,
     action: (
       <Button size="small" variant="secondary" className={PRESS} asChild>
         <Link to={`/orders/${order_id}`}>Open Order</Link>

@@ -22,9 +22,9 @@ const emailsOf = (orderId: string, fulfillments: AdminOrder["fulfillments"]) =>
     ],
     queryFn: ({ signal }) => sdk.client.fetch<OrderEmailsResponse>(pathOf(orderId), { signal }),
     placeholderData: (previous?: OrderEmailsResponse) => previous,
-    // Medusa tries a failed email again on its own.
+    // Medusa tries a failed email again on its own, and an Invoice comes later than the Order.
     refetchInterval: ({ state }) =>
-      state.data?.emails.every(({ state: email }) => email === "sent") ? false : 5000,
+      state.data?.emails.every(({ state: email }) => email === "sent") ? 10_000 : 5000,
   });
 
 const NAME = {
