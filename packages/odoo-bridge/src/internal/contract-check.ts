@@ -3,10 +3,10 @@ import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
 
 import {
-  ODOO_BRIDGE_METHOD,
   ODOO_BRIDGE_MODEL,
   ODOO_BRIDGE_MODULE,
-  ODOO_CATALOG_CONTRACT_VERSION,
+  ODOO_CATALOG_METHOD,
+  ODOO_STOCK_METHOD,
 } from "~/contract";
 import type { BridgeContractCheck } from "~/contract";
 import {
@@ -22,6 +22,9 @@ import { readCatalogFixture } from "./catalog";
 import { DocumentationIndexSchema, ModelDocumentationSchema } from "./documentation";
 import { executeJson } from "./http-client";
 import type { Settings } from "./options";
+import { readStock } from "./stock";
+
+const METHODS = [ODOO_CATALOG_METHOD, ODOO_STOCK_METHOD];
 
 export function checkContract(
   client: HttpClient.HttpClient,
@@ -37,15 +40,12 @@ export function checkContract(
     );
 
     if (!index.modules.includes(ODOO_BRIDGE_MODULE)) {
-      return yield* new BridgeContractMissing({ part: "module" });
+      return yield* new BridgeContractMissing({ part: "module", name: ODOO_BRIDGE_MODULE });
     }
 
     const documentedModel = index.models.find(({ model }) => model === ODOO_BRIDGE_MODEL);
     if (documentedModel === undefined) {
-      return yield* new BridgeContractMissing({ part: "model" });
-    }
-    if (!documentedModel.methods.includes(ODOO_BRIDGE_METHOD)) {
-      return yield* new BridgeContractMissing({ part: "method" });
+      return yield* new BridgeContractMissing({ part: "model", name: ODOO_BRIDGE_MODEL });
     }
 
     const model = yield* executeJson(
@@ -57,30 +57,27 @@ export function checkContract(
     );
 
     if (model.model !== ODOO_BRIDGE_MODEL) {
-      return yield* new BridgeContractMissing({ part: "model" });
+      return yield* new BridgeContractMissing({ part: "model", name: ODOO_BRIDGE_MODEL });
     }
 
-    const method = model.methods[ODOO_BRIDGE_METHOD];
-    if (method === undefined) {
-      return yield* new BridgeContractMissing({ part: "method" });
-    }
-    if (method.api === undefined || !method.api.includes("model")) {
-      return yield* new BridgeContractNotModel({});
-    }
-    if (!method.api.includes("readonly")) {
-      return yield* new BridgeContractNotReadonly({});
+    for (const method of METHODS) {
+      const documented = model.methods[method];
+      if (documented === undefined) {
+        return yield* new BridgeContractMissing({ part: "method", name: method });
+      }
+      if (!documented.api?.includes("model")) {
+        return yield* new BridgeContractNotModel({ method });
+      }
+      if (!documented.api.includes("readonly")) {
+        return yield* new BridgeContractNotReadonly({ method });
+      }
     }
 
-    const fixture = yield* readCatalogFixture(client, settings);
-    if (fixture.items.length === 0) {
+    const catalog = yield* readCatalogFixture(client, settings);
+    if (catalog.items.length === 0) {
       return yield* new CatalogFixtureEmpty({});
     }
 
-    return {
-      contractVersion: ODOO_CATALOG_CONTRACT_VERSION,
-      fixture,
-      method: ODOO_BRIDGE_METHOD,
-      model: ODOO_BRIDGE_MODEL,
-    };
+    return { catalog, stock: yield* readStock(client, settings) };
   });
 }

@@ -52,6 +52,7 @@ export const makeWorld = Effect.gen(function* () {
     }),
     Layer.succeed(OdooBridge.Service, {
       checkContract: () => Effect.die("not used"),
+      readStock: () => Effect.die("not used"),
       // Two pages, so that every import also turns a page.
       readCatalogBatch: (input) =>
         Effect.map(Ref.get(items), (all) => {

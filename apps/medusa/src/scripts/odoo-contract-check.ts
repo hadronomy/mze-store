@@ -1,5 +1,5 @@
 import { OdooBridge } from "@mze-store/odoo-bridge";
-import { Array, Console, Effect } from "effect";
+import { Console, Effect } from "effect";
 import { ENV as RESOLVED } from "varlock/init-server";
 import * as MedusaOdoo from "~/odoo/connection";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Varlock writes this file beside the schema.
@@ -15,13 +15,12 @@ const ODOO = MedusaOdoo.layer({
 });
 
 const check = OdooBridge.checkContract.pipe(
-  Effect.flatMap(({ contractVersion, fixture, method, model }) =>
+  Effect.flatMap(({ catalog, stock }) =>
     Console.log(
       JSON.stringify({
-        catalog_items: fixture.items.length,
-        contract_version: contractVersion,
-        method: `${model}/${method}`,
-        variant_count: Array.reduce(fixture.items, 0, (sum, { variants }) => sum + variants.length),
+        contract_versions: [catalog.contractVersion, stock.contractVersion],
+        catalog_items: catalog.items.length,
+        stocked_variants: stock.variants.length,
         status: "ok",
       }),
     ),

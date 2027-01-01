@@ -135,6 +135,19 @@ export class InvalidCatalogBatchResponse extends Schema.TaggedError<InvalidCatal
   }
 }
 
+export class InvalidStockResponse extends Schema.TaggedError<InvalidStockResponse>()(
+  "InvalidStockResponse",
+  {},
+) {
+  override get message(): string {
+    return "The Odoo stock response does not match its schema.";
+  }
+
+  get isRetryable(): boolean {
+    return false;
+  }
+}
+
 export class AmbiguousCatalogIdentity extends Schema.TaggedError<AmbiguousCatalogIdentity>()(
   "AmbiguousCatalogIdentity",
   {
@@ -172,28 +185,28 @@ export class InvalidModelDocumentationResponse extends Schema.TaggedError<Invali
 
 export class BridgeContractMissing extends Schema.TaggedError<BridgeContractMissing>()(
   "BridgeContractMissing",
-  { part: Schema.Literals(["method", "model", "module"]) },
+  { part: Schema.Literals(["method", "model", "module"]), name: Schema.NonEmptyString },
 ) {
   override get message(): string {
-    return `The Odoo Bridge Contract ${this.part} is missing.`;
+    return `The Odoo Bridge Contract ${this.part} ${this.name} is missing.`;
   }
 }
 
 export class BridgeContractNotModel extends Schema.TaggedError<BridgeContractNotModel>()(
   "BridgeContractNotModel",
-  {},
+  { method: Schema.NonEmptyString },
 ) {
   override get message(): string {
-    return "The Odoo Bridge Contract method is not a model method.";
+    return `The Odoo Bridge Contract method ${this.method} is not a model method.`;
   }
 }
 
 export class BridgeContractNotReadonly extends Schema.TaggedError<BridgeContractNotReadonly>()(
   "BridgeContractNotReadonly",
-  {},
+  { method: Schema.NonEmptyString },
 ) {
   override get message(): string {
-    return "The Odoo Bridge Contract method is not read-only.";
+    return `The Odoo Bridge Contract method ${this.method} is not read-only.`;
   }
 }
 
@@ -223,7 +236,8 @@ export type RequestError =
 export type InvalidResponseError =
   | InvalidCatalogBatchResponse
   | InvalidDocumentationIndexResponse
-  | InvalidModelDocumentationResponse;
+  | InvalidModelDocumentationResponse
+  | InvalidStockResponse;
 
 /** `isRetryable` is true when the same request can succeed later, with no help from a person. */
 export type ReadCatalogBatchError =
@@ -231,6 +245,8 @@ export type ReadCatalogBatchError =
   | InvalidCatalogBatchInput
   | InvalidCatalogBatchResponse
   | RequestError;
+
+export type ReadStockError = InvalidStockResponse | RequestError;
 
 export type CheckContractError =
   | AmbiguousCatalogIdentity
@@ -241,4 +257,5 @@ export type CheckContractError =
   | InvalidCatalogBatchResponse
   | InvalidDocumentationIndexResponse
   | InvalidModelDocumentationResponse
+  | InvalidStockResponse
   | RequestError;

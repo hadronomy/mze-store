@@ -6,8 +6,8 @@ import {
   CatalogBatchInputSchema,
   CatalogBatchRequestSchema,
   CatalogBatchSchema,
-  ODOO_BRIDGE_METHOD,
   ODOO_BRIDGE_MODEL,
+  ODOO_CATALOG_METHOD,
 } from "~/contract";
 import type {
   CatalogBatch,
@@ -25,7 +25,7 @@ import type { ReadCatalogBatchError, RequestError } from "~/error";
 import { executeJson } from "./http-client";
 import type { Settings } from "./options";
 
-const CATALOG_BATCH_PATH = `/json/2/${ODOO_BRIDGE_MODEL}/${ODOO_BRIDGE_METHOD}`;
+const CATALOG_BATCH_PATH = `/json/2/${ODOO_BRIDGE_MODEL}/${ODOO_CATALOG_METHOD}`;
 
 export function readCatalogBatch(
   client: HttpClient.HttpClient,
