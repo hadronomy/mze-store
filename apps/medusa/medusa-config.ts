@@ -81,11 +81,27 @@ export default defineConfig({
       resolve: "@medusajs/medusa/file",
       options: {
         providers: [
-          {
-            resolve: "@medusajs/medusa/file-local",
-            id: "local",
-            options: { backend_url: new URL("/static", ENV.MEDUSA_URL).href },
-          },
+          // The schema asks for the rest as soon as the shop is in production.
+          ENV.S3_BUCKET === undefined
+            ? {
+                resolve: "@medusajs/medusa/file-local",
+                id: "local",
+                options: { backend_url: new URL("/static", ENV.MEDUSA_URL).href },
+              }
+            : {
+                resolve: "@medusajs/medusa/file-s3",
+                id: "s3",
+                options: {
+                  endpoint: ENV.S3_ENDPOINT,
+                  bucket: ENV.S3_BUCKET,
+                  file_url: ENV.S3_PUBLIC_URL,
+                  access_key_id: ENV.S3_ACCESS_KEY_ID,
+                  secret_access_key: ENV.S3_SECRET_ACCESS_KEY,
+                  // R2 has one region and no access lists: the bucket decides who can read.
+                  region: "auto",
+                  acl: false,
+                },
+              },
         ],
       },
     },

@@ -220,6 +220,19 @@ The page uses the query client and the router of the Medusa dashboard. Keep
 `@medusajs/dashboard` has. `integration-tests/admin-packages.spec.ts` fails when
 they differ.
 
+## Pictures
+
+A live shop keeps its pictures in a bucket with the S3 protocol, and refuses to start without one.
+We use Cloudflare R2:
+
+1. Create a bucket, and give it a public domain such as `imagenes.example.com`. That is `S3_PUBLIC_URL`.
+2. Create an API token with **Object Read & Write** for this bucket only. It gives `S3_ACCESS_KEY_ID`,
+   `S3_SECRET_ACCESS_KEY` and `S3_ENDPOINT`.
+
+Everyone can read a file of this bucket who knows its address. Medusa also puts the CSV file of a
+product export there, under a name that nobody can guess. Development needs no bucket and keeps the
+files in `apps/medusa/static`.
+
 ## Search
 
 `src/search/product.ts` declares what a Shopper can search, filter and sort. The index is in the
