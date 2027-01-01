@@ -2,7 +2,8 @@ import { PencilSquare } from "@medusajs/icons";
 import { Button, IconButton, Text, clx } from "@medusajs/ui";
 import { provinces } from "@mze-store/territory/spain";
 import type { ReactNode } from "react";
-import { provinceNames, zoneTax } from "../../../checkout/settings";
+import { Link } from "react-router-dom";
+import { canDeliver, provinceNames, zoneTax } from "../../../checkout/settings";
 import type { Zone } from "../../../checkout/settings";
 import { withRate } from "../../lib/checkout";
 import type { CheckoutEditor } from "../../lib/checkout";
@@ -127,6 +128,8 @@ interface ZoneRowProps {
 function ZoneRow({ zone, index, editor, isClosed, onEdit }: ZoneRowProps): ReactNode {
   const { name, provinces: codes, rates } = zone;
   const tax = zoneTax(zone, editor.base.taxes);
+  const untaxed = codes.filter((code) => !canDeliver(editor.base.untaxed, code));
+  const isUntaxed = codes.length > 0 && untaxed.length === codes.length;
 
   return (
     <div className="py-4">
@@ -141,8 +144,17 @@ function ZoneRow({ zone, index, editor, isClosed, onEdit }: ZoneRowProps): React
             </Text>
             <Text size="small" className="text-ui-fg-subtle text-pretty">
               {someProvinces(codes)}
-              {tax && ` · ${tax.name} ${tax.percent} %`}
+              {tax && !isUntaxed && ` · ${tax.name} ${tax.percent} %`}
             </Text>
+            {untaxed.length > 0 && (
+              <Text size="small" className="text-ui-fg-error text-pretty">
+                {isUntaxed ? "Closed" : `Closed in ${someProvinces(untaxed)}`}, because Odoo has no
+                tax for it.{" "}
+                <Link to="/settings/odoo" className="underline underline-offset-2">
+                  See why
+                </Link>
+              </Text>
+            )}
           </div>
         </div>
         {rates[0] ? (

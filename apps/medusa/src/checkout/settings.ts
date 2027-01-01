@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod";
 import { provinceCodeSchema, provinceOfPostalCode, provinces } from "@mze-store/territory/spain";
 import type { ProvinceCode } from "@mze-store/territory/spain";
+import type { Taxes } from "@mze-store/catalog";
 
 /**
  * What an Operator decides about the checkout, and what follows from it.
@@ -83,6 +84,12 @@ export interface ProvinceTax {
   readonly percent: number;
 }
 
+/** A Province for which Odoo has no tax that the shop can use. */
+export interface UntaxedProvince {
+  readonly province: ProvinceCode;
+  readonly reason: Taxes.Untaxed["reason"];
+}
+
 /** What the page of the checkout reads, and gets back after a save. */
 export interface CheckoutSettingsResponse {
   /** Changes with everything below. A save names it, so it never overwrites the work of another Operator. */
@@ -91,6 +98,7 @@ export interface CheckoutSettingsResponse {
   readonly settings: CheckoutSettings;
   /** The tax of a delivery, for every Province. */
   readonly taxes: ReadonlyArray<ProvinceTax>;
+  readonly untaxed: ReadonlyArray<UntaxedProvince>;
   /** Who can collect an Order in the shop. */
   readonly pickup_provinces: ReadonlyArray<ProvinceCode>;
   /** Shipping Options with rules that the page cannot show, by name. */
@@ -110,6 +118,39 @@ export const provinceName = (code: ProvinceCode): string => NAMES.get(code) ?? c
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 export const provinceNames = (codes: ReadonlyArray<ProvinceCode>): string =>
   listed.format(codes.map(provinceName).toSorted((one, other) => one.localeCompare(other, "es")));
+
+/**
+ * Provinces in the words of an Operator: a whole zone by its name, and a part of
+ * one by its Provinces. Where the shop does not deliver, there is nothing to say.
+ */
+export const placesOf = (
+  zones: ReadonlyArray<Pick<Zone, "name" | "provinces">>,
+  codes: ReadonlyArray<ProvinceCode>,
+): ReadonlyArray<string> =>
+  zones.flatMap(({ name, provinces: inside }) => {
+    const part = inside.filter((code) => codes.includes(code));
+    if (part.length === 0) {
+      return [];
+    }
+    if (part.length === inside.length) {
+      return [name];
+    }
+
+    return part.length > 4 ? [`${part.length} Provinces of ${name}`] : [provinceNames(part)];
+  });
+
+/** Odoo has a tax for the Products there. */
+export const canSell = (
+  untaxed: ReadonlyArray<UntaxedProvince>,
+  province: string | null | undefined,
+): boolean =>
+  !untaxed.some(({ province: code, reason }) => code === province && reason !== "no delivery tax");
+
+/** Odoo has a tax for the Products and for the delivery there. */
+export const canDeliver = (
+  untaxed: ReadonlyArray<UntaxedProvince>,
+  province: string | null | undefined,
+): boolean => !untaxed.some(({ province: code }) => code === province);
 
 const taxesOf = (codes: ReadonlyArray<ProvinceCode>, taxes: ReadonlyArray<ProvinceTax>) =>
   taxes.filter(({ province }) => codes.includes(province));
@@ -138,11 +179,13 @@ export function offersFor(
   { zones, pickup }: CheckoutSettings,
   province: ProvinceCode,
   amount: number,
-  /** Who can collect an Order in the shop. */
-  pickupProvinces: ReadonlyArray<ProvinceCode>,
+  {
+    pickup_provinces: pickupProvinces,
+    untaxed,
+  }: Pick<CheckoutSettingsResponse, "pickup_provinces" | "untaxed">,
 ): ReadonlyArray<Offer> {
   const deliveries = zones
-    .filter(({ provinces: codes }) => codes.includes(province))
+    .filter(({ provinces: codes }) => codes.includes(province) && canDeliver(untaxed, province))
     .flatMap(({ rates }) => rates)
     .map(({ name, price, free_from: from }) => ({
       name,
@@ -151,7 +194,7 @@ export function offersFor(
       is_pickup: false,
     }));
 
-  return pickup?.is_offered && pickupProvinces.includes(province)
+  return pickup?.is_offered && pickupProvinces.includes(province) && canSell(untaxed, province)
     ? [...deliveries, { name: pickup.name, price: 0, missing: undefined, is_pickup: true }]
     : deliveries;
 }

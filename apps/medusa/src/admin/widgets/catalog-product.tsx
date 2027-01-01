@@ -1,6 +1,6 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Heading, Text } from "@medusajs/ui";
+import { Button, clx, Container, Heading, Text } from "@medusajs/ui";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -40,6 +40,39 @@ function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>
       <Text size="small" className="text-ui-fg-subtle px-6 py-4">
         {error?.message ?? (data ? readinessOf(data, product.status === "published") : "Loading…")}
       </Text>
+      {data && data.shopper_prices.length > 0 && (
+        <div className="px-6 py-4">
+          <Text size="small" leading="compact" weight="plus">
+            What a Shopper pays
+          </Text>
+          <ul className="mt-3 flex flex-col gap-y-3">
+            {data.shopper_prices.map(({ place, price }) => (
+              <li
+                key={`${place} ${price?.tax.percent}`}
+                className="flex items-start justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <Text size="small" leading="compact">
+                    {place}
+                  </Text>
+                  <Text size="small" leading="compact" className="text-ui-fg-subtle mt-1">
+                    {price ? `${price.tax.name} ${price.tax.percent} %` : "Odoo has no tax rule"}
+                  </Text>
+                </div>
+                <Text
+                  size="small"
+                  leading="compact"
+                  className={clx("whitespace-nowrap tabular-nums", !price && "text-ui-fg-error")}
+                >
+                  {price
+                    ? [...new Set([price.lowest, price.highest])].map(money).join(" – ")
+                    : "Not sold"}
+                </Text>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {data?.waits_to_leave && (
         <div className="flex items-center gap-3 px-6 py-3">
           <Text size="small" leading="compact" className="min-w-0 flex-1">
@@ -61,7 +94,7 @@ function CatalogProductWidget({ data: product }: DetailWidgetProps<AdminProduct>
               </Text>
               <Text size="small" leading="compact" className="text-ui-fg-subtle tabular-nums">
                 {waiting.before !== null && `${money(waiting.before)} → `}
-                {waiting.after === null ? "No price" : money(waiting.after)}
+                {waiting.after === null ? "No price" : `${money(waiting.after)} + tax`}
               </Text>
               <Approval
                 approval={{ variant_id: waiting.variant_id, price: waiting.after }}
@@ -110,7 +143,9 @@ const readinessOf = (
     return `${isPublished ? "Needs" : "Before you publish it, it needs"} ${listed.format(missing)}.`;
   }
 
-  return isPublished ? "Follows the prices and codes of Odoo." : "Complete. You can publish it.";
+  return isPublished
+    ? "Follows the prices, codes and taxes of Odoo."
+    : "Complete. You can publish it.";
 };
 
 const describe = (line: LogLine, money: Money): string => {

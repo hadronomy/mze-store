@@ -13,6 +13,7 @@ import { isAboutImports } from "./filter";
 import type { Filter } from "./filter";
 import { findNeeds } from "./publishing";
 import { findSettings, readRecords } from "./shop";
+import { readShopperPrices } from "./shopper-prices";
 
 /** What waits for an Operator: prices, Products that leave, complete drafts, and Products to correct in Odoo. */
 export async function readOverview(
@@ -92,6 +93,12 @@ export async function readCatalogProduct(
     missing: needs.missing,
     waiting: await describeWaiting(container, records),
     waits_to_leave: records.Product.some(({ proposal }) => proposal === "leave"),
+    shopper_prices: await readShopperPrices(
+      container,
+      id,
+      records.Product[0]?.taxes,
+      settings.currency,
+    ),
   };
 }
 

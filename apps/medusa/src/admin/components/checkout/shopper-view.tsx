@@ -3,7 +3,7 @@ import { provinceOfPostalCode } from "@mze-store/territory/spain";
 import type { ProvinceCode } from "@mze-store/territory/spain";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { offersFor, provinceName, withoutTax } from "../../../checkout/settings";
+import { canDeliver, offersFor, provinceName, withoutTax } from "../../../checkout/settings";
 import type { Offer } from "../../../checkout/settings";
 import type { CheckoutEditor } from "../../lib/checkout";
 import { formatDay } from "../../lib/format";
@@ -25,9 +25,10 @@ export function ShopperView({ editor, hasMap, province, onProvince }: ShopperVie
   const [amount, setAmount] = useState(42);
 
   const zone = settings.zones.find(({ provinces: codes }) => codes.includes(province));
-  const offers = offersFor(settings, province, amount, base.pickup_provinces);
+  const offers = offersFor(settings, province, amount, base);
   const paid = offers.find(({ price, is_pickup: isPickup }) => !isPickup && price > 0);
   const tax = base.taxes.find(({ province: code }) => code === province);
+  const isClosed = zone !== undefined && !canDeliver(base.untaxed, province);
   const kept = paid && tax ? Number(withoutTax(paid.price, tax.percent).toFixed(2)) : 0;
   const found = provinceOfPostalCode(typed);
   // A code of another Province is old news after a click on the map.
@@ -90,7 +91,12 @@ export function ShopperView({ editor, hasMap, province, onProvince }: ShopperVie
               {settings.pause.until ? ` until ${formatDay(settings.pause.until)}` : ""}.
             </Text>
           )}
-          {offers.length === 0 && (
+          {isClosed && (
+            <Text size="small" className="text-ui-fg-error text-pretty">
+              No delivery to {provinceName(province)}, because Odoo has no tax for it.
+            </Text>
+          )}
+          {offers.length === 0 && !isClosed && (
             <Text size="small" className="text-ui-fg-subtle text-pretty">
               The checkout offers nothing. The shop does not deliver to {provinceName(province)}.
             </Text>

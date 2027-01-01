@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { OverviewResponse } from "../../../../api/admin/catalog/types";
-import type { OdooResponse, StockStatus } from "../../../../api/admin/odoo/types";
+import type { OdooResponse, StockStatus, TaxGap } from "../../../../api/admin/odoo/types";
 import { PRESS } from "../../../components/catalog/motion";
 import { DayGraph } from "../../../components/odoo/day-graph";
 import { KeepBack } from "../../../components/odoo/keep-back";
@@ -196,7 +196,7 @@ const OPEN_CATALOG = (
 
 /** What Medusa cannot do alone. */
 const tasksOf = (
-  { status, stock, orders }: OdooResponse,
+  { status, stock, orders, tax_gaps: gaps }: OdooResponse,
   waiting: OverviewResponse | undefined,
 ): ReadonlyArray<Task> => [
   ...stock.shortages.map(({ order_id, title }) => ({
@@ -233,8 +233,37 @@ const tasksOf = (
         },
       ]
     : []),
+  ...gaps.map(taxTaskOf),
   ...(waiting ? catalogTasksOf(waiting) : []),
 ];
+
+const listed = new Intl.ListFormat("en");
+
+const taxTaskOf = ({ reason, places }: TaxGap): Task => {
+  const where = listed.format(places);
+  switch (reason) {
+    case "no rule":
+      return {
+        title: `Odoo has no tax rule for ${where}`,
+        why: "The web sells nothing there until Odoo has a fiscal position for it, with “Detect Automatically”. Ask your accountant which tax it needs.",
+      };
+    case "another rule":
+      return {
+        title: `${where} has another tax rule in Odoo`,
+        why: "The web sells nothing there, because its Tax Region in Medusa has the tax of the other Provinces. Give it a Tax Region of its own.",
+        action: (
+          <Button size="small" variant="secondary" className={PRESS} asChild>
+            <Link to="/settings/tax-regions">Open Tax Regions</Link>
+          </Button>
+        ),
+      };
+    case "no delivery tax":
+      return {
+        title: `A delivery to ${where} has no tax in Odoo`,
+        why: "The web does not deliver there until the Product for the delivery has exactly one tax in Odoo.",
+      };
+  }
+};
 
 const catalogTasksOf = ({
   waiting_count: prices,

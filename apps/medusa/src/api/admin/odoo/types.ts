@@ -1,3 +1,5 @@
+import type { Taxes } from "@mze-store/catalog";
+
 /*
  * What the Odoo route answers, for the route and for the admin pages that read
  * it. Dates are ISO strings.
@@ -71,6 +73,13 @@ export interface OrdersStatus {
   }>;
 }
 
+/** Where the shop sells nothing, or does not deliver, until somebody corrects it in Odoo. */
+export interface TaxGap {
+  readonly reason: Taxes.Untaxed["reason"];
+  /** Service Zones, or some Provinces of one. */
+  readonly places: ReadonlyArray<string>;
+}
+
 export interface OdooResponse {
   readonly status: OdooStatus;
   /** An import runs now. */
@@ -80,6 +89,7 @@ export interface OdooResponse {
   readonly latest_change: CatalogChange | null;
   readonly stock: StockStatus;
   readonly orders: OrdersStatus;
+  readonly tax_gaps: ReadonlyArray<TaxGap>;
   /** The last 24 hours, the oldest first. */
   readonly day: {
     readonly from: string;

@@ -87,7 +87,7 @@ medusaIntegrationTestRunner({
     });
 
     it("charges the saved price to the cent, and predicts what the checkout offers", async () => {
-      const { settings, pickup_provinces } = await save(
+      const { settings, ...rules } = await save(
         changeZone("Canarias", ({ rates }) => ({
           rates: rates.map((rate) => ({ ...rate, price: 5.5, free_from: 42.8, is_example: false })),
         })),
@@ -108,7 +108,7 @@ medusaIntegrationTestRunner({
             settings,
             address.province,
             Number((soap * quantity).toFixed(2)),
-            pickup_provinces,
+            rules,
           );
 
           expect(charged).toEqual(
@@ -334,7 +334,7 @@ medusaIntegrationTestRunner({
       );
 
       await paused("2999-01-07");
-      expect(await shop.checkout()).toEqual({ is_open: false, reopens_on: "2999-01-07" });
+      expect(await shop.checkout()).toMatchObject({ is_open: false, reopens_on: "2999-01-07" });
       await expect(
         shop.startBuying("during@example.com", IN_TENERIFE, "Envío a domicilio"),
       ).rejects.toMatchObject({
@@ -344,7 +344,11 @@ medusaIntegrationTestRunner({
 
       const { settings } = await paused("2020-01-07");
       expect(settings.pause).toBeNull();
-      expect(await shop.checkout()).toEqual({ is_open: true, reopens_on: null });
+      expect(await shop.checkout()).toEqual({
+        is_open: true,
+        reopens_on: null,
+        no_delivery_to: [],
+      });
     });
 
     it("refuses the page of Medusa that turns each Province into the whole country", async () => {

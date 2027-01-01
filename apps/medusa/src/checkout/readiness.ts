@@ -1,8 +1,10 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { provinceCodeSchema, provinceOfPostalCode } from "@mze-store/territory/spain";
+import { canDeliver, canSell } from "./settings";
 import { readShop } from "./shop";
 import { BuyerMetadataSchema } from "./tax-id";
+import { readUntaxed } from "./untaxed";
 
 interface Address {
   readonly first_name?: string | null;
@@ -24,6 +26,8 @@ interface Candidate {
   readonly shipping_methods?: ReadonlyArray<unknown> | null;
   /** A carrier brings the Order. */
   readonly isDelivery: boolean;
+  /** Odoo has a tax for everything in the Cart, in the Province of the address. */
+  readonly isTaxed: boolean;
   readonly hasWrongTaxId: boolean;
 }
 
@@ -46,6 +50,11 @@ const NEEDS = [
     need: "a Province",
     isMet: ({ shipping_address: address }) =>
       provinceCodeSchema.safeParse(address?.province).success,
+  },
+  {
+    // Odoo would refuse the Order after the payment.
+    need: "a Province where the shop can sell",
+    isMet: ({ isTaxed }) => isTaxed,
   },
   {
     need: "a postal code in that Province",
@@ -81,24 +90,28 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** Refuses a Cart that could not become a correct Order. */
 export async function refuseUnready(container: MedusaContainer, cartId: string): Promise<void> {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "cart",
-    fields: [
-      "email",
-      "shipping_address.*",
-      "billing_address.*",
-      "shipping_methods.shipping_option_id",
-    ],
-    filters: { id: cartId },
-  });
+  const [{ data }, untaxed] = await Promise.all([
+    container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "cart",
+      fields: [
+        "email",
+        "shipping_address.*",
+        "billing_address.*",
+        "shipping_methods.shipping_option_id",
+      ],
+      filters: { id: cartId },
+    }),
+    readUntaxed(container),
+  ]);
   const missing: Array<string> = [];
   for (const cart of data) {
     const optionId = cart.shipping_methods?.[0]?.shipping_option_id;
     const isDelivery = Boolean(optionId) && !(await readShop(container, optionId ?? ""));
+    const isTaxed = (isDelivery ? canDeliver : canSell)(untaxed, cart.shipping_address?.province);
     const hasWrongTaxId = !BuyerMetadataSchema.safeParse(cart.billing_address?.metadata).success;
     missing.push(
       ...NEEDS.flatMap(({ need, isMet }) =>
-        isMet({ ...cart, isDelivery, hasWrongTaxId }) ? [] : need,
+        isMet({ ...cart, isDelivery, isTaxed, hasWrongTaxId }) ? [] : need,
       ),
     );
   }
