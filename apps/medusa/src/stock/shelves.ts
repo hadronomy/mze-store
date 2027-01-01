@@ -5,7 +5,7 @@ import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
 import { SCARCE } from "./allocation";
 
-const shelfKey = (itemId: string) => `stock:${itemId}`;
+export const shelfKey = (itemId: string) => `stock:${itemId}`;
 
 /**
  * Runs `job` while nobody else changes the stock of these Inventory Items.

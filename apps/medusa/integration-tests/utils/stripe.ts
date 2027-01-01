@@ -4,7 +4,7 @@ import { standInFor } from "./stand-in";
 
 const SECRET = process.env["STRIPE_WEBHOOK_SECRET"] ?? "";
 
-const Intent = z.looseObject({ amount: z.number() });
+const Intent = z.looseObject({ amount: z.number(), status: z.string() });
 
 interface Sent {
   readonly path: string;
@@ -61,6 +61,9 @@ export async function startStripe(baseUrl: string) {
 
     /** The Shopper pays in the browser. Medusa does not hear of it. */
     pay: (intentId: string) => ask(`${intentId}/confirm`, "POST"),
+
+    /** What Stripe thinks of a payment. Nobody can pay a `canceled` one. */
+    statusOf: async (intentId: string) => (await ask(intentId)).status,
 
     /** Stripe tells Medusa about the payment, in the way that Stripe signs it. */
     report: async (intentId: string, secret = SECRET) => {

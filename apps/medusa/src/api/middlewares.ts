@@ -12,6 +12,7 @@ import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
 import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
 import { SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
+import { leavePayment } from "~/api/store/carts/leave-payment";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
 import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
 import { TaxRateChangeListQuerySchema } from "~/modules/tax-rate-audit/schema";
@@ -23,6 +24,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [refuseUnreadyCart],
     },
+    ...["/store/carts/:id/line-items", "/store/carts/:id/line-items/:line_id"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const, "DELETE" as const],
+      middlewares: [leavePayment],
+    })),
     ...[
       "/admin/fulfillment-sets/:id/service-zones",
       "/admin/fulfillment-sets/:id/service-zones/:zone_id",

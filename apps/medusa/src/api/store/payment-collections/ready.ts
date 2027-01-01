@@ -2,8 +2,9 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { refuseDuringPause } from "~/checkout/pause";
 import { refuseUnready } from "~/checkout/readiness";
+import { reserveForPaymentWorkflow } from "~/workflows/reservations";
 
-/** Refuses a payment that could not end in an Order. The Shopper learns it before they pay, and not after. */
+/** Refuses a payment that could not end in an Order, and keeps the pieces for one that can. The Shopper learns it before they pay, and not after. */
 export async function refuseUnreadyCart(
   req: MedusaRequest,
   _res: MedusaResponse,
@@ -19,6 +20,7 @@ export async function refuseUnreadyCart(
   if (cartId) {
     await refuseDuringPause(req.scope);
     await refuseUnready(req.scope, cartId);
+    await reserveForPaymentWorkflow(req.scope).run({ input: cartId });
   }
 
   next();
