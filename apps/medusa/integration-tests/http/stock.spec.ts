@@ -75,7 +75,7 @@ medusaIntegrationTestRunner({
         odooItem(403, {}, [odooVariant(UNCOUNTED)]),
         odooItem(404, {}, [odooVariant(UNSOLD)]),
       ];
-      odoo.free = { [PLENTY]: "12.0000", [SCARCE]: "3.0000", [UNCOUNTED]: null };
+      odoo.free = { [PLENTY]: "12.7500", [SCARCE]: "3.0000", [UNCOUNTED]: null };
       await followOdoo(getContainer());
       await until(async () => (await api.get("/admin/odoo", operator)).data.latest_change !== null);
       odoo.items = odoo.items.map(({ variants: [variant], ...item }) => ({
@@ -109,6 +109,33 @@ medusaIntegrationTestRunner({
       expect(await record()).toMatchObject({ changed_count: 2 });
     });
 
+    it("leaves as many pieces for the till as an Operator decides", async () => {
+      const keepBack = (pieces: number) =>
+        api.post("/admin/odoo/stock", { keep_back: pieces }, operator);
+      expect((await api.get("/admin/odoo", operator)).data.stock).toMatchObject({
+        state: "unread",
+        is_live: false,
+        keep_back: 1,
+      });
+
+      const { data } = await keepBack(3);
+      expect(await forSale(PLENTY, SCARCE)).toEqual([9, 0]);
+      expect(data.stock).toMatchObject({
+        state: "following",
+        keep_back: 3,
+        latest_change: { variant_count: 4 },
+        uncounted_count: 1,
+        stopped_count: 0,
+        shortages: [],
+      });
+      await keepBack(0);
+      expect(await forSale(PLENTY, SCARCE)).toEqual([12, 3]);
+
+      for (const wrong of [-1, 1.5, 100]) {
+        await expect(keepBack(wrong)).rejects.toMatchObject({ response: { status: 400 } });
+      }
+    });
+
     it("keeps every promise when the till sells the same piece", async () => {
       await bring();
       await reserve(SCARCE, 2);
@@ -129,6 +156,12 @@ medusaIntegrationTestRunner({
       await bring();
       expect(await forSale(PLENTY, SCARCE)).toEqual([11, 0]);
       expect(await record()).toMatchObject({ reason: expect.stringContaining("502") });
+      const { data } = await api.get("/admin/odoo", operator);
+      expect(data.stock).toMatchObject({ state: "blind", stopped_count: 1 });
+      const bells = await api.get("/admin/notifications?channel=feed", operator);
+      expect(
+        bells.data.notifications.map((bell: { data: { title: string } }) => bell.data.title),
+      ).toContain("1 Variant with few pieces left is not for sale");
 
       await reserve(PLENTY, 9);
       await bring();

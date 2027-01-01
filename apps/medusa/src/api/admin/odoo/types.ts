@@ -35,6 +35,29 @@ export interface CatalogChange {
   readonly product_count: number;
 }
 
+/** What the web sells from the shelves of the shop, and how well Medusa knows them. */
+export interface StockStatus {
+  /** Nothing was ever read, or the latest number is new enough, or it is too old to sell the last pieces. */
+  readonly state: "unread" | "following" | "blind";
+  /** Odoo says at once when its stock changes. Without that, Medusa asks each minute. */
+  readonly is_live: boolean;
+  readonly read_at: string | null;
+  /** Why the latest try brought nothing. */
+  readonly reason: string | null;
+  readonly latest_change: { readonly at: string; readonly variant_count: number } | null;
+  /** The pieces of each Variant that stay for the till. */
+  readonly keep_back: number;
+  /** The Variants that Odoo sells and does not count. The web does not sell them. */
+  readonly uncounted_count: number;
+  /** The scarce Variants that are not for sale while Odoo is silent. */
+  readonly stopped_count: number;
+  readonly shortages: ReadonlyArray<{
+    readonly id: string;
+    readonly order_id: string;
+    readonly title: string;
+  }>;
+}
+
 export interface OdooResponse {
   readonly status: OdooStatus;
   /** An import runs now. */
@@ -42,6 +65,7 @@ export interface OdooResponse {
   /** `null` when there is none. */
   readonly next_check_at: string | null;
   readonly latest_change: CatalogChange | null;
+  readonly stock: StockStatus;
   /** The last 24 hours, the oldest first. */
   readonly day: {
     readonly from: string;

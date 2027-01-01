@@ -18,7 +18,8 @@ import { alone, shelfKey, shopLocationId } from "./shelves";
  * can pay for a piece that the shop does not keep for them.
  */
 
-const KEPT_BY = "open-payment";
+/** The name on our Reservations. The ones that Medusa makes for an Order have none. */
+export const KEPT_BY = "open-payment";
 export const KEPT_MS = 15 * 60 * 1000;
 
 const time = new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: "Atlantic/Canary" });

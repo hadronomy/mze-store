@@ -444,6 +444,22 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "free": {
+          "name": "free",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "quantity": {
           "name": "quantity",
           "type": "integer",

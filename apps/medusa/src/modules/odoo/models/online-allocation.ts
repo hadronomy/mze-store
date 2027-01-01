@@ -9,6 +9,8 @@ import { model } from "@medusajs/framework/utils";
 const OnlineAllocation = model.define("online_allocation", {
   id: model.id({ prefix: "oall" }).primaryKey(),
   inventory_item_id: model.text().unique(),
+  /** All the pieces that no one claimed in Odoo. Below zero when Odoo owes some. */
+  free: model.number(),
   quantity: model.number(),
 });
 

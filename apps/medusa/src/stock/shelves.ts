@@ -48,28 +48,38 @@ export async function shopLocationId(container: MedusaContainer): Promise<string
 /** An Inventory Item whose numbers are not what they must be, and what they must be. */
 const Difference = z.object({
   itemId: z.string(),
+  free: z.coerce.number(),
   allocation: z.coerce.number(),
   stock: z.coerce.number(),
   hasLevel: z.boolean(),
-  isNewAllocation: z.boolean(),
+  isNews: z.boolean(),
 });
 
-/** What the Online Allocations must be, as an SQL expression over the query below. */
-export interface Target {
-  readonly allocation: string;
-  /** The Online Allocation by Odoo Integration Key. A Variant that is absent has none. */
-  readonly said: ReadonlyMap<string, number>;
+/** What Odoo said about one Variant. */
+export interface Said {
+  readonly key: string;
+  readonly free: number;
+  readonly allocation: number;
 }
 
-/** The numbers of a Stock Reading. */
-export const following = (said: Target["said"]): Target => ({
+/** What the numbers must be, as SQL expressions over the query below. */
+export interface Target {
+  readonly free: string;
+  readonly allocation: string;
+  readonly said: ReadonlyArray<Said>;
+}
+
+/** The numbers of a Stock Reading. A Variant that is absent has no pieces. */
+export const following = (said: ReadonlyArray<Said>): Target => ({
   said,
+  free: "coalesce(said.free, 0)",
   allocation: "coalesce(said.allocation, 0)",
 });
 
 /** The numbers that stay while nobody knows what the till does. Plenty stays for sale, and a scarce Variant does not. */
 export const BLIND: Target = {
-  said: new Map(),
+  said: [],
+  free: "coalesce(known.free, 0)",
   allocation: `case
     when coalesce(known.quantity, 0) - coalesce(level.reserved_quantity, 0) <= ${SCARCE} then 0
     else known.quantity
@@ -87,7 +97,7 @@ export const BLIND: Target = {
  */
 async function differencesFrom(
   container: MedusaContainer,
-  { said, allocation }: Target,
+  { said, free, allocation }: Target,
   locationId: string,
   among: ReadonlyArray<string> | "all",
 ): Promise<ReadonlyArray<z.infer<typeof Difference>>> {
@@ -95,11 +105,14 @@ async function differencesFrom(
     .resolve(ContainerRegistrationKeys.PG_CONNECTION)
     .raw<{ readonly rows: unknown }>(
       `with said as (
-       select * from unnest(cast(? as text[]), cast(? as integer[])) as said (odoo_key, allocation)
+       select * from unnest(cast(? as text[]), cast(? as integer[]), cast(? as integer[]))
+         as said (odoo_key, free, allocation)
      ), shelf as (
        select
          item.inventory_item_id,
+         ${free} as free,
          ${allocation} as allocation,
+         known.free as known_free,
          known.quantity as known_allocation,
          level.id as level_id,
          level.stocked_quantity,
@@ -118,18 +131,20 @@ async function differencesFrom(
      )
      select
        inventory_item_id as "itemId",
+       free,
        allocation,
        greatest(allocation, promised) as stock,
        level_id is not null as "hasLevel",
-       known_allocation is distinct from allocation as "isNewAllocation"
+       (known_free, known_allocation) is distinct from (free, allocation) as "isNews"
      from shelf
      where (
-       known_allocation is distinct from allocation
+       (known_free, known_allocation) is distinct from (free, allocation)
        or stocked_quantity is distinct from greatest(allocation, promised)
      ) and (? or inventory_item_id = any(cast(? as text[])))`,
       [
-        [...said.keys()],
-        [...said.values()],
+        said.map(({ key }) => key),
+        said.map((variant) => variant.free),
+        said.map((variant) => variant.allocation),
         locationId,
         among === "all",
         among === "all" ? [] : [...among],
@@ -140,8 +155,7 @@ async function differencesFrom(
 }
 
 /**
- * Brings every Variant to its target, and tells how many got a new Online
- * Allocation. It looks without a lock, because most of the time nothing differs,
+ * Brings every Variant to its target, and tells how many got a new number. It looks without a lock, because most of the time nothing differs,
  * and looks again with one before it writes.
  */
 export async function restock(container: MedusaContainer, target: Target): Promise<number> {
@@ -155,10 +169,14 @@ export async function restock(container: MedusaContainer, target: Target): Promi
 
   return alone(container, candidates, async () => {
     const differences = await differencesFrom(container, target, locationId, candidates);
-    const allocations = differences.filter(({ isNewAllocation }) => isNewAllocation);
+    const news = differences.filter(({ isNews }) => isNews);
     await container
       .resolve<OdooModuleService>(ODOO_MODULE)
-      .allocate(new Map(allocations.map(({ itemId, allocation }) => [itemId, allocation])));
+      .allocate(
+        new Map(
+          news.map(({ itemId, free, allocation }) => [itemId, { free, quantity: allocation }]),
+        ),
+      );
 
     const inventory = container.resolve(Modules.INVENTORY);
     const levelsOf = (hasLevel: boolean) =>
@@ -172,6 +190,6 @@ export async function restock(container: MedusaContainer, target: Target): Promi
     await inventory.createInventoryLevels(levelsOf(false));
     await inventory.updateInventoryLevels(levelsOf(true));
 
-    return allocations.length;
+    return news.length;
   });
 }

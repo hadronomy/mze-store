@@ -9,6 +9,7 @@ import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { bringStockWorkflow } from "~/workflows/bring-stock";
 import { odooItem, odooVariant, startOdoo } from "../utils/odoo";
+import { signInAsOperator } from "../utils/operator";
 import { startResend } from "../utils/resend";
 import { createSoap, IN_TENERIFE, shopperOf } from "../utils/shopper";
 import { startStripe } from "../utils/stripe";
@@ -145,6 +146,39 @@ medusaIntegrationTestRunner({
       expect(await shopper.complete(first.id)).toMatchObject({ type: "order" });
       expect(await shelf()).toEqual({ left: 0, kept: 0, ordered: 1 });
       await expect(open(third.id)).rejects.toThrow("is sold out.");
+    });
+
+    it("tells an Operator at once which Order the shop cannot fill, and says it once", async () => {
+      const operator = await signInAsOperator(getContainer(), api, {
+        email: "marta@mze.store",
+        password: "supersecret",
+      });
+      const shortages = async () =>
+        (await api.get("/admin/odoo", operator)).data.stock.shortages.map(
+          ({ title }: { title: string }) => title,
+        );
+      await odooHas(5);
+      await buy((await fill()).id);
+      const result = await buy((await fill(2)).id);
+      const number = result.type === "order" ? result.order.display_id : 0;
+      await open((await fill()).id);
+
+      // The piece that stays for the till can fill an Order, and an open payment is none yet.
+      await odooHas(3);
+      expect(await shortages()).toEqual([]);
+
+      await odooHas(2);
+      const title = `Order ${number} needs 2 Jabón de aloe vera, and the shop has 1`;
+      expect(await shortages()).toEqual([title]);
+      await odooHas(1);
+      const bells = await api.get("/admin/notifications?channel=feed", operator);
+      expect(bells.data.notifications.map(({ data }: { data: object }) => data)).toEqual([
+        expect.objectContaining({ title }),
+      ]);
+      expect(await resend.inboxOf("marta@mze.store")).toMatchObject([{ subject: title }]);
+
+      await odooHas(3);
+      expect(await shortages()).toEqual([]);
     });
 
     it("does not sell a piece that came back and that the till sold meanwhile", async () => {

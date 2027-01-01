@@ -41,6 +41,11 @@ closes the browser. A deployment sends its emails with `RESEND_API_KEY`, from
 read that mailbox. The Order page in the admin shows whether each email went out, and
 can send it again to a corrected address. See [ADR-0037](../../docs/adr/0037-the-shop-takes-the-money-at-checkout.md).
 
+Odoo tells Medusa about each sale at the till with a request to `/hooks/odoo`. Both
+need the same secret: `ODOO_SIGNAL_SECRET` here, `MZE_MEDUSA_SIGNAL_SECRET` in Odoo.
+Without it, the stock comes once each minute. See
+[ADR-0043](../../docs/adr/0043-the-web-sells-the-stock-of-this-second.md).
+
 `MEDUSA_URL` is the address where an Operator opens the admin. The email of a pickup
 has a code that leads there. The phone at the counter must reach that address, and
 the Operator must be signed in on it. See
@@ -215,6 +220,12 @@ off. Point at a line, or use the arrow keys, to read it.
 An email tells every Operator about a silence of one hour, and about a refused key. For
 the reasons, read
 [ADR-0042](../../docs/adr/0042-the-shop-follows-odoo-by-itself.md).
+
+The stock has its own line. “Live” means that Odoo tells each change at once. “Each
+minute” means that no such message came for a day in which the stock changed. **Pieces that
+stay for the till** is the Keep-back. An Order that the shop cannot fill is at the top of
+the page, in the bell and in an email. See
+[ADR-0043](../../docs/adr/0043-the-web-sells-the-stock-of-this-second.md).
 
 ## Tests
 

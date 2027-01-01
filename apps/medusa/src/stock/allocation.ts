@@ -5,6 +5,7 @@
 
 /** What Odoo says about one Variant, and how much of it the web does not touch. */
 export interface Count {
+  /** In whole pieces. */
   readonly free: number;
   readonly keepBack: number;
 }
@@ -20,9 +21,8 @@ export interface Shelf {
 /** A Variant with this many pieces or fewer can be gone before Odoo says so. */
 export const SCARCE = 3;
 
-/** The Online Allocation after a Stock Reading. Odoo counts some Products in parts of a piece, and below zero. */
-export const allocate = ({ free, keepBack }: Count): number =>
-  Math.max(Math.floor(free) - keepBack, 0);
+/** The Online Allocation after a Stock Reading. Odoo can count below zero. */
+export const allocate = ({ free, keepBack }: Count): number => Math.max(free - keepBack, 0);
 
 /**
  * The stock that Medusa writes. Medusa sells this number minus what is promised.

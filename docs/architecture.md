@@ -104,11 +104,15 @@ Province must be resolved _before first paint_, because displayed prices include
 ## Stock
 
 ```
-Odoo (true stock)  ──publishes──►  Online Allocation  ◄──reserves──  Cart
-   till, purchasing, returns          per Variant                     under lock
+Odoo ──Stock Signal──► POST /hooks/odoo ──► Stock Reading ──► Online Allocation ◄──reserves── Cart
+ till, purchasing,      “it changed”         of all Variants     free − Keep-back     when its payment
+ returns                                     at once, and                             opens, 15 minutes
+                                             each minute
 ```
 
-Medusa reserves against the Online Allocation only, never shop-floor stock. Reservations require the distributed lock provider to be correct. See ADR-0009.
+Medusa reserves against the Online Allocation only, never shop-floor stock. Reservations require the distributed lock provider to be correct. ADR-0009 says who owns the stock, and ADR-0043 how a sale at the till reaches the web in less than a second.
+
+`apps/medusa/src/stock` has one file for each part: `allocation` is the arithmetic, `shelves` writes the numbers, `reading` and `signal` bring them, `reservation` keeps pieces for an open payment, and `shortages` finds the Orders that the shop cannot fill.
 
 ## Orders, invoicing, and the ERP
 
@@ -155,6 +159,7 @@ GET  /admin/catalog/imports   the log, also for one Product or a name
 GET  /admin/catalog/imports/latest   the latest one: counts, and a reason for each problem
 GET  /admin/odoo              how the connection is, and how the last 24 hours were
 POST /admin/odoo              { "automatic": true | false }
+POST /admin/odoo/stock        { "keep_back": 1 }
 ```
 
 The job `follow-odoo` starts an import every five minutes while Automatic is on. The bell
