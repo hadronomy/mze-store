@@ -53,6 +53,7 @@ export const Gls = Carrier.make("gls", {
   account: { key: Account.secret("Customer key") },
   from: "Your GLS office gives you one long key, the “UID de cliente”.",
   services: [{ code: "96/18", title: "BusinessParcel" }],
+  labels: Labels.byHand,
 });
 ```
 
@@ -88,6 +89,7 @@ nothing about the account: the company is away, or slow.
 
 `@mze-store/carriers/pretend` has all six without the network, for a test or a look at the admin
 panel without a contract. A value with `wrong` in it is refused, and with `away` in it nobody answers.
+No company finds a street with `nowhere` in it.
 
 The code of each company gets its account as a value with types, and its secrets are `Redacted`:
 
@@ -96,5 +98,43 @@ export const layer = Gls.toLayer(
   Effect.map(Ask.make, (ask) => ({ key }) => ({ check: … })),
 );
 ```
+
+## Make a label
+
+A Carrier says what it can do with a label, and the compiler asks its Layer for exactly that. The
+admin panel reads the same data, so it never shows a “Cancel” that does not exist.
+
+```ts
+// known/correos.ts
+labels: Labels.make({ papers: ["label", "a4"], cancels: true }),
+
+// known/gls.ts: a person makes the label on the page of the company
+labels: Labels.byHand,
+```
+
+```ts
+const { send, print, cancel } = yield * Correos.connect(account);
+const sent = yield * send(yield * Parcel.read(given));
+const pdf = yield * print(sent, { paper: "label", place: 0 });
+yield * cancel(sent);
+```
+
+| Failure    | What it means                                              | `about` has          |
+| ---------- | ---------------------------------------------------------- | -------------------- |
+| `Refused`  | The company does not accept the account, or the contract   | Fields of `account`  |
+| `Declined` | The account is right, and this Parcel is not               | Parts of a `Parcel`  |
+| `NoAnswer` | Nobody knows. After `send`, the company can have the label | It has only a reason |
+
+| Company         | Papers                        | Cancels                       |
+| --------------- | ----------------------------- | ----------------------------- |
+| Correos Express | 10 × 15, A4 with 3, A4 with 2 | No, its documents have no way |
+| Correos         | 10 × 15, A4                   | Yes, before it has the box    |
+
+Both companies keep the label and give it again, so the shop stores only its codes. `join` in
+`server/pdf.ts` makes one file when a company sends a file for each box.
+
+Nobody has tried this with a real contract. It follows “GrabacionEnviosRest” v03.12 and
+“apiRestEtiquetaTransporte” v01.01 of Correos Express, and the APIs `preregister` and `labels` of
+Correos.
 
 The design is in [ADR-0059](../../docs/adr/0059-a-carrier-is-a-declaration.md).

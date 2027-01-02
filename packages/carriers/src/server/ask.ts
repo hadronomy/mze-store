@@ -1,5 +1,4 @@
-import { Effect } from "effect";
-import type { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import type { HttpClientRequest } from "effect/http";
 import { NoAnswer } from "~/connection";
@@ -35,6 +34,10 @@ export const make = Effect.map(
 );
 
 export const strange = () => new NoAnswer({ why: "It sent an answer that Medusa cannot read." });
+
+/** A field that a company leaves out, or sends as `null`, when it has nothing to say. */
+export const maybe = <S extends Schema.Constraint>(schema: S) =>
+  Schema.optional(Schema.NullOr(schema));
 
 /** Reads the JSON of an answer. Anything else is the page of a proxy, or a new version. */
 export const json =

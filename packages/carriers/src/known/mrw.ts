@@ -1,6 +1,7 @@
 import * as Account from "~/account";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
+import * as Labels from "~/labels";
 
 export const Mrw = Carrier.make("mrw", {
   title: "MRW",
@@ -25,4 +26,5 @@ export const Mrw = Carrier.make("mrw", {
     { code: "0110", title: "Urgente 14" },
     { code: "0000", title: "Urgente 10" },
   ],
+  labels: Labels.byHand,
 });
