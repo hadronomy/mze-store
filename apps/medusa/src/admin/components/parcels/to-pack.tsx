@@ -49,7 +49,7 @@ export const ToPack = ({ orders, openId, now, onOpen }: ToPackProps): ReactNode 
             <button
               type="button"
               aria-current={order.order_id === openId}
-              className="aria-[current=true]:bg-ui-bg-subtle-hover hover:bg-ui-bg-base-hover focus-visible:shadow-borders-focus flex w-full items-start gap-x-4 px-6 py-3 text-left outline-none"
+              className="aria-[current=true]:bg-ui-bg-component-hover hover:bg-ui-bg-base-hover focus-visible:shadow-borders-focus flex w-full items-start gap-x-4 px-6 py-3 text-left outline-none"
               onClick={() => onOpen(order.order_id)}
             >
               <span className="min-w-0 flex-1">
