@@ -14,10 +14,8 @@ import {
   releaseLockStep,
 } from "@medusajs/medusa/core-flows";
 import { z } from "@medusajs/framework/zod";
+import { ACCOUNT_SERVICE } from "~/account/customer";
 import type { Account } from "~/account/proof";
-
-/** The name of the Account service beside each identity that Medusa keeps. */
-const ACCOUNT_SERVICE = "account";
 
 const Bound = z.object({ customer_id: z.string().nullish() });
 
@@ -89,6 +87,18 @@ const followEmailStep = createStep(
   },
 );
 
+/** The Customer of an Account, if it ever came to the shop. */
+const findCustomerStep = createStep(
+  "find-account-customer",
+  async ({ id }: Account, { container }) => {
+    const [known] = await container
+      .resolve(Modules.AUTH)
+      .listAuthIdentities({ provider_identities: { entity_id: id, provider: ACCOUNT_SERVICE } });
+
+    return new StepResponse(Bound.safeParse(known?.app_metadata).data?.customer_id ?? null);
+  },
+);
+
 /** A Guest Order belongs to whoever proves its mailbox. An Order of another Account stays there. */
 const claimOrdersStep = createStep(
   "claim-guest-orders",
@@ -114,6 +124,19 @@ const claimOrdersStep = createStep(
   },
 );
 
+const lockOf = ({ id }: Account) => `account:${id}`;
+
+/** Gives the Customer the new email of an Account at once, and not only at the next Token Exchange. */
+export const followAccountWorkflow = createWorkflow(
+  "follow-account",
+  (account: WorkflowData<Account>) => {
+    const lock = transform(account, lockOf);
+    acquireLockStep({ key: lock, timeout: 5, ttl: 30 });
+    followEmailStep({ customerId: findCustomerStep(account), email: account.email });
+    releaseLockStep({ key: lock });
+  },
+);
+
 /**
  * Makes an Account able to act as its Customer: Provisioning, and the Claim in the same act.
  *
@@ -121,7 +144,7 @@ const claimOrdersStep = createStep(
  * as a guest, and then finds that Order here the next time.
  */
 export const enterShopWorkflow = createWorkflow("enter-shop", (account: WorkflowData<Account>) => {
-  const lock = transform(account, ({ id }) => `account:${id}`);
+  const lock = transform(account, lockOf);
   acquireLockStep({ key: lock, timeout: 5, ttl: 30 });
   const identity = findIdentityStep(account);
   followEmailStep({ customerId: identity.customerId, email: account.email });

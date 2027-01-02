@@ -16,6 +16,8 @@ import {
   SavePolicySchema,
   UndoPolicySchema,
 } from "~/api/admin/access/schema";
+import { refuseEmailByHand } from "~/api/admin/customers/by-hand";
+import { MoveAccountSchema } from "~/api/admin/customers/[id]/account/schema";
 import { refuseKeyByHand } from "~/api/admin/api-keys/by-hand";
 import {
   CatalogLogQuerySchema,
@@ -45,6 +47,12 @@ export default defineMiddlewares({
     { matcher: "/admin", middlewares: [guard] },
     { matcher: "/scim/v2", middlewares: [onlyPocketId] },
     { matcher: "/auth/session", methods: ["POST"], middlewares: [noteSignIn] },
+    { matcher: "/admin/customers/:id", methods: ["POST"], middlewares: [refuseEmailByHand] },
+    {
+      matcher: "/admin/customers/:id/account/move",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(MoveAccountSchema)],
+    },
     { matcher: "/admin/invites", methods: ["POST"], middlewares: [refuseInviteByHand] },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [refuseRemovalByHand] },
     { matcher: "/admin/api-keys", methods: ["POST"], middlewares: [refuseKeyByHand] },

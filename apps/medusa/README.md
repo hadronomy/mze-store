@@ -72,6 +72,11 @@ keys of the Account service at `ACCOUNT_SERVICE_URL`, which is the Storefront. U
 address inside the cluster. `mze dev` sets it for you. See
 [ADR-0014](../../docs/adr/0014-provisioning-and-claim-are-one-act.md).
 
+The Account card on the page of a Customer asks the same service, with requests signed by
+`ACCOUNT_SERVICE_KEY`. The Storefront must have the same value. A job finishes the moves to a new
+email each hour. See
+[ADR-0056](../../docs/adr/0056-an-operator-helps-an-account-and-never-enters-it.md).
+
 ### The address of the admin
 
 `MEDUSA_URL` is the address where an Operator opens the admin. The email of a pickup
