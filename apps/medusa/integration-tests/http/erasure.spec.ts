@@ -7,6 +7,7 @@ import forget from "~/jobs/forget";
 import { ERASURE_MODULE } from "~/modules/erasure";
 import type { ErasureModuleService } from "~/modules/erasure";
 import { followOrders } from "~/orders/follow";
+import type { StoreErasureResponse } from "~/api/store/customers/me/erasure/route";
 import { onlyCreated } from "~/territory/created";
 import { startAccounts } from "../utils/accounts";
 import { openShop } from "../utils/open-shop";
@@ -100,7 +101,12 @@ medusaIntegrationTestRunner({
       });
       await store.customer.createAddress(XIMENA);
 
-      return (await store.customer.retrieve()).customer.id;
+      return {
+        id: (await store.customer.retrieve()).customer.id,
+        erasure: async (method: "GET" | "POST" | "DELETE") =>
+          (await client.fetch<StoreErasureResponse>("/store/customers/me/erasure", { method }))
+            .erasure,
+      };
     };
 
     const send = async ({ id, items }: HttpTypes.StoreOrder) => {
@@ -123,20 +129,26 @@ medusaIntegrationTestRunner({
       await sql()("sync_record").update({ state: "accepted", request: null });
     };
 
-    const ask = async (customerId: string, dueAt = new Date()) =>
+    const ask = async ({ id: customerId }: { id: string }, dueAt = new Date()) =>
       erasures().createErasureRequests({
         customer_id: customerId,
         asked_at: new Date(),
         due_at: dueAt,
         stop_hash: customerId,
       });
+    /** Three days go by. */
+    const wait = (id: string) => erasures().updateErasureRequests({ id, due_at: new Date() });
+    /** What the letter leads to, as a browser without a session sees it. */
+    const linkIn = (text: string) =>
+      new URL(/https?:\S+\/tus-datos\/\S+/.exec(text)?.[0] ?? "").pathname;
+    const open = async (path: string) => (await api.get(path)).data as string;
     const stateOf = async (id: string) => (await erasures().retrieveErasureRequest(id)).state;
 
     it("leaves nothing of a person in any column, and closes one copy for a judge", async () => {
       const order = await buy();
       const guest = await buy(OLD_EMAIL);
       await shop.emailAbout(EMAIL, "");
-      const customerId = await enter();
+      const ximena = await enter();
       // The Order with the wrong email gets the right one, and Medusa remembers both.
       await api.post(`/admin/orders/${guest.id}`, { email: EMAIL }, operator);
       await (await send(order)).arrives();
@@ -148,10 +160,15 @@ medusaIntegrationTestRunner({
         expect.arrayContaining(["customer.email", "order_address.metadata", "notification.to"]),
       );
 
-      const { id } = await ask(customerId);
+      const id = (await ximena.erasure("POST"))?.id ?? "";
+      const asked = await shop.emailAbout(EMAIL, "Borraremos");
+      await wait(id);
       await forget(getContainer());
 
       expect(await placesWith(MARKS)).toEqual([]);
+      const goodbye = await shop.emailAbout(EMAIL, "Ya borramos");
+      expect(goodbye.text).toContain("Tus facturas, el tiempo que pide la ley.");
+      expect(await open(linkIn(asked.text))).toContain("Ya borramos tus datos");
       expect(accounts.asked).toContainEqual({
         path: "accounts/account-of-ximena/erase",
         body: "{}",
@@ -163,7 +180,7 @@ medusaIntegrationTestRunner({
         ended_at: expect.any(Date),
       });
       const copy = onlyCreated(await erasures().listSealedCopies({}), "Sealed Copy");
-      expect(copy).toMatchObject({ key: id, customer_ids: expect.arrayContaining([customerId]) });
+      expect(copy).toMatchObject({ key: id, customer_ids: expect.arrayContaining([ximena.id]) });
       expect(copy.content).toMatch(/^-----BEGIN AGE ENCRYPTED FILE-----/);
       expect(copy.destroy_at.getUTCFullYear()).toBe(new Date().getUTCFullYear() + 5);
       // The Order is still what the shop sold.
@@ -184,10 +201,59 @@ medusaIntegrationTestRunner({
       expect(await erasures().listSealedCopies({})).toEqual([]);
     });
 
+    it("says what goes and what stays, and stops when the person presses the button", async () => {
+      const order = await buy();
+      const ximena = await enter();
+      expect(await ximena.erasure("GET")).toBeNull();
+      const request = await ximena.erasure("POST");
+      expect(request).toMatchObject({ state: "waiting", waits_for: [order.display_id] });
+      expect(await ximena.erasure("GET")).toEqual(request);
+      await expect(ximena.erasure("POST")).rejects.toMatchObject({ status: 422 });
+
+      const { subject, text } = await shop.emailAbout(EMAIL, "Borraremos");
+      expect(subject).toMatch(/^Borraremos tus datos el \d+\sde\s[a-z]+$/);
+      expect(text).toContain(`Antes terminaremos tu pedido ${order.display_id}.`);
+      expect(text).toContain("Una copia cerrada de tus pedidos, 5 años, por si la pide un juez.");
+
+      // A mail scanner opens the link, and nothing happens.
+      const link = linkIn(text);
+      expect(await open(link)).toContain("¿Conservamos tus datos?");
+      expect(await ximena.erasure("GET")).toEqual(request);
+
+      expect((await api.post(link)).data).toContain("Tus datos se quedan");
+      expect(await ximena.erasure("GET")).toBeNull();
+      await shop.emailAbout(EMAIL, "se quedan como están");
+      await wait(request?.id ?? "");
+      await forget(getContainer());
+      expect(await stateOf(request?.id ?? "")).toBe("stopped");
+
+      await ximena.erasure("POST");
+      expect(await ximena.erasure("DELETE")).toBeNull();
+    });
+
+    it("opens for nobody else", async () => {
+      await expect(
+        api.post(
+          "/store/customers/me/erasure",
+          {},
+          { headers: { "x-publishable-api-key": shop.publishableKey } },
+        ),
+      ).rejects.toMatchObject({ response: { status: 401 } });
+      await expect(api.get("/tus-datos/a-guess")).rejects.toMatchObject({
+        response: { status: 404, data: expect.stringContaining("Este enlace no funciona") },
+      });
+    });
+
+    it("keeps no request when the letter cannot leave", async () => {
+      const ximena = await enter();
+      shop.resend.failNextTo(EMAIL);
+      await expect(ximena.erasure("POST")).rejects.toMatchObject({ status: 500 });
+      expect(await ximena.erasure("GET")).toBeNull();
+    });
+
     it("waits for the day, and for the Parcel", async () => {
       const order = await buy();
-      const customerId = await enter();
-      const early = await ask(customerId, new Date(Date.now() + 60_000));
+      const early = await ask(await enter(), new Date(Date.now() + 60_000));
       await forget(getContainer());
       expect(await stateOf(early.id)).toBe("waiting");
 

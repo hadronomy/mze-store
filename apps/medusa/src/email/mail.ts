@@ -2,6 +2,7 @@ import type { MedusaContainer, NotificationDTO } from "@medusajs/framework/types
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { readInvoice } from "~/invoice/read";
+import type { writeErasureStopped } from "./erasure";
 import { writeInvoice } from "./invoice";
 import { writeOnItsWay } from "./on-its-way";
 import { readOrder } from "./order";
@@ -133,6 +134,22 @@ export const addressed = ({ kind, ...message }: Mail, { type, id }: Subject, ear
   idempotency_key: [kind, id, ...(earlier > 0 ? [earlier + 1] : [])].join(":"),
   ...message,
   attachments: [...message.attachments],
+});
+
+/** A letter about an Erasure Request, as Medusa keeps it. Each request has one of each kind. */
+export const aboutErasure = (
+  kind: "erasure-asked" | "erasure-stopped" | "erasure-done",
+  requestId: string,
+  { to, content, attachments }: { readonly to: string } & ReturnType<typeof writeErasureStopped>,
+) => ({
+  channel: "email",
+  template: kind,
+  resource_id: requestId,
+  resource_type: "erasure",
+  idempotency_key: `${kind}:${requestId}`,
+  to,
+  content,
+  attachments: [...attachments],
 });
 
 /** Every email about some subjects, the newest first. */
