@@ -11,15 +11,15 @@ import type { OdooModuleService } from "~/modules/odoo";
 import type { Contact } from "~/modules/odoo/service";
 import { readOrderProblems } from "~/orders/problems";
 import type { OrderProblem } from "~/orders/problems";
-import { readShortages, titleOf } from "~/stock/shortages";
+import { readShortages } from "~/stock/shortages";
 import type { Shortage } from "~/stock/shortages";
 import { CHECK_EVERY_MS } from "./schedule";
 
 const HOUR_MS = 60 * 60 * 1000;
 
 /** The clock of the shop, because the people who read this stand under it. */
-const time = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
+const time = new Intl.DateTimeFormat("es-ES", {
+  dateStyle: "long",
   timeStyle: "short",
   timeZone: "Atlantic/Canary",
 });
@@ -27,15 +27,15 @@ const time = new Intl.DateTimeFormat("en", {
 /** What each problem means, and how long it lasts before it is worth an email. */
 const PROBLEM = {
   silent: {
-    title: "Odoo does not answer",
+    title: "Odoo no responde",
     advice:
-      "The shop sells on with what it knows, and asks again and again. After 15 minutes it stops to sell what has only a few pieces left. When Odoo comes back, you have nothing to do.",
+      "No tienes que hacer nada. La tienda en línea sigue vendiendo y vuelve a preguntar a Odoo. A los 15 minutos deja de vender lo que tiene pocas unidades, y cuando Odoo responde lo vuelve a vender.",
     emailAfterMs: HOUR_MS,
   },
   stuck: {
-    title: "The shop cannot follow Odoo",
+    title: "El catálogo no se actualiza desde Odoo",
     advice:
-      "The shop sells on with what it knows, but this does not pass with no help. Somebody must correct it.",
+      "Alguien tiene que corregir el error. Mientras tanto, la tienda en línea sigue vendiendo con los datos que ya tiene.",
     // Until the second check, a restart in the middle of the first one can be the cause.
     emailAfterMs: CHECK_EVERY_MS / 2,
   },
@@ -89,12 +89,12 @@ export const alertsAbout = (
       ? emails(id, operators, {
           subject: title,
           paragraphs: [
-            `${title} since ${time.format(since)}.`,
+            `${title} desde el ${time.format(since)}.`,
             advice,
-            `The latest check said: “${reason ?? ""}”`,
+            ...(reason ? [`Última comprobación: «${reason}»`] : []),
           ],
           link: {
-            name: "Open Odoo in the admin",
+            name: "Abrir la página de Odoo",
             href: new URL("/app/settings/odoo", ENV.MEDUSA_URL).href,
           },
         })
@@ -107,50 +107,92 @@ export const alertsAboutShortage = (
   shortage: Shortage,
   operators: ReadonlyArray<Operator>,
 ): ReadonlyArray<Alert> => {
-  const title = titleOf(shortage);
+  const { orderNumber, product, needs, has } = shortage;
+  const title = `Faltan unidades para el pedido ${orderNumber}`;
   const key = `shortage:${shortage.id}`;
-  const advice = "Find the missing pieces, or cancel the Order and give the money back.";
+  const missing = `${product}: el pedido necesita ${needs} y en la tienda hay ${has}.`;
 
   return [
-    bell(key, title, advice),
+    bell(key, title, missing),
     ...emails(key, operators, {
       subject: title,
       paragraphs: [
-        `${title}. The shop sold them to somebody else at nearly the same moment.`,
-        advice,
+        `${missing} Se vendió en la tienda casi al mismo tiempo.`,
+        "Busca las unidades que faltan. Si no las encuentras, cancela el pedido y devuelve el dinero.",
       ],
       link: {
-        name: `Open Order ${shortage.orderNumber}`,
+        name: `Abrir el pedido ${orderNumber}`,
         href: new URL(`/app/orders/${shortage.orderId}`, ENV.MEDUSA_URL).href,
       },
     }),
   ];
 };
 
+const REFUSED = {
+  order: "el pedido",
+  parcel: "un paquete del pedido",
+  cancellation: "la cancelación del pedido",
+  refund: "el reembolso del pedido",
+} as const satisfies Record<OrderProblem["kind"], string>;
+
+/** What each problem of an Order is called, and what a person can do about it. */
+const ORDER_PROBLEM = {
+  refused: {
+    title: ({ kind, orderNumber }) => `Odoo rechazó ${REFUSED[kind]} ${orderNumber}`,
+    advice:
+      "Corrige el problema en Odoo o en la tienda. Después, abre el pedido y pulsa «Try again».",
+  },
+  late: {
+    title: ({ count, orderNumber }) =>
+      count === 1
+        ? `El pedido ${orderNumber} sigue sin llegar a Odoo`
+        : `${count} pedidos siguen sin llegar a Odoo`,
+    advice:
+      "Revisa en Odoo qué lo impide. La tienda vuelve a intentarlo cada pocos minutos, y Odoo responde a todo lo demás.",
+  },
+  undelivered: {
+    title: ({ count, orderNumber }) =>
+      count === 1
+        ? `La factura del pedido ${orderNumber} no le llegó al cliente`
+        : `${count} facturas no llegaron a sus clientes`,
+    advice:
+      "Revisa la dirección de correo electrónico del pedido. La tienda vuelve a intentarlo con la dirección que tenga en ese momento.",
+  },
+} as const satisfies Record<
+  OrderProblem["what"],
+  { readonly title: (problem: OrderProblem) => string; readonly advice: string }
+>;
+
 /** Somebody paid, and has no Invoice. That cannot wait for the next look at the admin. */
 export const alertsAboutOrder = (
-  { key, title, reason, advice, orderId, orderNumber }: OrderProblem,
+  problem: OrderProblem,
   operators: ReadonlyArray<Operator>,
-): ReadonlyArray<Alert> => [
-  bell(key, title, reason || advice),
-  ...emails(key, operators, {
-    subject: title,
-    paragraphs: [`${title}.`, ...(reason ? [`The latest try said: “${reason}”`] : []), advice],
-    link: {
-      name: `Open Order ${orderNumber}`,
-      href: new URL(`/app/orders/${orderId}`, ENV.MEDUSA_URL).href,
-    },
-  }),
-];
+): ReadonlyArray<Alert> => {
+  const { key, what, reason, orderId, orderNumber } = problem;
+  const { title: titleOf, advice } = ORDER_PROBLEM[what];
+  const title = titleOf(problem);
+
+  return [
+    bell(key, title, reason || advice),
+    ...emails(key, operators, {
+      subject: title,
+      paragraphs: [`${title}.`, ...(reason ? [`Último intento: «${reason}»`] : []), advice],
+      link: {
+        name: `Abrir el pedido ${orderNumber}`,
+        href: new URL(`/app/orders/${orderId}`, ENV.MEDUSA_URL).href,
+      },
+    }),
+  ];
+};
 
 /** Odoo is silent, and more Variants just left the shop. One bell for each silence is enough. */
 export const alertAboutBlindness = (stoppedCount: number, readAt: Date): Alert =>
   bell(
     `blind:${readAt.toISOString()}`,
     stoppedCount === 1
-      ? "1 Variant with few pieces left is not for sale"
-      : `${stoppedCount} Variants with few pieces left are not for sale`,
-    "Odoo does not say what the till sells, so the last pieces can be gone. They come back alone when Odoo answers.",
+      ? "1 variante con pocas unidades no está a la venta"
+      : `${stoppedCount} variantes con pocas unidades no están a la venta`,
+    "Odoo no dice qué se vende en la caja, y puede que ya no queden. Vuelven solas cuando Odoo responde.",
   );
 
 /** An automatic import has nobody who looks at its result, so the bell tells what it left for an Operator. */
@@ -165,8 +207,8 @@ export const alertsAfter = (
     : [
         bell(
           importId,
-          waiting === 1 ? "1 change waits for you" : `${waiting} changes wait for you`,
-          "Odoo asks for something that the shop does not do alone. Look at it in Products > Catalog.",
+          waiting === 1 ? "1 cambio espera tu revisión" : `${waiting} cambios esperan tu revisión`,
+          "Odoo pide algo que la tienda no hace sin ti. Míralo en Products > Catalog.",
         ),
       ];
 };

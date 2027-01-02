@@ -69,10 +69,12 @@ medusaIntegrationTestRunner({
 
       const { subject, text, html } = await shop.emailAbout("home@example.com", "va de camino");
       expect(subject).toBe(`Tu pedido ${order.display_id} va de camino`);
-      expect(text).toContain("Tu pedido va de camino.\nAcaba de salir de la tienda.");
+      expect(text).toContain("Ya va de camino\nTu pedido ya salió de la tienda.");
       expect(text).toContain("Seguir el envío: https://carrier.example/ES123");
       expect(text).toContain("Jabón de aloe vera, 100 g · 2 unidades");
-      expect(text).toContain("Va a\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife");
+      expect(text).toContain(
+        "Dirección de entrega\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife",
+      );
       expect(html).toContain('href="https://carrier.example/ES123"');
       expect(shop.resend.filesFor("home@example.com")).toContain("bloom.png");
     });
@@ -81,8 +83,9 @@ medusaIntegrationTestRunner({
       const order = await shop.buy("part@example.com", IN_TENERIFE, "Envío a domicilio", 3);
       await ship(order, await prepare(order));
 
-      const { text, html } = await shop.emailAbout("part@example.com", "va de camino");
-      expect(text).toContain("Este paquete lleva una parte de tu pedido.");
+      const { subject, text, html } = await shop.emailAbout("part@example.com", "va de camino");
+      expect(subject).toBe(`Una parte de tu pedido ${order.display_id} va de camino`);
+      expect(text).toContain("Una parte de tu pedido ya salió de la tienda.");
       expect(text).toContain("Jabón de aloe vera, 100 g\n");
       expect(html).not.toContain("Seguir el envío");
     });
@@ -95,7 +98,7 @@ medusaIntegrationTestRunner({
       expect(subject).toBe(`Tu pedido ${order.display_id} te espera en la tienda`);
       expect(text).toContain(`Pedido ${order.display_id}`);
       expect(text).toContain(
-        "Recógelo en\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
+        "Recogida en la tienda\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
       );
       expect(shop.resend.filesFor("pickup@example.com")).toContain("code.png");
     });

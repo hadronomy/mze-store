@@ -271,7 +271,7 @@ export interface Note {
 
 /** The same in every email: a reply reaches a person. */
 export const HELP: Note = {
-  title: "¿Algo no está bien?",
+  title: "¿Necesitas ayuda?",
   lines: ["Responde a este correo.", "Lo lee una persona de la tienda."],
 };
 
@@ -332,7 +332,7 @@ const Page = ({ subject, flower, title, lead, legal, children }: Letter) => (
             <Table style={{ maxWidth: 600 }}>
               <tr>
                 <td align="center" style={text(20, 28, { color: emailColor.leafDeep })}>
-                  <Picture of={flower} alt="MIZONA ECOLÓGICA" />
+                  <Picture of={flower} alt="" />
                 </td>
               </tr>
               <tr>

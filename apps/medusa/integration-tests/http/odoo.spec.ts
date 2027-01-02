@@ -192,7 +192,7 @@ medusaIntegrationTestRunner({
       it("rings once for a problem, and writes one email when it lasts", async () => {
         odoo.refusesKey = true;
         await settledAlerts();
-        expect(await bells()).toEqual(["The shop cannot follow Odoo"]);
+        expect(await bells()).toEqual(["El catálogo no se actualiza desde Odoo"]);
         expect(await resend.inboxOf("marta@mze.store")).toHaveLength(0);
 
         await lastFor(5 * 60 * 1000);
@@ -201,7 +201,7 @@ medusaIntegrationTestRunner({
         expect(await bells()).toHaveLength(1);
         expect(await resend.inboxOf("marta@mze.store")).toMatchObject([
           {
-            subject: "The shop cannot follow Odoo",
+            subject: "El catálogo no se actualiza desde Odoo",
             text: expect.stringContaining("Odoo rejected the Service User API key."),
           },
         ]);
@@ -226,7 +226,7 @@ medusaIntegrationTestRunner({
         odoo.items = costs("1.00");
         await settledAlerts();
         await settledAlerts();
-        expect(await bells()).toEqual(["1 change waits for you"]);
+        expect(await bells()).toEqual(["1 cambio espera tu revisión"]);
       });
     });
 

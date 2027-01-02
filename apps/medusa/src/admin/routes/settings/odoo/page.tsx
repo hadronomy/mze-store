@@ -12,7 +12,13 @@ import { Tasks } from "../../../components/tasks";
 import type { Task } from "../../../components/tasks";
 import { overview, useCatalogImports } from "../../../lib/catalog";
 import { formatMoment, formatSince, plural } from "../../../lib/format";
-import { answerOf, isFollowing, useOdoo, useSwitchAutomatic } from "../../../lib/odoo";
+import {
+  answerOf,
+  isFollowing,
+  orderProblemOf,
+  useOdoo,
+  useSwitchAutomatic,
+} from "../../../lib/odoo";
 import { Only } from "../../../components/only";
 
 const LABEL = "Odoo";
@@ -206,8 +212,8 @@ const tasksOf = (
   { status, stock, orders, tax_gaps: gaps }: OdooResponse,
   waiting: OverviewResponse | undefined,
 ): ReadonlyArray<Task> => [
-  ...stock.shortages.map(({ order_id, title }) => ({
-    title,
+  ...stock.shortages.map(({ order_id, order_number, product, needs, has }) => ({
+    title: `Order ${order_number} needs ${needs} ${product}, and the shop has ${has}`,
     why: "The shop sold the same piece twice. Find one more, or cancel the Order and give the money back.",
     action: (
       <Button size="small" variant="secondary" className={PRESS} asChild>
@@ -215,9 +221,9 @@ const tasksOf = (
       </Button>
     ),
   })),
-  ...orders.problems.map(({ order_id, title, reason }) => ({
-    title,
-    why: reason,
+  ...orders.problems.map(({ order_id, ...problem }) => ({
+    title: orderProblemOf(problem),
+    why: problem.reason,
     action: (
       <Button size="small" variant="secondary" className={PRESS} asChild>
         <Link to={`/orders/${order_id}`}>Open Order</Link>

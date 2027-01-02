@@ -18,15 +18,15 @@ export async function writeInvoice(invoice: Invoice) {
   const { issuedOn, kind, number, orderNumber, payments } = invoice;
   const total = MONEY.format(Number(invoice.total));
   const isRefund = kind === "credit_note";
-  const title = isRefund ? `Te devolvemos ${total}.` : "Tu factura.";
+  const title = isRefund ? `Te devolvemos ${total}` : "Tu factura";
   const lead = isRefund
-    ? "Tu banco puede tardar unos días en mostrarlo. La factura de la devolución va adjunta."
-    : "Va adjunta en PDF. No tienes que imprimirla.";
+    ? "El dinero puede tardar unos días en aparecer. Te adjuntamos la factura rectificativa en PDF."
+    : "Te la adjuntamos en PDF. No tienes que imprimirla.";
   const facts = [
     { name: "Pedido", value: orderNumber },
     { name: titleOf(invoice), value: number },
     { name: "Fecha", value: DAY.format(new Date(issuedOn)) },
-    { name: "Total", value: total },
+    { name: isRefund ? "Importe" : "Total", value: total },
   ];
   const way: Note = {
     title: isRefund ? "El dinero vuelve a" : "Pagado con",
@@ -35,7 +35,7 @@ export async function writeInvoice(invoice: Invoice) {
   const letter = writeLetter(
     {
       subject: isRefund
-        ? `Devolución de ${total} de tu pedido ${orderNumber}`
+        ? `Reembolso de ${total} de tu pedido ${orderNumber}`
         : `Factura de tu pedido ${orderNumber}`,
       flower: drawings.bloom,
       title,

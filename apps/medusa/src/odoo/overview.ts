@@ -18,7 +18,7 @@ import type { OdooModuleService } from "~/modules/odoo";
 import type { Contact } from "~/modules/odoo/service";
 import { numbersOf, readOrderProblems } from "~/orders/problems";
 import { isBlind } from "~/stock/reading";
-import { readShortages, titleOf } from "~/stock/shortages";
+import { readShortages } from "~/stock/shortages";
 import { CHECK_EVERY_MS, nextCheckAfter } from "./schedule";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -89,7 +89,10 @@ async function describeStock(container: MedusaContainer, now: Date): Promise<Sto
     shortages: shortages.map((shortage) => ({
       id: shortage.id,
       order_id: shortage.orderId,
-      title: titleOf(shortage),
+      order_number: shortage.orderNumber,
+      product: shortage.product,
+      needs: shortage.needs,
+      has: shortage.has,
     })),
   };
 }
@@ -111,7 +114,14 @@ async function describeOrders(container: MedusaContainer, now: Date): Promise<Or
         }
       : null,
     waiting_count: new Set(waiting.map(({ order_id: id }) => id)).size,
-    problems: problems.map(({ orderId, title, reason }) => ({ order_id: orderId, title, reason })),
+    problems: problems.map(({ orderId, orderNumber, what, kind, count, reason }) => ({
+      order_id: orderId,
+      order_number: orderNumber,
+      what,
+      kind,
+      count,
+      reason,
+    })),
   };
 }
 

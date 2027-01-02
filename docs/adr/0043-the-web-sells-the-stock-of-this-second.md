@@ -85,7 +85,7 @@ or fewer leaves the sale until Odoo answers. Plenty stays for sale: the till doe
 An Order can still need a piece that is gone: the till sold it in the same second, or
 somebody broke it. After each reading, Medusa compares the Reservations of all Orders
 with what Odoo has, the oldest Order first. The bell and an email tell every Operator at
-once: “Order 482913 needs 1 Rose water, and the shop has 0”. The piece that stays for the
+once that pieces are missing for the Order, and how many. The piece that stays for the
 till counts as one that the shop has.
 
 ## Considered options

@@ -43,7 +43,7 @@ medusaIntegrationTestRunner({
         ].join("\n"),
       );
       expect(text).toContain(
-        "Lo enviamos a\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife",
+        "Dirección de entrega\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife",
       );
       expect(html).toContain("26,35 €");
       expect(html).toContain('src="cid:bud"');
@@ -72,7 +72,7 @@ medusaIntegrationTestRunner({
       const { text } = await firstEmailOf("pickup@example.com");
       expect(text).toContain("Recogida en la tienda: Gratis");
       expect(text).toContain(
-        "Lo recoges en\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
+        "Recogida en la tienda\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
       );
     });
 

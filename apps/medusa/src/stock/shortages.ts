@@ -14,10 +14,6 @@ const Shortage = z.object({
 });
 export type Shortage = Readonly<z.infer<typeof Shortage>>;
 
-/** “Order 482913 needs 1 Rose water, and the shop has 0” */
-export const titleOf = ({ orderNumber, needs, product, has }: Shortage): string =>
-  `Order ${orderNumber} needs ${needs} ${product}, and the shop has ${has}`;
-
 /**
  * The Orders that the shop cannot fill with what the latest Stock Reading counted.
  *
