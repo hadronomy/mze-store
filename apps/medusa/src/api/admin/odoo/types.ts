@@ -56,7 +56,10 @@ export interface StockStatus {
   readonly shortages: ReadonlyArray<{
     readonly id: string;
     readonly order_id: string;
-    readonly title: string;
+    readonly order_number: number;
+    readonly product: string;
+    readonly needs: number;
+    readonly has: number;
   }>;
 }
 
@@ -68,7 +71,12 @@ export interface OrdersStatus {
   /** What Medusa cannot finish alone. */
   readonly problems: ReadonlyArray<{
     readonly order_id: string;
-    readonly title: string;
+    readonly order_number: number;
+    /** Refused by Odoo, without an answer for too long, or with an Invoice that reached nobody. */
+    readonly what: "refused" | "late" | "undelivered";
+    readonly kind: "order" | "parcel" | "cancellation" | "refund";
+    /** How many have the same problem. */
+    readonly count: number;
     readonly reason: string;
   }>;
 }

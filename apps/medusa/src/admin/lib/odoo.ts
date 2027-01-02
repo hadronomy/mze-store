@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { OdooResponse } from "../../api/admin/odoo/types";
+import type { OdooResponse, OrdersStatus } from "../../api/admin/odoo/types";
 import type { CatalogImports } from "./catalog";
 import { sdk } from "./client";
 import { formatDistance, formatSince } from "./format";
@@ -135,5 +135,36 @@ export function answerOf(
         title: "The shop cannot follow Odoo",
         text: `${formatSince(status.since)}. The shop sells on with what it knows.`,
       };
+  }
+}
+
+const REFUSED = {
+  order: "Order",
+  parcel: "a Parcel of Order",
+  cancellation: "the cancellation of Order",
+  refund: "the refund of Order",
+} as const satisfies Record<OrdersStatus["problems"][number]["kind"], string>;
+
+/** What is wrong between an Order and Odoo, in one line. */
+export function orderProblemOf({
+  what,
+  kind,
+  count,
+  order_number: number,
+}: Omit<OrdersStatus["problems"][number], "order_id">): string {
+  switch (what) {
+    case "refused": {
+      return `Odoo refused ${REFUSED[kind]} ${number}`;
+    }
+    case "late": {
+      return count === 1
+        ? `Order ${number} still waits for Odoo`
+        : `${count} Orders still wait for Odoo`;
+    }
+    case "undelivered": {
+      return count === 1
+        ? `The Invoice of Order ${number} did not reach the Shopper`
+        : `${count} Invoices did not reach their Shoppers`;
+    }
   }
 }

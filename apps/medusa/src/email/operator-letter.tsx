@@ -11,7 +11,7 @@ interface OperatorLetter {
 export const writeToOperator = ({ subject, paragraphs, link }: OperatorLetter) => ({
   subject,
   html: `<!doctype html>${renderToStaticMarkup(
-    <html lang="en">
+    <html lang="es">
       <body
         style={{
           margin: 0,

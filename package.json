@@ -25,6 +25,7 @@
       "@medusajs/js-sdk": "2.25.8",
       "@medusajs/medusa": "2.25.8",
       "@medusajs/test-utils": "2.25.8",
+      "@resvg/resvg-js": "2.6.2",
       "@simplewebauthn/server": "13.3.3",
       "@swc/core": "1.16.32",
       "@tanstack/react-form": "^1.33.6",

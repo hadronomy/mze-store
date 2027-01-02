@@ -28,8 +28,8 @@ export function writeConfirmation({
 }: Order) {
   const money = new Intl.NumberFormat("es-ES", { style: "currency", currency });
   const isPickup = delivery.shop !== undefined;
-  const title = `Gracias, ${firstName}.`;
-  const lead = `Ya estamos preparando tu pedido. Te escribimos otra vez cuando ${
+  const title = `Gracias, ${firstName}`;
+  const lead = `Tu pedido está confirmado. Te escribiremos cuando ${
     isPickup ? "puedas recogerlo" : "salga de la tienda"
   }.`;
   const steps: Steps = [
@@ -49,10 +49,10 @@ export function writeConfirmation({
     }`,
   };
   const where: Note = {
-    title: isPickup ? "Lo recoges en" : "Lo enviamos a",
+    title: isPickup ? "Recogida en la tienda" : "Dirección de entrega",
     lines: delivery.shop ?? home,
   };
-  const legal = "Este mensaje confirma tu pedido. No es una factura.";
+  const legal = "Este correo no es una factura.";
 
   return writeLetter(
     {

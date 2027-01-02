@@ -43,7 +43,7 @@ medusaIntegrationTestRunner({
         ].join("\n"),
       );
       expect(text).toContain(
-        "Lo enviamos a\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife",
+        "Dirección de entrega\nCarmen Pérez\nCalle Ejemplo 12\n38001 Santa Cruz de Tenerife",
       );
       expect(html).toContain("26,35 €");
       expect(html).toContain('src="cid:bud"');
@@ -72,7 +72,7 @@ medusaIntegrationTestRunner({
       const { text } = await firstEmailOf("pickup@example.com");
       expect(text).toContain("Recogida en la tienda: Gratis");
       expect(text).toContain(
-        "Lo recoges en\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
+        "Recogida en la tienda\nMIZONA ECOLÓGICA\nCalle de la Tienda 3\n38201 La Laguna",
       );
     });
 
@@ -83,7 +83,7 @@ medusaIntegrationTestRunner({
     });
 
     it("tries again when Resend is down, and never sends a second email", async () => {
-      shop.resend.failNext(1);
+      shop.resend.failNextTo("again@example.com");
       const { id } = await shop.buy("again@example.com", IN_TENERIFE, "Envío a domicilio");
       await firstEmailOf("again@example.com");
 
@@ -120,7 +120,7 @@ medusaIntegrationTestRunner({
       await firstEmailOf("clicks@example.com");
       const path = `/admin/orders/${id}/emails`;
 
-      shop.resend.failNext(1);
+      shop.resend.failNextTo("clicks@example.com");
       const { data } = await api.post(path, { about: id }, operator);
       expect(data.emails[0]).toMatchObject({ state: "failed" });
       await until(async () => (await api.get(path, operator)).data.emails[0].state === "sent");

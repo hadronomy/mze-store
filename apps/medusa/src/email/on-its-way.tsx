@@ -18,21 +18,20 @@ const FOLLOW = "Seguir el envío";
 
 /** Tells a Shopper that a parcel left the shop. */
 export function writeOnItsWay({ order, shippedAt, lines, isWholeOrder, trackingUrl }: Parcel) {
-  const title = "Tu pedido va de\u00a0camino.";
-  const lead = isWholeOrder
-    ? "Acaba de salir de la tienda."
-    : "Este paquete lleva una parte de tu pedido. Acaba de salir de la tienda.";
+  const title = "Ya va de camino";
+  const what = isWholeOrder ? "Tu pedido" : "Una parte de tu pedido";
+  const lead = `${what} ya salió de la tienda.`;
   const steps: Steps = [
     { name: "Preparando", day: order.placedAt },
     { name: "En camino", day: shippedAt },
     { name: "Entregado", day: undefined },
   ];
   const items = lines.map(inWords);
-  const where: Note = { title: "Va a", lines: order.home };
+  const where: Note = { title: "Dirección de entrega", lines: order.home };
 
   return writeLetter(
     {
-      subject: `Tu pedido ${order.number} va de camino`,
+      subject: `${what} ${order.number} va de camino`,
       flower: drawings.bloom,
       title,
       lead,

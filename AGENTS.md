@@ -108,6 +108,7 @@ development-server, or application-build scripts to cached task definitions.
 ## Further guidance
 
 - Read [`docs/agents/domain.md`](./docs/agents/domain.md) for the domain map.
+- Read [`docs/spanish.md`](./docs/spanish.md) before you write a word that a customer reads.
 - Read [`docs/agents/issue-tracker.md`](./docs/agents/issue-tracker.md) before
   you create or update an issue.
 - Keep generated files and local environment files out of commits.

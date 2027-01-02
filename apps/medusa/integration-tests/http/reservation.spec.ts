@@ -153,10 +153,7 @@ medusaIntegrationTestRunner({
         email: "marta@mze.store",
         password: "supersecret",
       });
-      const shortages = async () =>
-        (await api.get("/admin/odoo", operator)).data.stock.shortages.map(
-          ({ title }: { title: string }) => title,
-        );
+      const shortages = async () => (await api.get("/admin/odoo", operator)).data.stock.shortages;
       await odooHas(5);
       await buy((await fill()).id);
       const result = await buy((await fill(2)).id);
@@ -168,8 +165,10 @@ medusaIntegrationTestRunner({
       expect(await shortages()).toEqual([]);
 
       await odooHas(2);
-      const title = `Order ${number} needs 2 Jabón de aloe vera, and the shop has 1`;
-      expect(await shortages()).toEqual([title]);
+      expect(await shortages()).toMatchObject([
+        { order_number: number, product: "Jabón de aloe vera", needs: 2, has: 1 },
+      ]);
+      const title = `Faltan unidades para el pedido ${number}`;
       await odooHas(1);
       const bells = await api.get("/admin/notifications?channel=feed", operator);
       expect(bells.data.notifications.map(({ data }: { data: object }) => data)).toEqual([

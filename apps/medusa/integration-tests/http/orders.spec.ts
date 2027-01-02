@@ -360,7 +360,7 @@ medusaIntegrationTestRunner({
     const invoicesIn = async (address: string) =>
       (await resend.inboxOf(address))
         .map(({ subject }) => subject)
-        .filter((subject) => /^(Factura|Devolución)/.test(subject));
+        .filter((subject) => /^(Factura|Reembolso)/.test(subject));
 
     it("sends the Shopper the Invoice and each credit note, with the document inside", async () => {
       const order = await buy(2);
@@ -370,8 +370,8 @@ medusaIntegrationTestRunner({
       await delivered((await recordOf(order.id, "refund", "accepted")).id);
 
       expect((await invoicesIn("carmen@example.com")).toSorted()).toEqual([
-        `Devolución de 5,00\u00a0€ de tu pedido ${order.display_id}`,
         `Factura de tu pedido ${order.display_id}`,
+        `Reembolso de 5,00\u00a0€ de tu pedido ${order.display_id}`,
       ]);
       expect(resend.filesFor("carmen@example.com")).toEqual(
         expect.arrayContaining([
@@ -398,7 +398,7 @@ medusaIntegrationTestRunner({
       await until(async () => (await records().retrieveSyncRecord(id)).tries > 0);
       await until(async () => (await resend.inboxOf("carmen@example.com")).length === 1);
       odoo.sales.isDown = false;
-      resend.failNext(1);
+      resend.failNextTo("carmen@example.com");
       await again(id);
       expect(await records().retrieveSyncRecord(id)).toMatchObject({
         state: "accepted",
@@ -429,13 +429,20 @@ medusaIntegrationTestRunner({
       odoo.sales.refusal = { code: "tax_differs", message: "Odoo has 0 % here." };
       const order = await buy();
       const refused = await recordOf(order.id, "order", "refused");
-      const title = `Odoo refused Order ${order.display_id}`;
+      const title = `Odoo rechazó el pedido ${order.display_id}`;
       await until(async () => (await resend.inboxOf("marta@mze.store")).length > 0);
       await followOrdersWorkflow(getContainer()).run({ input: {} });
 
       expect(await resend.inboxOf("marta@mze.store")).toMatchObject([{ subject: title }]);
       expect(await problems()).toEqual([
-        { order_id: order.id, title, reason: "Odoo has 0 % here." },
+        {
+          order_id: order.id,
+          order_number: order.display_id,
+          what: "refused",
+          kind: "order",
+          count: 1,
+          reason: "Odoo has 0 % here.",
+        },
       ]);
 
       const path = `/admin/orders/${order.id}/odoo`;
@@ -464,16 +471,16 @@ medusaIntegrationTestRunner({
 
       await records().updateSyncRecords({ id, happened_at: anHourAgo });
       expect(await problems()).toMatchObject([
-        { title: `Order ${order.display_id} still waits for Odoo` },
+        { what: "late", count: 1, order_number: order.display_id },
       ]);
 
       odoo.sales.isDown = false;
-      resend.failNext(1);
+      resend.failNextTo("carmen@example.com");
       await again(id);
       expect(await problems()).toEqual([]);
       await records().updateSyncRecords({ id, accepted_at: anHourAgo });
       expect(await problems()).toMatchObject([
-        { title: `The Invoice of Order ${order.display_id} did not reach the Shopper` },
+        { what: "undelivered", count: 1, order_number: order.display_id },
       ]);
       await again(id);
       expect(await problems()).toEqual([]);

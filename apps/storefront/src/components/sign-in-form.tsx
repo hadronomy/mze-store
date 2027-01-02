@@ -14,8 +14,8 @@ const refusals = new Map([
   ["INVALID_OTP", "El código no es correcto."],
   ["OTP_EXPIRED", "El código ya no vale. Pide otro."],
   ["TOO_MANY_ATTEMPTS", "Demasiados intentos. Pide otro código."],
-  ["CHALLENGE_NOT_FOUND", "Ha pasado mucho tiempo. Elige tu passkey otra vez."],
-  ["PASSKEY_NOT_FOUND", "Esta passkey ya no vale aquí. Entra con un código."],
+  ["CHALLENGE_NOT_FOUND", "Ha pasado mucho tiempo. Elige tu llave de acceso otra vez."],
+  ["PASSKEY_NOT_FOUND", "Esta llave de acceso ya no vale aquí. Entra con un código."],
   ["TOO_MANY_CODES", "Ya te hemos enviado varios códigos. Espera una hora para pedir otro."],
 ]);
 
@@ -178,7 +178,7 @@ function OfferPasskey({ onDone }: OfferPasskeyProps) {
         este dispositivo.
       </p>
       <Button className="w-full" onClick={() => void save()}>
-        Guardar una passkey
+        Guardar una llave de acceso
       </Button>
       <Button variant="link" onClick={() => void onDone()}>
         Ahora no

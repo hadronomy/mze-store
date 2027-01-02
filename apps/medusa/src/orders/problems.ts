@@ -15,17 +15,14 @@ export interface OrderProblem {
   /** The Order, or the oldest one of them. */
   readonly orderId: string;
   readonly orderNumber: number;
-  readonly title: string;
+  /** Refused by Odoo, without an answer for too long, or with an Invoice that reached nobody. */
+  readonly what: "refused" | "late" | "undelivered";
+  /** What Medusa sent: the Order, or something that came after it. */
+  readonly kind: Sync["kind"];
+  /** How many have the same problem. */
+  readonly count: number;
   readonly reason: string;
-  readonly advice: string;
 }
-
-const REFUSED = {
-  order: "Order",
-  parcel: "a Parcel of Order",
-  cancellation: "the cancellation of Order",
-  refund: "the refund of Order",
-} as const satisfies Record<Sync["kind"], string>;
 
 const Orders = z.array(z.object({ id: z.string(), display_id: z.coerce.number() }));
 
@@ -80,48 +77,21 @@ export async function readOrderProblems(
     container,
     [...refused, ...late, ...undelivered].map(({ order_id: id }) => id),
   );
-  const about = (record: Sync) => ({
+  const problem = (what: OrderProblem["what"], record: Sync, count = 1): OrderProblem => ({
+    key: `${what}:${record.id}`,
     orderId: record.order_id,
     orderNumber: numbers.get(record.order_id) ?? 0,
+    what,
+    kind: record.kind,
+    count,
     reason: record.reason ?? "",
   });
   const [latest] = late;
   const [unsent] = undelivered;
 
   return [
-    ...refused.map((record) => ({
-      ...about(record),
-      key: `refused:${record.id}`,
-      title: `Odoo refused ${REFUSED[record.kind]} ${numbers.get(record.order_id) ?? ""}`,
-      advice: "Correct it in Odoo or in the shop. Then press “Try again” on the page of the Order.",
-    })),
-    ...(latest
-      ? [
-          {
-            ...about(latest),
-            key: `late:${latest.id}`,
-            title:
-              countOrders(late) === 1
-                ? `Order ${numbers.get(latest.order_id) ?? ""} still waits for Odoo`
-                : `${countOrders(late)} Orders still wait for Odoo`,
-            advice:
-              "Medusa tries again each few minutes. The rest of Odoo answers, so somebody must look at it there.",
-          },
-        ]
-      : []),
-    ...(unsent
-      ? [
-          {
-            ...about(unsent),
-            key: `undelivered:${unsent.id}`,
-            title:
-              undelivered.length === 1
-                ? `The Invoice of Order ${numbers.get(unsent.order_id) ?? ""} did not reach the Shopper`
-                : `${undelivered.length} Invoices did not reach their Shoppers`,
-            advice:
-              "Look at the email address of the Order. Medusa tries again, and uses the address that is there then.",
-          },
-        ]
-      : []),
+    ...refused.map((record) => problem("refused", record)),
+    ...(latest ? [problem("late", latest, countOrders(late))] : []),
+    ...(unsent ? [problem("undelivered", unsent, undelivered.length)] : []),
   ];
 }

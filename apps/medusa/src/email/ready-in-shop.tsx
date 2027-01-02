@@ -24,8 +24,9 @@ export function writeReadyInShop({
   lines,
   isWholeOrder,
 }: Parcel) {
-  const title = "Ya puedes recogerlo.";
-  const lead = `${isWholeOrder ? "" : "Es una parte de tu pedido. "}Enseña este código en la tienda.`;
+  const title = "Ya puedes recogerlo";
+  const what = isWholeOrder ? "Tu pedido" : "Una parte de tu pedido";
+  const part = isWholeOrder ? "" : "Es una parte de tu pedido. ";
   const code = pickupCode(id);
   const steps: Steps = [
     { name: "Preparando", day: order.placedAt },
@@ -33,19 +34,19 @@ export function writeReadyInShop({
     { name: "Recogido", day: undefined },
   ];
   const items = lines.map(inWords);
-  const where: Note = { title: "Recógelo en", lines: shop };
+  const where: Note = { title: "Recogida en la tienda", lines: shop };
 
   return writeLetter(
     {
-      subject: `Tu pedido ${order.number} te espera en la tienda`,
+      subject: `${what} ${order.number} te espera en la tienda`,
       flower: drawings.bloom,
       title,
-      lead,
+      lead: `${part}Enseña este código QR en la tienda. ¿No\u00a0lo\u00a0ves? Dinos el número de pedido.`,
       children: (
         <>
           <div style={{ height: 6 }} />
-          <Picture of={code} alt={`Código del pedido ${order.number}`} />
-          <OrderNumber number={order.number} />
+          <Picture of={code} alt={"Código QR para recoger este paquete"} />
+          <OrderNumber label="Pedido" number={order.number} />
           <Progress steps={steps} />
           {/* The Shopper reads this on the way, so the place comes before the items. */}
           <Notes notes={[where, HELP]} />
@@ -56,7 +57,7 @@ export function writeReadyInShop({
     },
     [
       // Nobody can scan text, so the number takes the place of the code.
-      `${title}\nDinos este número en la tienda.`,
+      `${title}\n${part}Dinos el número de pedido en la tienda.`,
       `Pedido ${order.number}`,
       plainNote(where),
       plainItems(items),

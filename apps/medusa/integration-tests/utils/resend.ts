@@ -26,17 +26,19 @@ const BASE_URL = process.env["RESEND_BASE_URL"] ?? "";
 
 /** Listens where the client of Medusa sends the emails. See integration-tests/setup.js. */
 export async function startResend() {
-  let failures = 0;
+  let failsFor: string | undefined;
   const sent: Array<z.infer<typeof Sent>> = [];
   const resend = await standInFor("resend", (path, body) => {
-    // Emulate drops the attachments, so the test keeps them.
-    if (path === "/emails" && body) {
-      sent.push(Sent.parse(JSON.parse(body)));
-    }
-    if (failures === 0) {
+    if (path !== "/emails" || !body) {
       return undefined;
     }
-    failures -= 1;
+    const email = Sent.parse(JSON.parse(body));
+    // Emulate drops the attachments, so the test keeps them.
+    sent.push(email);
+    if (email.to !== failsFor) {
+      return undefined;
+    }
+    failsFor = undefined;
 
     return [500, JSON.stringify({ name: "internal_server_error", message: "Resend is down." })];
   });
@@ -57,8 +59,9 @@ export async function startResend() {
   await once(server, "listening");
 
   return {
-    failNext: (times: number) => {
-      failures = times;
+    /** Names an address, because an alert to an Operator can come between two emails of a test. */
+    failNextTo: (address: string) => {
+      failsFor = address;
     },
 
     /** Every email that arrived for one address. */

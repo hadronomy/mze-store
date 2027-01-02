@@ -1,4 +1,5 @@
 import bloomSvg from "#brand/bloom.svg";
+import bloomPng from "#brand/bloom.svg?png=480";
 import markSvg from "#brand/icon.svg";
 import { color } from "./color";
 import type { ColorName } from "./color";
@@ -11,6 +12,13 @@ import { fontStack, textSize } from "./type";
  * the Order leaves the shop.
  */
 export const bloom: string = bloomSvg;
+
+/**
+ * The same drawing as a picture, for a letter that always shows all of it.
+ *
+ * The size is in CSS pixels. The PNG has twice as many, so a line stays sharp on a phone.
+ */
+export const bloomPicture = { png: bloomPng, width: 240, height: 145 } as const;
 
 /** The mark as an SVG. */
 export const mark: string = markSvg;

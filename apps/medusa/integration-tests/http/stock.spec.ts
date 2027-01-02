@@ -166,7 +166,7 @@ medusaIntegrationTestRunner({
       const bells = await api.get("/admin/notifications?channel=feed", operator);
       expect(
         bells.data.notifications.map((bell: { data: { title: string } }) => bell.data.title),
-      ).toContain("1 Variant with few pieces left is not for sale");
+      ).toContain("1 variante con pocas unidades no está a la venta");
 
       await reserve(PLENTY, 9);
       await bring();

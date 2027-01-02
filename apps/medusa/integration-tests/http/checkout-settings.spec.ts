@@ -305,7 +305,7 @@ medusaIntegrationTestRunner({
 
       await shop.buy("hours@example.com", IN_TENERIFE, "Recogida en la tienda");
       expect((await shop.emailAbout("hours@example.com", "pedido")).text).toContain(
-        "Lo recoges en\nMIZONA ECOLÓGICA\nCalle Nueva 8\n38202 La Laguna\nLunes a viernes, 9:30 a 20:00\nSábados, 10:00 a 14:00",
+        "Recogida en la tienda\nMIZONA ECOLÓGICA\nCalle Nueva 8\n38202 La Laguna\nLunes a viernes, 9:30 a 20:00\nSábados, 10:00 a 14:00",
       );
     });
 

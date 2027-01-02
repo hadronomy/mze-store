@@ -74,7 +74,7 @@ test("a code opens a new Account whose email is proven", async () => {
   expect((await askFor("ana@example.com")).status).toBe(200);
   expect(inbox[0]).toMatchObject({
     to: "ana@example.com",
-    subject: `${lastCode()} es tu código de MIZONA ECOLÓGICA`,
+    subject: `${lastCode()} es tu código para entrar en MIZONA ECOLÓGICA`,
   });
   const entered = await enter("ana@example.com", lastCode());
   expect(entered.status).toBe(200);
@@ -216,7 +216,7 @@ test("the proof for commerce lives one minute, and a browser cannot ask for it",
 });
 
 test("an Account moves to a new email with a code from each mailbox", async () => {
-  const { auth, askFor, enter, lastCode, inbox } = shop();
+  const { auth, askFor, enter, lastCode, inbox, post } = shop();
   await askFor("ana@example.com");
   const cookie = cookiesOf(await enter("ana@example.com", lastCode()));
   const act = (path: string, body: Readonly<Record<string, string>>) =>
@@ -229,11 +229,20 @@ test("an Account moves to a new email with a code from each mailbox", async () =
     );
   const newEmail = "ana.perez@example.com";
 
+  // The letter says “somebody is in your Account”, so a stranger cannot make the shop send it.
+  const own = { email: "ana@example.com", type: "email-verification" };
+  const sent = inbox.length;
+  expect((await post("email-otp/send-verification-otp", own)).status).toBe(401);
+  expect((await act("send-verification-otp", { ...own, email: "luis@example.com" })).status).toBe(
+    401,
+  );
+  expect(inbox).toHaveLength(sent);
+
   // Without the mailbox of now, nobody can even ask.
   expect((await act("request-email-change", { newEmail })).ok).toBe(false);
-  await act("send-verification-otp", { email: "ana@example.com", type: "email-verification" });
+  await act("send-verification-otp", own);
   expect(inbox.at(-1)).toMatchObject({ to: "ana@example.com" });
-  expect(inbox.at(-1)?.text).toContain("cambiar de correo");
+  expect(inbox.at(-1)?.text).toContain("Otra persona ha entrado en tu cuenta");
 
   expect((await act("request-email-change", { newEmail, otp: lastCode() })).status).toBe(200);
   expect(inbox.at(-1)).toMatchObject({ to: newEmail });

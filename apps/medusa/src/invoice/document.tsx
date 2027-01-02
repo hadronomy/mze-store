@@ -331,7 +331,9 @@ export function InvoiceDocument({ invoice }: { invoice: Invoice }) {
             />
           ))}
           {isRefund ? (
-            <div style={{ ...QUIET, marginTop: 4 }}>El dinero llega a tu cuenta en pocos días.</div>
+            <div style={{ ...QUIET, marginTop: 4 }}>
+              El dinero puede tardar unos días en aparecer.
+            </div>
           ) : (
             <Sum name="Pendiente" amount={money(pending)} style={{ marginTop: 4 }} />
           )}
