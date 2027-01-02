@@ -25,3 +25,17 @@ export async function refuseEmailByHand(
       : undefined,
   );
 }
+
+/** Refuses the button of Medusa. It hides a Customer, and the name and the email stay in the database. */
+export function refuseDeletionByHand(
+  _req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+): void {
+  next(
+    new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "Nothing was deleted. To forget a person, use Erase on the Personal data card.",
+    ),
+  );
+}

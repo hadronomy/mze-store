@@ -339,6 +339,12 @@ goes to a server: keep two of it offline, in two places. To open a copy, `age --
 A module that keeps a name, an address or an email needs its own place in `src/erasure/places`. The
 test `erasure.spec.ts` searches every column of the database, so it fails until the place is there.
 
+In the admin, the card "Personal data" on a Customer says what the shop knows about that person,
+starts an Erasure or stops it, and downloads a page with everything for a person who asks. The list
+is in Settings, under "Erasures". Medusa's own "Delete" on a Customer is refused, because it only
+hides the row. Three Abilities guard this: "Forget a person", "Export private data", and "Take a
+Sealed Copy, for a judge", which only administrators have at the start.
+
 After you restore a backup, set every Erasure Request that ended since that backup to `waiting`
 again, before the shop opens. The backup still has those people.
 

@@ -16,7 +16,7 @@ import {
   SavePolicySchema,
   UndoPolicySchema,
 } from "~/api/admin/access/schema";
-import { refuseEmailByHand } from "~/api/admin/customers/by-hand";
+import { refuseDeletionByHand, refuseEmailByHand } from "~/api/admin/customers/by-hand";
 import { MoveAccountSchema } from "~/api/admin/customers/[id]/account/schema";
 import { refuseKeyByHand } from "~/api/admin/api-keys/by-hand";
 import {
@@ -48,6 +48,7 @@ export default defineMiddlewares({
     { matcher: "/scim/v2", middlewares: [onlyPocketId] },
     { matcher: "/auth/session", methods: ["POST"], middlewares: [noteSignIn] },
     { matcher: "/admin/customers/:id", methods: ["POST"], middlewares: [refuseEmailByHand] },
+    { matcher: "/admin/customers/:id", methods: ["DELETE"], middlewares: [refuseDeletionByHand] },
     {
       matcher: "/admin/customers/:id/account/move",
       methods: ["POST"],

@@ -86,7 +86,8 @@ interface User {
   readonly last_name?: string | null;
 }
 
-const nameOf = ({ email, first_name, last_name }: User) =>
+/** How the admin calls an Operator. */
+export const nameOf = ({ email, first_name, last_name }: User) =>
   [first_name, last_name].filter(Boolean).join(" ") || email;
 
 const personAccess = (user: User, operator: StoredOperator | undefined): PersonAccess => ({

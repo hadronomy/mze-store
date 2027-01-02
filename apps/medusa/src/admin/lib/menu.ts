@@ -34,6 +34,12 @@ export const MENU = [
   },
   { to: "/settings/odoo", label: "Odoo", isInside: true, request: ["GET", "/admin/odoo"] },
   { to: "/settings/access", label: "Access", isInside: true, request: ["GET", "/admin/access"] },
+  {
+    to: "/settings/erasures",
+    label: "Erasures",
+    isInside: true,
+    request: ["GET", "/admin/erasures"],
+  },
 ] as const satisfies ReadonlyArray<Page & { label: string; isInside?: true }>;
 
 /** Every page that can be closed. A page that is not here is for everybody. */

@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod";
 import { databaseOf, FORGET_ADDRESS, isAddressOfSomebody } from "~/erasure/database";
-import { place } from "~/erasure/place";
+import { dayOf, place } from "~/erasure/place";
+import type { Line } from "~/erasure/place";
 
 const Orders = z.object({
   rows: z.array(
@@ -25,8 +26,8 @@ export const orders = place("orders", {
     Orders.parse(
       await databaseOf(container).raw(
         `select o.display_id as number, o.created_at as bought, o.email,
-           array(select concat_ws(', ', a.first_name, a.last_name, a.company, a.address_1, a.address_2,
-             a.postal_code, a.city, a.province, a.phone)
+           array(select concat_ws(', ', nullif(concat_ws(' ', a.first_name, a.last_name), ''), a.company,
+             a.address_1, a.address_2, concat_ws(' ', a.postal_code, a.city), a.phone)
              from order_address a where a.id in (o.shipping_address_id, o.billing_address_id)) as addresses,
            array(select distinct a.metadata->>'tax_id' from order_address a
              where a.id in (o.shipping_address_id, o.billing_address_id) and a.metadata->>'tax_id' is not null) as tax_ids,
@@ -46,6 +47,14 @@ export const orders = place("orders", {
         { ids },
       ),
     ).rows,
+  tell: ({ number, bought, email, addresses, tax_ids: taxIds, products }) => [
+    ["Número de pedido", String(number)],
+    ["Fecha", dayOf(bought)],
+    ["Productos", products.join(", ")],
+    ["Correo electrónico", email],
+    ...addresses.map((address): Line => ["Dirección", address]),
+    ...taxIds.map((taxId): Line => ["NIF", taxId]),
+  ],
   empty: (container, { orders: ids }) =>
     databaseOf(container).transaction(async (sql) => {
       await sql.raw(

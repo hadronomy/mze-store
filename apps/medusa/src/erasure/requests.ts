@@ -7,6 +7,7 @@ import type { StoredRequest } from "~/modules/erasure/service";
 import { databaseOf } from "./database";
 import { openOrdersIn } from "./open-orders";
 import { traceOf } from "./trace";
+import type { OpenErasure } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -44,16 +45,6 @@ export async function openRequestOf(
     .listErasureRequests({ customer_id: [...customers], state: ["waiting", "working"] });
 
   return request;
-}
-
-/** How far the request of a person is. */
-export interface OpenErasure {
-  readonly id: string;
-  readonly state: "waiting" | "working";
-  readonly asked_at: string;
-  readonly due_at: string;
-  /** The Orders that must end first, by number. */
-  readonly waits_for: ReadonlyArray<number>;
 }
 
 /** What to tell a person, or an Operator, about the open request of a Customer. */

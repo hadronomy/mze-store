@@ -68,6 +68,18 @@ function OrderEmailsWidget({ data: order }: DetailWidgetProps<AdminOrder>): Reac
     },
     onError: ({ message }) => toast.error(message),
   });
+  if (data && !order.email) {
+    return (
+      <Container className="divide-y p-0">
+        <Heading level="h2" className="px-6 py-4">
+          Emails
+        </Heading>
+        <Text size="small" className="text-ui-fg-subtle text-pretty px-6 py-4">
+          The shop forgot this buyer, and the emails with them.
+        </Text>
+      </Container>
+    );
+  }
   const isCorrected = data?.emails.some(({ to }) => to !== null && to !== order.email);
 
   return (
@@ -104,7 +116,7 @@ function OrderEmailsWidget({ data: order }: DetailWidgetProps<AdminOrder>): Reac
               variant="secondary"
               className="shrink-0"
               isLoading={send.isPending && send.variables.about === email.about}
-              disabled={send.isPending || !order.email}
+              disabled={send.isPending}
               onClick={() => send.mutate(email)}
             >
               {email.state === "none" ? "Send" : "Send again"}

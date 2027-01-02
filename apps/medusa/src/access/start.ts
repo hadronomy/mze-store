@@ -19,6 +19,7 @@ export const START = {
     "checkout.change",
     "customers.email",
     "customers.export",
+    "customers.erase",
     "promotions.change",
     "odoo.control",
   ],

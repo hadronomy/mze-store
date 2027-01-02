@@ -15,7 +15,7 @@ import { payers } from "./payers";
  */
 export const PLACES = [account, payers, customers, carts, parcels, emails, orders] as const;
 
-type PlaceName = (typeof PLACES)[number]["name"];
+export type PlaceName = (typeof PLACES)[number]["name"];
 
 /** How many things each place had. */
 export const Receipt = z.object({
