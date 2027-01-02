@@ -11,7 +11,7 @@ import { KeepBack } from "../../../components/odoo/keep-back";
 import { Tasks } from "../../../components/tasks";
 import type { Task } from "../../../components/tasks";
 import { overview, useCatalogImports } from "../../../lib/catalog";
-import { formatMoment, formatSince, plural } from "../../../lib/format";
+import { formatMoment, formatSinceInside, plural } from "../../../lib/format";
 import {
   answerOf,
   isFollowing,
@@ -164,7 +164,7 @@ const StockNews = ({ stock }: { stock: StockStatus }): ReactNode => (
   <div>
     {stock.state === "blind" && stock.read_at !== null ? (
       <Text size="small" className="text-ui-fg-error text-pretty tabular-nums">
-        No stock from Odoo {formatSince(stock.read_at).replace("S", "s")}.{" "}
+        No stock from Odoo {formatSinceInside(stock.read_at)}.{" "}
         {plural(stock.stopped_count, "Variant", "Variants")} with few pieces left{" "}
         {stock.stopped_count === 1 ? "is" : "are"} not for sale.
       </Text>

@@ -1,3 +1,5 @@
+import type { Carriers } from "@mze-store/carriers";
+
 /** What a Carrier says about an account. `about` has the names of the fields that it means. */
 export type Answer =
   | { readonly _tag: "Accepted" }
@@ -18,6 +20,8 @@ export interface KnownAccount {
 
 export interface CarrierAccountsResponse {
   readonly accounts: ReadonlyArray<KnownAccount>;
+  /** How many of the last Parcels each one brought, with an account or without. */
+  readonly used: Carriers.Used<string>;
 }
 
 /** What came of a try to save. Only `Accepted` saved something. */

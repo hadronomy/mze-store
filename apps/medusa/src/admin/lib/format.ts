@@ -41,6 +41,10 @@ export const formatDate = (iso: string): string => dayOf(new Date(iso), new Date
 export const formatDateInside = (iso: string): string =>
   formatDate(iso).replace(/^(?:Today|Yesterday)$/u, (day) => day.toLowerCase());
 
+/** “today, 09:12”, “yesterday, 18:40”, “Mar 12, 10:02”, for the middle of a sentence. */
+export const formatMomentInside = (iso: string): string =>
+  formatMoment(iso).replace(/^(?:Today|Yesterday)/u, (day) => day.toLowerCase());
+
 /** “Since 09:12”, “Since yesterday, 18:40”, “Since Mar 12, 10:02”. */
 export function formatSince(iso: string, now = new Date()): string {
   const day = dayOf(new Date(iso), now);
@@ -48,6 +52,9 @@ export function formatSince(iso: string, now = new Date()): string {
 
   return day === "Today" ? `Since ${moment}` : `Since ${day.replace("Y", "y")}, ${moment}`;
 }
+
+/** “since 09:12”, for the middle of a sentence. */
+export const formatSinceInside = (iso: string): string => formatSince(iso).replace("S", "s");
 
 function dayOf(moment: Date, now: Date) {
   const yesterday = new Date(now);
