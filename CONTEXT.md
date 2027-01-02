@@ -27,8 +27,30 @@ The identity a Shopper signs in with. Owns credentials, verification state, and 
 _Avoid_: user, login, profile, membership
 
 **Operator**:
-Staff who administer the store through the admin dashboard. Never a Shopper.
+Staff who administer the store through the admin dashboard. Never a Shopper. Pocket ID owns their identity and their groups.
 _Avoid_: user, admin user, staff, employee
+
+### Access
+
+**Ability**:
+One thing that an Operator or a Program can do, such as “Give money back”. The code declares it, with the addresses that it opens. Nobody can make one on the Access page.
+_Avoid_: permission, privilege, scope
+
+**Operator Group**:
+A group of Operators in Pocket ID, such as Tienda. Pocket ID owns who is in it, and the Access page owns what it can do.
+_Avoid_: role, team
+
+**Access Policy**:
+What each Operator Group can do. Each save makes a new version, and a version never changes. To undo is to put an older version back.
+_Avoid_: permissions, roles, settings
+
+**Loan**:
+An Ability that one Operator has for a short time, without a change of their Operator Group. It ends by itself.
+_Avoid_: temporary permission, elevation
+
+**Program**:
+Something that uses the admin API with a key, such as a weekly report. It has its own Abilities, and an end date.
+_Avoid_: API key, integration, service account
 
 ### Buying
 
