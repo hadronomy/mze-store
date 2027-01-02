@@ -183,7 +183,7 @@ describe("sign-in with Google", () => {
     const elsewhere = browser(auth);
     await elsewhere.throughGoogle("sign-in/social", people.gmail);
     expect(inbox).toMatchObject([
-      { to: people.gmail, subject: "Nueva entrada en tu cuenta de MIZONA ECOLÓGICA" },
+      { to: people.gmail, subject: "Nuevo acceso a tu cuenta de MIZONA ECOLÓGICA" },
     ]);
 
     await elsewhere.throughGoogle("sign-in/social", people.gmail);

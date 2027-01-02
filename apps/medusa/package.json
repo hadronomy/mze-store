@@ -35,7 +35,7 @@
     "@mze-store/design-tokens": "workspace:*",
     "@mze-store/odoo-bridge": "workspace:*",
     "@mze-store/territory": "workspace:*",
-    "@resvg/resvg-js": "2.6.2",
+    "@resvg/resvg-js": "catalog:",
     "@tanstack/react-query": "5.107.1",
     "effect": "catalog:",
     "fast-json-stable-stringify": "^2.1.0",

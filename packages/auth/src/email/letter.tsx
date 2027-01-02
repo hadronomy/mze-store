@@ -1,4 +1,4 @@
-import { emailColor, emailFont } from "@mze-store/design-tokens/email";
+import { bloomPicture, emailColor, emailFont } from "@mze-store/design-tokens/email";
 import type { CSSProperties } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Mail } from "./mail";
@@ -18,11 +18,13 @@ export interface Words {
   readonly lead: string;
   /** Six digits, large, in the middle. */
   readonly code?: string;
-  /** What to do if it was somebody else. */
-  readonly note: string;
+  /** What to do when somebody else is in the Account. As dark as the rest, because it matters most. */
+  readonly warning?: string;
+  /** What a person can read and forget. */
+  readonly note?: string;
 }
 
-const Letter = ({ subject, title, lead, code, note }: Words) => (
+const Letter = ({ subject, title, lead, code, warning, note }: Words) => (
   <html lang="es">
     <head>
       <meta charSet="utf-8" />
@@ -42,7 +44,7 @@ const Letter = ({ subject, title, lead, code, note }: Words) => (
       >
         <tbody>
           <tr>
-            <td align="center" style={{ padding: "48px 24px" }}>
+            <td align="center" style={{ padding: "0 24px 48px" }}>
               <table
                 role="presentation"
                 width="100%"
@@ -53,6 +55,14 @@ const Letter = ({ subject, title, lead, code, note }: Words) => (
                 <tbody>
                   <tr>
                     <td align="center">
+                      {/* It hangs from the edge of the page, and says nothing that the words do not. */}
+                      <img
+                        src="cid:bloom"
+                        alt=""
+                        width={bloomPicture.width}
+                        height={bloomPicture.height}
+                        style={{ display: "block", margin: "0 auto 22px" }}
+                      />
                       <p
                         style={text(14, 20, {
                           color: emailColor.leafDeep,
@@ -64,7 +74,7 @@ const Letter = ({ subject, title, lead, code, note }: Words) => (
                       </p>
                       <h1
                         style={text(32, 38, {
-                          margin: "28px 0 10px",
+                          margin: "14px 0 10px",
                           fontFamily: emailFont.display,
                           fontWeight: 400,
                         })}
@@ -79,9 +89,17 @@ const Letter = ({ subject, title, lead, code, note }: Words) => (
                           <span style={{ paddingLeft: "0.24em" }}>{code.slice(3)}</span>
                         </p>
                       )}
-                      <p style={text(14, 20, { marginTop: 30, color: emailColor.inkMuted })}>
-                        {note}
-                      </p>
+                      {warning && <p style={text(16, 24, { marginTop: 30 })}>{warning}</p>}
+                      {note && (
+                        <p
+                          style={text(14, 20, {
+                            marginTop: warning ? 14 : 30,
+                            color: emailColor.inkMuted,
+                          })}
+                        >
+                          {note}
+                        </p>
+                      )}
                     </td>
                   </tr>
                 </tbody>
@@ -98,7 +116,8 @@ const Letter = ({ subject, title, lead, code, note }: Words) => (
 export const write = (words: Words): Omit<Mail, "to"> => ({
   subject: words.subject,
   html: `<!doctype html>${renderToStaticMarkup(<Letter {...words} />)}`,
-  text: [words.title, words.code, words.lead, words.note, "MIZONA ECOLÓGICA"]
+  text: [words.title, words.lead, words.code, words.warning, words.note, "MIZONA ECOLÓGICA"]
     .filter((part) => part !== undefined)
     .join("\n\n"),
+  pictures: [{ name: "bloom", png: bloomPicture.png }],
 });

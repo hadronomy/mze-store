@@ -49,6 +49,7 @@
     "@effect/platform-node": "catalog:",
     "@jridgewell/gen-mapping": "^0.3.13",
     "@mze-store/config": "workspace:*",
+    "@resvg/resvg-js": "catalog:",
     "@types/culori": "^4.0.1",
     "@types/node": "catalog:",
     "culori": "^4.0.2",
