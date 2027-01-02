@@ -1,7 +1,12 @@
-import { decodeCatalogBatch, OdooBridge } from "@mze-store/odoo-bridge";
-import type { CatalogBatchEncoded, CatalogItem } from "@mze-store/odoo-bridge";
+import {
+  decodeCatalogBatch,
+  ODOO_IMAGE_CONTRACT_VERSION,
+  OdooBridge,
+} from "@mze-store/odoo-bridge";
+import type { CatalogBatchEncoded, CatalogItem, Image } from "@mze-store/odoo-bridge";
 import { Effect, HashMap, HashSet, Layer, Ref } from "effect";
 import * as History from "~/history";
+import { ImageId } from "~/information";
 import { Listing, ProductId, SalesChannelId, VariantId } from "~/listing";
 import type { ListingChange } from "~/listing";
 import type * as Relation from "~/relation";
@@ -25,6 +30,9 @@ export const makeWorld = Effect.gen(function* () {
   const mappings = yield* Ref.make<ReadonlyMap<string, History.Mapping>>(new Map());
   const roles = yield* Ref.make<ReadonlyMap<string, Roles>>(new Map());
   const seen = yield* Ref.make<ReadonlyArray<History.Seen>>([]);
+  const pictures = yield* Ref.make<ReadonlySet<ImageId>>(new Set());
+  /** An image by its checksum. A test can make Odoo give another one. */
+  const gives = yield* Ref.make((checksum: string): Partial<Image> => ({ checksum }));
   const ordered = yield* Ref.make(HashSet.empty<VariantId>());
   const writesLeft = yield* Ref.make(Number.POSITIVE_INFINITY);
   const count = yield* Ref.make(0);
@@ -51,6 +59,9 @@ export const makeWorld = Effect.gen(function* () {
         { place: Place.make("es-tf"), provinces: ["es-tf"] },
       ],
       follow: (common) => Ref.set(followed, common),
+      pictures: Ref.get(pictures),
+      keepPicture: ({ checksum }) =>
+        Ref.update(pictures, (kept) => new Set([...kept, ImageId.make(checksum)])),
       ordered: Ref.get(ordered),
       nextProductId: Effect.map(next, (n) => ProductId.make(`prod_${n}`)),
       nextVariantId: Effect.map(next, (n) => VariantId.make(`variant_${n}`)),
@@ -74,7 +85,18 @@ export const makeWorld = Effect.gen(function* () {
     }),
     Layer.succeed(OdooBridge.Service, {
       checkContract: () => Effect.die("not used"),
-      readImage: () => Effect.die("not used"),
+      readImage: Effect.fnUntraced(function* (key) {
+        const owner = (yield* Ref.get(items))
+          .flatMap(({ template, variants }) => [template, ...variants])
+          .find(({ integrationKey }) => integrationKey === key);
+        return {
+          checksum: "",
+          content: new Uint8Array(),
+          contractVersion: ODOO_IMAGE_CONTRACT_VERSION,
+          mimeType: "image/png",
+          ...(yield* Ref.get(gives))(owner?.image ?? ""),
+        };
+      }),
       readInvoices: () => Effect.die("not used"),
       readStock: () => Effect.die("not used"),
       send: () => Effect.die("not used"),
@@ -120,6 +142,8 @@ export const makeWorld = Effect.gen(function* () {
     changes,
     roles,
     seen,
+    pictures,
+    gives,
     ordered,
     writesLeft,
     shelf,

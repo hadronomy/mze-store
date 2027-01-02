@@ -9,7 +9,7 @@ each time, it would delete what an Operator wrote for the web.
 ## Decision
 
 **A Product has each field twice: what the shop shows, and what Odoo said last.** These are
-the title, the text and the Supplier Brand.
+the title, the text, the Supplier Brand and the images. A Variant has images by the same rule.
 
 - **Equal: the field follows Odoo.** A new value applies at once, also on a Published
   Product. It is in the log, and Undo takes it back.
@@ -21,10 +21,14 @@ This is how git merges: a common ancestor and two sides. Nobody must record who 
 value, so an edit counts wherever it was made: in the form of Medusa, in its bulk editor, or
 in a CSV file.
 
-- **Medusa keeps the title and the text**, in its own fields. Our module `information` keeps
-  the Supplier Brand and the three values of Odoo.
+- **Medusa keeps the title, the text and the images**, in its own fields. Our module
+  `information` keeps the Supplier Brand and the values of Odoo.
 - **The list of Supplier Brands is in Odoo.** A brand is its Integration Key, so a new name in
   Odoo is a new name everywhere.
+- **An image from Odoo is its checksum.** The shop keeps one file for each checksum, so an
+  import loads only new images, and Undo needs no file from Odoo.
+- **An image belongs to some Variants, or to the whole Product.** Medusa has one list, and a
+  link to the Variants. When both have the same image, the Variant takes it.
 - **Medusa is written first, and what Odoo said last.** After a stop between the two, the shop
   shows the value of Odoo, and the next import finds both sides equal.
 
@@ -42,4 +46,9 @@ The price, the tax, the stock, the SKU and the barcode have one owner, which is 
 ## Consequences
 
 - A value of an Operator that is the same as in Odoo is not protected. It changes with Odoo.
+- The list of images is one value. An Operator who adds one image owns the list, and a new
+  image in Odoo does not join it.
+- A Product with an image that the shop cannot use is refused, and keeps what it shows. An SVG
+  is one of these, because it can run a script.
+- A file stays after the last Product leaves it.
 - An import that only brings words below an Operator's own counts as “unchanged”.

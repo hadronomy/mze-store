@@ -1,6 +1,7 @@
 import { Context, Data } from "effect";
 import type { Effect, HashSet } from "effect";
-import type { SupplierBrand } from "./information";
+import type { Image } from "@mze-store/odoo-bridge";
+import type { ImageId, SupplierBrand } from "./information";
 import type { Listing, ProductId, SalesChannelId, VariantId } from "./listing";
 import type * as Relation from "./relation";
 import type { Region, Rules } from "./tax";
@@ -35,6 +36,10 @@ export interface Interface extends Relation.Store<
   readonly taxRegions: ReadonlyArray<Region>;
   /** Brings what Odoo says about the whole shop. It does nothing when nothing changed. */
   readonly follow: (odoo: Common) => Effect.Effect<void, ShopFailed>;
+  /** The images of Odoo that the shop has a file of. */
+  readonly pictures: Effect.Effect<ReadonlySet<ImageId>, ShopFailed>;
+  /** Keeps a file of an image, for the Products that will show it. */
+  readonly keepPicture: (image: Image) => Effect.Effect<void, ShopFailed>;
   /** The Variants in open Orders. They must stay until somebody ships them. */
   readonly ordered: Effect.Effect<HashSet.HashSet<VariantId>, ShopFailed>;
   readonly nextProductId: Effect.Effect<ProductId>;

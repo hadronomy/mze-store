@@ -1,3 +1,7 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { text } from "node:stream/consumers";
 import { z } from "@medusajs/framework/zod";
 import { standInFor } from "./stand-in";
 
@@ -18,6 +22,9 @@ const Sent = z.object({
   attachments: z.array(z.object({ filename: z.string(), content: z.base64() })),
 });
 
+const BASE_URL = process.env["RESEND_BASE_URL"] ?? "";
+
+/** Listens where the client of Medusa sends the emails. See integration-tests/setup.js. */
 export async function startResend() {
   let failures = 0;
   const sent: Array<z.infer<typeof Sent>> = [];
@@ -33,6 +40,21 @@ export async function startResend() {
 
     return [500, JSON.stringify({ name: "internal_server_error", message: "Resend is down." })];
   });
+  const answer = async (request: IncomingMessage, response: ServerResponse) => {
+    const { method = "GET", headers, url = "" } = request;
+    const [status, body, answered] = await resend.answer(
+      new Request(`${BASE_URL}${url}`, {
+        method,
+        headers: Object.entries(headers).map(([name, value]) => [name, String(value)]),
+        ...(method === "POST" && { body: await text(request) }),
+      }),
+    );
+    response.writeHead(status, answered).end(body);
+  };
+  const server = createServer((request, response) => {
+    void answer(request, response);
+  }).listen(Number(new URL(BASE_URL).port), "127.0.0.1");
+  await once(server, "listening");
 
   return {
     failNext: (times: number) => {
@@ -55,6 +77,10 @@ export async function startResend() {
         .flatMap(({ to, attachments }) => (to === address ? attachments : []))
         .map(({ filename }) => filename),
 
-    stop: resend.stop,
+    stop: async () => {
+      server.close();
+      server.closeAllConnections();
+      await resend.close();
+    },
   };
 }

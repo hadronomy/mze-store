@@ -2,4 +2,6 @@
 .medusa
 
 /uploads
+# Files that development and the tests keep.
+/static
 .cache

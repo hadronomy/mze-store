@@ -1,10 +1,10 @@
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { setTimeout as sleep } from "node:timers/promises";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
-import { odooItem, startOdoo } from "../utils/odoo";
+import { odooAttribute, odooItem, odooVariant, startOdoo } from "../utils/odoo";
 import { signInAsOperator } from "../utils/operator";
 
 jest.setTimeout(120 * 1000);
@@ -17,6 +17,19 @@ const Latest = z.object({
     unchanged: z.number(),
     problems: z.array(z.object({ reason: z.string() })),
   }),
+});
+
+const Pictured = z.object({
+  id: z.string(),
+  thumbnail: z.string().nullable(),
+  images: z.array(
+    z.object({
+      id: z.string(),
+      url: z.string(),
+      rank: z.number(),
+      variants: z.array(z.object({ sku: z.string() })),
+    }),
+  ),
 });
 
 const FLORSOL = "00000000-0000-4000-a000-000000000001";
@@ -40,8 +53,15 @@ medusaIntegrationTestRunner({
       });
     });
 
-    afterEach(() => {
+    afterEach(async () => {
       odoo.stop();
+      // The files stay on the disk, and the database does not.
+      const { data } = await getContainer()
+        .resolve(ContainerRegistrationKeys.QUERY)
+        .graph({ entity: "odoo_image", fields: ["url"] });
+      await getContainer()
+        .resolve(Modules.FILE)
+        .deleteFiles(data.map(({ url }) => String(url.split("/").at(-1))));
     });
 
     const finished = async () => {
@@ -138,6 +158,101 @@ medusaIntegrationTestRunner({
       await importFrom("My aloe", "Softer.", LUNA);
       await importFrom("Aloe", "Softer.", LUNA);
       expect(await product()).toMatchObject({ title: "Aloe", brand: "Luna" });
+    });
+
+    describe("images", () => {
+      const MINE = "https://example.com/mine.jpg";
+
+      /** One lipstick in two colours. Each image is the one that Odoo has under that checksum. */
+      const importPictures = async (
+        image: string | null,
+        [red, pink]: readonly [red: string | null, pink: string | null],
+      ) => {
+        odoo.items = [
+          odooItem(
+            801,
+            {
+              name: "Lipstick",
+              image,
+              attributes: [odooAttribute(1, "Tone", { 11: "Red", 12: "Pink" })],
+            },
+            [
+              odooVariant(8011, { values: { 1: 11 }, image: red }),
+              odooVariant(8012, { values: { 1: 12 }, image: pink }),
+            ],
+          ),
+        ];
+        await api.post("/admin/catalog/imports", {}, operator);
+
+        return finished();
+      };
+      const pictured = async () => {
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "product",
+            fields: [
+              "id",
+              "thumbnail",
+              "images.id",
+              "images.url",
+              "images.rank",
+              "images.variants.sku",
+            ],
+          });
+
+        return Pictured.parse(data[0]);
+      };
+      /** “red: SKU-8011” for each image, in the order of a Shopper. */
+      const gallery = async () =>
+        (await pictured()).images
+          .toSorted((one, other) => one.rank - other.rank)
+          .map(({ url, variants }) =>
+            [
+              /(?:\d+-)?(\w+)\.\w+$/u.exec(url)?.[1],
+              ...variants.map(({ sku }) => sku).toSorted(),
+            ].join(" "),
+          );
+
+      it("brings the images of a Product and of each Variant, and takes them back", async () => {
+        expect(await importPictures("box", ["red", "pink"])).toMatchObject({ problems: [] });
+        expect(await gallery()).toEqual(["box", "red SKU-8011", "pink SKU-8012"]);
+        expect((await pictured()).thumbnail).toMatch(/box\.png$/u);
+        expect(await importPictures("box", ["red", "pink"])).toMatchObject({ updated: 0 });
+
+        const { id } = await importPictures("bag", ["red", null]);
+        expect(await gallery()).toEqual(["bag", "red SKU-8011"]);
+        expect((await pictured()).thumbnail).toMatch(/bag\.png$/u);
+
+        await api.post(`/admin/catalog/imports/${id}/undo`, {}, operator);
+        expect(await finished()).toMatchObject({ problems: [] });
+        expect(await gallery()).toEqual(["box", "red SKU-8011", "pink SKU-8012"]);
+      });
+
+      it("keeps the images that an Operator chose", async () => {
+        await importPictures("box", ["red", null]);
+        const { id, images } = await pictured();
+        const red = images.find(({ variants }) => variants.length > 0);
+        await api.post(
+          `/admin/products/${id}`,
+          { images: [{ url: MINE }, { id: red?.id, url: red?.url }], thumbnail: MINE },
+          operator,
+        );
+
+        await importPictures("bag", ["red", "pink"]);
+        expect((await gallery()).toSorted()).toEqual(["mine", "pink SKU-8012", "red SKU-8011"]);
+        expect((await pictured()).thumbnail).toBe(MINE);
+      });
+
+      it("refuses a Product with an image that a browser cannot be trusted with", async () => {
+        odoo.imageType = "image/svg+xml";
+
+        expect(await importPictures("box", [null, null])).toMatchObject({
+          problems: [
+            { reason: "Its image is “image/svg+xml”. Use a JPEG, a PNG, a WebP or a GIF." },
+          ],
+        });
+      });
     });
   },
 });

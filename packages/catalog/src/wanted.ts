@@ -1,5 +1,4 @@
 import { Array, HashMap, HashSet, Option, Result, Struct } from "effect";
-import * as Information from "./information";
 import * as Lines from "./lines";
 import { Listing, Product, Variant } from "./listing";
 import type { ListingChange, Listings, Price, ProductId, Proposal, VariantId } from "./listing";
@@ -63,7 +62,9 @@ export const from = ({
   const candidates = sold.map((identified): Candidate => {
     const now = shelf.get(identified.id);
     const next = Offer.make(identified, book).pipe(
-      Result.map((offer) => (now ? keepingOperatorsPart(now, offer, approved) : offer)),
+      Result.map((offer) =>
+        now ? keepingPrices(now, keepingOperatorsPart(now, offer), approved) : offer,
+      ),
       Result.flatMap((offer) =>
         keepingOrders(
           now,
@@ -142,21 +143,21 @@ export const undo = ({ live, change, ordered, odooIds, renewed }: UndoInput): De
       const newId = renewed.get(variant.id);
       return newId === undefined ? [] : [{ ...variant, id: newId }];
     });
-    const before: Offer.Offer = {
+    const before = keepingOperatorsPart(now, {
       product: Option.match(HashMap.get(change.Product, id), {
         onNone: () => now.product,
-        onSome: (edit) => keepingOwn(now.product, productBefore(edit)),
+        onSome: productBefore,
       }),
       variants: [
         ...now.variants.flatMap((variant) =>
           Option.match(HashMap.get(change.Variant, variant.id), {
             onNone: () => [variant],
-            onSome: (edit) => variantBefore(edit),
+            onSome: variantBefore,
           }),
         ),
         ...returning,
       ],
-    };
+    });
     return {
       id,
       odooId: odooIds.get(id) ?? 0,
@@ -257,29 +258,25 @@ const refusals = (
   );
 };
 
-/** Everything of `next`, except for what an Operator decides about a Product or wrote on it. */
-const keepingOwn = (now: Product, next: Product): Product => ({
-  ...Struct.omit(next, Information.fields),
-  ...Information.follow(now, next.odoo),
-  status: now.status,
-});
+/** The Operator owns the status, and everything they wrote or added themselves. */
+const keepingOperatorsPart = (now: Offer.Offer, next: Offer.Offer): Offer.Offer => {
+  const { product, variants } = Offer.keepingOwn(now, next);
+  return { product: Struct.assign(product, { status: now.product.status }), variants };
+};
 
-/** The Operator owns what they wrote and the status, and approves what a Published Product costs. */
-const keepingOperatorsPart = (
+/** An Operator also approves what a Published Product costs. */
+const keepingPrices = (
   now: Offer.Offer,
   { product, variants }: Offer.Offer,
   approved: ReadonlyMap<VariantId, Proposal>,
 ): Offer.Offer => {
-  const live = new Map(now.variants.map((variant) => [variant.id, variant]));
-  return {
-    product: keepingOwn(now.product, product),
-    variants:
-      now.product.status === "published"
-        ? variants.map((variant) =>
-            priced(live.get(variant.id)?.price, variant, approved.get(variant.id)),
-          )
-        : variants,
-  };
+  const prices = new Map(now.variants.map(({ id, price }) => [id, price]));
+  return now.product.status === "published"
+    ? {
+        product,
+        variants: variants.map((odoo) => priced(prices.get(odoo.id), odoo, approved.get(odoo.id))),
+      }
+    : { product, variants };
 };
 
 /** From this part of the old price on, a change can be a typing error. It waits for an Operator. */

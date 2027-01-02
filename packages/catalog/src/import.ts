@@ -2,12 +2,14 @@ import { OdooBridge } from "@mze-store/odoo-bridge";
 import type {
   CatalogBatch,
   CatalogItem,
+  OdooIntegrationKey,
   ReadCatalogBatchError,
   SourceRevision,
 } from "@mze-store/odoo-bridge";
 import { Array, Data, Effect, HashMap, Option, Result, Stream } from "effect";
 import * as History from "./history";
 import * as Information from "./information";
+import type { ImageId } from "./information";
 import * as Lines from "./lines";
 import { Listing } from "./listing";
 import type { ListingChange, Listings, ProductId, Proposal, VariantId } from "./listing";
@@ -41,13 +43,11 @@ export interface Options {
   readonly takenOut?: Iterable<ProductId>;
 }
 
-/** Everything that an import will do. It writes nothing. */
-export const plan = Effect.fn("Import.plan")(function* ({
-  approved = [],
-  takenOut = [],
-}: Options = {}) {
+/** What Odoo, the shop and the history say at one moment. */
+const read = Effect.fn("Import.read")(function* () {
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
-  const { odoo, live, ordered, mappings, roles } = yield* Effect.all(
+
+  return yield* Effect.all(
     {
       odoo: readOdoo(shop.currency),
       live: shop.read,
@@ -57,13 +57,26 @@ export const plan = Effect.fn("Import.plan")(function* ({
     },
     { concurrency: "unbounded" },
   );
+});
+
+const decide = Effect.fnUntraced(function* (
+  { odoo, live, ordered, mappings, roles }: Effect.Success<ReturnType<typeof read>>,
+  { approved = [], takenOut = [] }: Options,
+  /** The Products with an image that nobody can use. */
+  unseen: ReadonlyArray<Wanted.Problem> = [],
+) {
+  const shop = yield* Shop.Service;
   const { items, answer } = odoo;
   const book: Offer.Book = {
     rules: Taxes.rulesOf(shop.taxRegions, answer),
     supplierBrands: Information.brandsOf(answer),
   };
   const onSale = items.filter((item) => Offer.soldIn(item).length > 0);
-  const [parts, refused] = Array.partition(onSale, (item) => arrange(item, roles));
+  const unusable = new Map(unseen.map((problem) => [problem.odooId, problem]));
+  const [parts, refused] = Array.partition(onSale, (item) => {
+    const problem = unusable.get(item.template.id);
+    return problem ? Result.fail(problem) : arrange(item, roles);
+  });
   const sold = yield* identify(parts.flat(), mappings, live);
   const imported = odooIdsOf(mappings);
   const { wanted, problems } = Wanted.from({
@@ -113,9 +126,20 @@ export const plan = Effect.fn("Import.plan")(function* ({
   };
 });
 
+/** Everything that an import will do. It writes nothing. */
+export const plan = Effect.fn("Import.plan")(function* (options: Options = {}) {
+  return yield* decide(yield* read(), options);
+});
+
 /** Brings the shop in line with Odoo. After a stop there is nothing to clean: the next import finishes the work. */
 export const run = Effect.fn("Import.run")(function* (options: Options = {}) {
-  const { live, wanted, change, sold, common, seen, report } = yield* plan(options);
+  const found = yield* read();
+  const unseen = yield* bringPictures(found.odoo.items);
+  const { live, wanted, change, sold, common, seen, report } = yield* decide(
+    found,
+    options,
+    unseen,
+  );
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
   yield* history.remember(seen);
   yield* shop.follow(common);
@@ -231,6 +255,79 @@ const readOdoo = Effect.fn("Import.readOdoo")(function* (currency: string) {
       supplierBrands: latest?.supplierBrands ?? [],
     },
   };
+});
+
+const PARALLEL_PICTURES = 3;
+/** What every browser shows. An SVG can carry a script, so it is not one of them. */
+const PICTURE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+/** Nobody can use this image, and the other Products go on. */
+class UnusablePicture extends Data.TaggedError("UnusablePicture")<{ readonly reason: string }> {}
+
+/**
+ * Gets every image that the shop does not have yet, and gives back the Products
+ * with one that nobody can use. It fails only when Odoo does not answer.
+ */
+const bringPictures = Effect.fn("Import.bringPictures")(function* (
+  items: ReadonlyArray<CatalogItem>,
+) {
+  const { odoo, shop } = yield* Effect.all({ odoo: OdooBridge.Service, shop: Shop.Service });
+  const kept = yield* shop.pictures;
+  const missing = Map.groupBy(
+    items.flatMap((item) =>
+      [...Offer.picturesOf(item)].flatMap(([id, key]) => (kept.has(id) ? [] : [{ id, key, item }])),
+    ),
+    ({ id }) => id,
+  );
+
+  const bring = Effect.fnUntraced(function* (id: ImageId, key: OdooIntegrationKey) {
+    const picture = yield* odoo.readImage(key).pipe(
+      Effect.catchIf(
+        ({ isRetryable }) => !isRetryable,
+        ({ message }) => new UnusablePicture({ reason: message }),
+      ),
+    );
+    if (picture.checksum !== id) {
+      return yield* new UnusablePicture({
+        reason: "Its image changed during the import. Import again.",
+      });
+    }
+    if (!PICTURE_TYPES.has(picture.mimeType)) {
+      return yield* new UnusablePicture({
+        reason: `Its image is “${picture.mimeType}”. Use a JPEG, a PNG, a WebP or a GIF.`,
+      });
+    }
+    return yield* shop
+      .keepPicture(picture)
+      .pipe(
+        Effect.catchTag(
+          "ShopFailed",
+          ({ message }) =>
+            new UnusablePicture({ reason: `The shop cannot keep its image: ${message}` }),
+        ),
+      );
+  });
+
+  const problems = yield* Effect.forEach(
+    missing,
+    ([id, [first, ...others]]) =>
+      first === undefined
+        ? Effect.succeed([])
+        : bring(id, first.key).pipe(
+            Effect.as([]),
+            Effect.catchTag("UnusablePicture", ({ reason }) =>
+              Effect.succeed(
+                [first, ...others].map(({ item: { template } }) => ({
+                  odooId: template.id,
+                  name: template.name,
+                  reason,
+                })),
+              ),
+            ),
+          ),
+    { concurrency: PARALLEL_PICTURES },
+  );
+  return problems.flat();
 });
 
 const sameCurrency = ({ priceList }: CatalogBatch, shop: string) =>

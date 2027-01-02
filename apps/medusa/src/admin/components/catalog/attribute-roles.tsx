@@ -35,6 +35,7 @@ const ROLE_NAMES = {
 } as const satisfies Record<Role, string>;
 const LOOK_NAMES = {
   colours: "Colours",
+  photos: "Photos",
   buttons: "Buttons",
   list: "List",
 } as const satisfies Record<Look, string>;

@@ -28,6 +28,7 @@ export const KIND = {
   title: "Title",
   text: "Text",
   "Supplier Brand": "Supplier Brand",
+  images: "Images",
   "removed Variant": "Removed",
   "left the shop": "Left the shop",
   "came back": "Came back",

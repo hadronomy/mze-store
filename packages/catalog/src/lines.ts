@@ -1,4 +1,4 @@
-import { HashMap, Option, Schema } from "effect";
+import { Equal, HashMap, Option, Schema } from "effect";
 import { Product, Variant } from "./listing";
 import type { ListingChange, Price, ProductId, Proposal, VariantId } from "./listing";
 import * as Offer from "./offer";
@@ -16,6 +16,8 @@ export const Kind = Schema.Literals([
   /** Too long for a line, so it has no values. */
   "text",
   "Supplier Brand",
+  /** Of the Product, or of one Variant. It has no values either. */
+  "images",
   "options",
   "SKU",
   "barcode",
@@ -63,6 +65,9 @@ const values = (
 const changed = (kind: Kind, before: string | undefined, after: string | undefined) =>
   before === after ? [] : [{ kind, ...values(before, after) }];
 
+const newImages = (before: Pick<Product, "images">, after: Pick<Product, "images">) =>
+  Equal.equals(before.images, after.images) ? [] : [{ kind: "images" } as const];
+
 const pricesOf = (before: Variant, after: Variant): ReadonlyArray<Line> => {
   const isNewProposal = after.proposal !== undefined && after.proposal !== before.proposal;
   const isWithdrawn =
@@ -91,6 +96,7 @@ const linesOfVariant = Relation.Edit(Variant).match({
     ...changed("SKU", before.sku, after.sku),
     ...changed("barcode", before.barcode, after.barcode),
     ...pricesOf(before, after),
+    ...newImages(before, after),
   ],
   Removed: ({ before }): ReadonlyArray<Line> => [
     { kind: "removed Variant", ...values(before.price, undefined) },
@@ -141,6 +147,7 @@ const linesOfInformation = Relation.Edit(Product).match({
     ...changed("title", before.title, after.title),
     ...(before.text === after.text ? [] : [{ kind: "text" } as const]),
     ...changed("Supplier Brand", before.supplierBrand?.name, after.supplierBrand?.name),
+    ...newImages(before, after),
   ],
   Removed: (): ReadonlyArray<Line> => [],
 });
