@@ -50,6 +50,7 @@ const seeOrders = Ability.make("orders.see", {
     "GET /admin/exchanges/*",
     "GET /admin/payments/*",
     "GET /admin/handovers/*",
+    "GET /admin/parcels",
   ],
   shows: ["Order", "Customer", "Payment"],
 });
@@ -61,6 +62,7 @@ const prepareOrders = Ability.make("orders.prepare", {
     "POST /admin/orders/:id/fulfillments/*",
     "POST /admin/orders/:id/emails",
     "POST /admin/handovers/*",
+    "POST /admin/parcels/*",
   ],
   needs: [seeOrders],
 });

@@ -40,6 +40,7 @@
         "@medusajs/medusa": "catalog:",
         "@medusajs/ui": "4.3.15",
         "@mze-store/access": "workspace:*",
+        "@mze-store/carriers": "workspace:*",
         "@mze-store/catalog": "workspace:*",
         "@mze-store/design-tokens": "workspace:*",
         "@mze-store/odoo-bridge": "workspace:*",
