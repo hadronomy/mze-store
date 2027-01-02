@@ -10,10 +10,9 @@ const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
 const parcelWith = (parcel: Partial<ParcelToSend>): ParcelToSend => ({
   id: "ful_1",
-  order_id: "order_1",
-  order_number: 482_913,
+  orders: [{ order_id: "order_1", order_number: 482_913, things: 2 }],
+  email: "marta@example.com",
   receiver: { name: "Marta", address: [], city: "Arrecife", postal_code: "35500", phone: null },
-  things: 2,
   label: { carrier: "correos-express", number: "3230000082990800", page: null },
   packed_at: ago(3 * DAY),
   taken_at: null,

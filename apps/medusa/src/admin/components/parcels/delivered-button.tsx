@@ -16,7 +16,7 @@ export function DeliveredButton({ parcel }: { parcel: ParcelToSend }): ReactNode
         variant="secondary"
         className={PRESS}
         isLoading={change.isPending}
-        onClick={() => change.mutate({ does: "deliver", parcel })}
+        onClick={() => change.mutate({ does: "arrive", ids: [parcel.id] })}
       >
         It arrived
       </Button>

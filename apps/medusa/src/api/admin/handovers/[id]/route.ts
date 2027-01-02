@@ -4,7 +4,7 @@ import { readParcel } from "~/email/parcel";
 import type { Parcel } from "~/email/parcel";
 import type { Handover, HandoverResponse } from "./types";
 
-const handoverOf = ({ id, order, lines, ...parcel }: Parcel): Handover => ({
+const handoverOf = ({ id, orders: [order], lines, ...parcel }: Parcel): Handover => ({
   fulfillment_id: id,
   order_id: order.id,
   order_number: order.number,
@@ -14,7 +14,7 @@ const handoverOf = ({ id, order, lines, ...parcel }: Parcel): Handover => ({
     variant,
     picture,
   })),
-  is_whole_order: parcel.isWholeOrder,
+  is_whole_order: parcel.isComplete,
   is_cancelled: parcel.isCancelled,
   handed_over_at: parcel.handedOverAt?.toISOString() ?? null,
 });
@@ -35,7 +35,7 @@ export async function POST(
   const parcel = await readParcel(req.scope, fulfillmentId);
   if (!parcel.handedOverAt) {
     await markOrderFulfillmentAsDeliveredWorkflow(req.scope).run({
-      input: { orderId: parcel.order.id, fulfillmentId },
+      input: { orderId: parcel.orders[0].id, fulfillmentId },
     });
   }
 

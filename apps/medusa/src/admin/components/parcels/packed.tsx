@@ -63,7 +63,8 @@ function Pile({ carrier, parcels }: PileProps): ReactNode {
                 leading="compact"
                 className="text-ui-fg-subtle mt-1 truncate tabular-nums"
               >
-                {parcel.order_number} · {parcel.receiver.city}
+                {parcel.orders.map((order) => order.order_number).join(" + ")} ·{" "}
+                {parcel.receiver.city}
               </Text>
             </div>
             {parcel.label ? (

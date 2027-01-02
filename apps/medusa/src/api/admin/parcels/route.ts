@@ -11,7 +11,7 @@ export async function GET(
   res.json(await readBoard(req.scope));
 }
 
-/** Packs what is left of an Order. */
+/** Packs what is left of an Order, or of several Orders of one person. */
 export async function POST(
   req: AuthenticatedMedusaRequest<Pack>,
   res: MedusaResponse<ParcelsResponse>,

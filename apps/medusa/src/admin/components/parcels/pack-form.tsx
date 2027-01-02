@@ -2,6 +2,7 @@ import { Button } from "@medusajs/ui";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import type { SaidLabel } from "../../../parcels/schema";
+import type { Box } from "../../lib/box";
 import { useLabelDraft } from "../../lib/label-draft";
 import { useParcelChange } from "../../lib/parcels";
 import { PRESS } from "../catalog/motion";
@@ -9,9 +10,7 @@ import { Only } from "../only";
 import { LabelField } from "./label-field";
 
 interface PackFormProps {
-  readonly orderId: string;
-  /** The postal code of the address. */
-  readonly goesTo: string;
+  readonly box: Box;
   /** The field is ready for the scanner as soon as the form appears. */
   readonly isReady?: boolean;
   readonly onPacked?: () => void;
@@ -19,32 +18,33 @@ interface PackFormProps {
   readonly children?: ReactNode;
 }
 
-/** Closes the box of an Order. A scanner ends with Enter, so one scan is enough. */
+/** Closes the box. A scanner ends with Enter, so one scan is enough. */
 export function PackForm({
-  orderId,
-  goesTo,
+  box: { orderIds, addressed },
   isReady = false,
   onPacked,
   children,
 }: PackFormProps): ReactNode {
   const field = useRef<HTMLInputElement>(null);
-  const draft = useLabelDraft(goesTo);
+  const draft = useLabelDraft(addressed?.receiver.postal_code);
   const change = useParcelChange();
   const { label, isElsewhere } = draft;
   const pack = (said: SaidLabel | null) => {
-    if (!change.isPending) {
+    if (orderIds && !change.isPending) {
       change.mutate(
-        { does: "pack", orderId, label: said },
+        { does: "pack", orderIds, label: said },
         { onSuccess: onPacked, onError: () => field.current?.select() },
       );
     }
   };
 
+  const inside = orderIds?.join();
   useEffect(() => {
     if (isReady) {
       field.current?.focus({ preventScroll: true });
     }
-  }, [isReady]);
+    // Each press on the box takes the cursor away, and the next thing is always a scan.
+  }, [isReady, inside]);
 
   return (
     <Only can="orders.prepare">
@@ -54,7 +54,7 @@ export function PackForm({
           event.preventDefault();
           // Some scanners send Enter twice. The second one meets an empty field, and must not pack
           // the next Order.
-          if (label && !isElsewhere) {
+          if (label && orderIds && !isElsewhere) {
             pack(label);
           } else {
             // The next scan takes the place of this one.
@@ -71,6 +71,7 @@ export function PackForm({
               size="small"
               variant="secondary"
               className={PRESS}
+              disabled={!orderIds}
               isLoading={change.isPending}
               onClick={() => pack(null)}
             >
@@ -92,7 +93,7 @@ export function PackForm({
               type="submit"
               size="small"
               className={PRESS}
-              disabled={!label}
+              disabled={!label || !orderIds}
               isLoading={change.isPending}
             >
               Packed

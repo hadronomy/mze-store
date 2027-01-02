@@ -149,7 +149,7 @@ _Avoid_: Order ID (that is Medusa's internal key), display ID
 The email a Shopper receives when their Cart becomes an Order, one for each Order. Not a fiscal document and never an Invoice — it arrives before one exists.
 
 **Parcel**:
-What an Operator prepared for a Shopper: a whole Order or a part of it. Medusa calls it a fulfillment. It leaves with a carrier, or waits in the shop.
+What an Operator prepared for a Shopper: a whole Order, a part of it, or several Orders of one person in one box. Medusa has a fulfillment for each Order inside. It leaves with a Carrier, or waits in the shop.
 _Avoid_: fulfillment (outside code), shipment, package
 
 **Packed, Taken**:

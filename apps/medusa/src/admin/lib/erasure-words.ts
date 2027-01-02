@@ -1,11 +1,7 @@
 import type { ErasureLine, OpenErasure, PersonalDataResponse } from "../../erasure/types";
-import { formatDate, formatDateInside, plural } from "./format";
+import { formatDate, formatDateInside, ordersIn, plural } from "./format";
 
 const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
-/** “Order 997856”, “Orders 829908 and 997856”. */
-export const ordersIn = (numbers: ReadonlyArray<number>): string =>
-  `${numbers.length === 1 ? "Order" : "Orders"} ${list.format(numbers.map(String))}`;
 
 /** “3 Orders, 1 Cart and 9 emails”. Nothing when the shop has nothing. */
 export function summaryOf({ has }: PersonalDataResponse): string | undefined {

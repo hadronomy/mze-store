@@ -1,12 +1,7 @@
 import { toast } from "@medusajs/ui";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ChangeLabel, Pack, SaidLabel, Taken } from "../../parcels/schema";
-import type {
-  CarriersResponse,
-  OrderParcelsResponse,
-  ParcelsResponse,
-  ParcelToSend,
-} from "../../parcels/types";
+import type { ChangeLabel, Pack, ParcelIds, SaidLabel } from "../../parcels/schema";
+import type { CarriersResponse, OrderParcelsResponse, ParcelsResponse } from "../../parcels/types";
 import { sdk } from "./client";
 
 const KEY = "parcels";
@@ -35,33 +30,34 @@ export const carriers = queryOptions({
 });
 
 type Change =
-  | { readonly does: "pack"; readonly orderId: string; readonly label: SaidLabel | null }
-  | { readonly does: "take"; readonly ids: ReadonlyArray<string> }
-  | { readonly does: "label"; readonly parcelId: string; readonly label: SaidLabel }
-  | { readonly does: "unpack" | "deliver"; readonly parcel: ParcelToSend };
+  | {
+      readonly does: "pack";
+      /** The first one gives the address. */
+      readonly orderIds: ReadonlyArray<string>;
+      readonly label: SaidLabel | null;
+    }
+  | { readonly does: "take" | "arrive"; readonly ids: ReadonlyArray<string> }
+  | { readonly does: "label"; readonly id: string; readonly label: SaidLabel }
+  | { readonly does: "unpack"; readonly id: string };
 
-const post = (path: string, body?: Pack | Taken | ChangeLabel) =>
-  sdk.client.fetch(path, { method: "POST", ...(body && { body }) });
+const post = (path: string, body: Pack | ParcelIds | ChangeLabel) =>
+  sdk.client.fetch(path, { method: "POST", body });
 
 const send = (change: Change) => {
   switch (change.does) {
     case "pack":
       return post("/admin/parcels", {
-        order_id: change.orderId,
+        order_ids: [...change.orderIds],
         label: change.label,
       } satisfies Pack);
     case "take":
-      return post("/admin/parcels/taken", { ids: [...change.ids] } satisfies Taken);
+      return post("/admin/parcels/taken", { ids: [...change.ids] } satisfies ParcelIds);
+    case "arrive":
+      return post("/admin/parcels/arrived", { ids: [...change.ids] } satisfies ParcelIds);
     case "label":
-      return post(`/admin/parcels/${change.parcelId}`, {
-        label: change.label,
-      } satisfies ChangeLabel);
+      return post(`/admin/parcels/${change.id}`, { label: change.label } satisfies ChangeLabel);
     case "unpack":
-      return sdk.admin.order.cancelFulfillment(change.parcel.order_id, change.parcel.id, {
-        no_notification: true,
-      });
-    case "deliver":
-      return post(`/admin/handovers/${change.parcel.id}`);
+      return sdk.client.fetch(`/admin/parcels/${change.id}`, { method: "DELETE" });
   }
 };
 

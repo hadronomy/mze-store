@@ -18,15 +18,15 @@ import { pickupCode } from "./pickup-code";
 /** Tells a Shopper that a parcel waits for them in the shop. */
 export function writeReadyInShop({
   id,
-  order,
+  orders: [order],
   preparedAt,
   shop = [],
   lines,
-  isWholeOrder,
+  isComplete,
 }: Parcel) {
   const title = "Ya puedes recogerlo";
-  const what = isWholeOrder ? "Tu pedido" : "Una parte de tu pedido";
-  const part = isWholeOrder ? "" : "Es una parte de tu pedido. ";
+  const what = isComplete ? "Tu pedido" : "Una parte de tu pedido";
+  const part = isComplete ? "" : "Es una parte de tu pedido. ";
   const code = pickupCode(id);
   const steps: Steps = [
     { name: "Preparando", day: order.placedAt },

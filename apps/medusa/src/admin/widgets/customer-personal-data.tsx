@@ -10,8 +10,8 @@ import { Line } from "../components/account/line";
 import { AskErasure } from "../components/erasure/ask";
 import { Only } from "../components/only";
 import { personalDataOf, useDownload, useErasure } from "../lib/erasure";
-import { ordersIn, summaryOf, waitOf } from "../lib/erasure-words";
-import { formatDateInside } from "../lib/format";
+import { summaryOf, waitOf } from "../lib/erasure-words";
+import { ordersIn, formatDateInside } from "../lib/format";
 import { useCan } from "../lib/me";
 
 export const config = defineWidgetConfig({ zone: "customer.details.side.after" });

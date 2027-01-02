@@ -25,6 +25,9 @@ export interface OrderToPack {
   readonly order_id: string;
   readonly order_number: number;
   readonly placed_at: string;
+  /** Two Orders with the same email are of the same person, and can share a Parcel. */
+  readonly email: string | null;
+  readonly is_shipping_paid: boolean;
   readonly receiver: Receiver;
   readonly lines: ReadonlyArray<PackedLine>;
   /** Another Parcel of this Order exists already. */
@@ -39,13 +42,20 @@ export interface Label {
   readonly page: string | null;
 }
 
+/** An Order inside a Parcel: all of it, or the part that is there. */
+export interface PackedOrder {
+  readonly order_id: string;
+  readonly order_number: number;
+  readonly things: number;
+}
+
 /** A Parcel for a Carrier. Dates are ISO strings. */
 export interface ParcelToSend {
   readonly id: string;
-  readonly order_id: string;
-  readonly order_number: number;
+  /** More than one when an Operator joined the Orders of one person. */
+  readonly orders: readonly [PackedOrder, ...ReadonlyArray<PackedOrder>];
+  readonly email: string | null;
   readonly receiver: Receiver;
-  readonly things: number;
   readonly label: Label | null;
   readonly packed_at: string;
   readonly taken_at: string | null;
@@ -62,7 +72,6 @@ export interface ParcelsResponse {
 export interface OrderParcelsResponse {
   /** A Shopper who collects their Order in the shop has no Carrier. */
   readonly is_delivery: boolean;
-  readonly to_pack: OrderToPack | null;
   readonly parcels: ReadonlyArray<ParcelToSend>;
 }
 

@@ -87,3 +87,9 @@ export function formatDistance(iso: string, now = Date.now()): string {
     ? distance.format(minutes, "minute")
     : distance.format(Math.round(minutes / 60), "hour");
 }
+
+const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** “Order 997856”, “Orders 829908 and 997856”. */
+export const ordersIn = (numbers: ReadonlyArray<number>): string =>
+  `${numbers.length === 1 ? "Order" : "Orders"} ${list.format(numbers.map(String))}`;

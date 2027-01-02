@@ -2,6 +2,7 @@ import { z } from "@medusajs/framework/zod";
 import type { MailKind } from "~/email/mail";
 import { databaseOf } from "~/erasure/database";
 import { dayOf, place } from "~/erasure/place";
+import { parcelIdOf } from "~/parcels/parts";
 
 const Emails = z.object({
   rows: z.array(z.object({ to: z.string(), about: z.string().nullable(), sent: z.coerce.date() })),
@@ -10,7 +11,8 @@ const Emails = z.object({
 /** An email can have another address than the person has now, so what it was about counts too. */
 const THEIRS = `channel = 'email' and (lower("to") = any(:emails) or resource_id in (
   select unnest(cast(:orders as text[]))
-  union select fulfillment_id from order_fulfillment where order_id = any(:orders)
+  union select ${parcelIdOf("part")} from fulfillment as part
+    join order_fulfillment as link on link.fulfillment_id = part.id where link.order_id = any(:orders)
   union select id from sync_record where order_id = any(:orders)
 ))`;
 

@@ -35,7 +35,7 @@ export const MAIL_STATE = {
   failure: "failed",
 } as const satisfies Record<NotificationDTO["status"], string>;
 
-/** What an email is about: a whole Order, one parcel of it, or the Sync Record of an Invoice. */
+/** What an email is about: a whole Order, one Parcel, or the Sync Record of an Invoice. */
 export type Subject =
   | { readonly type: "order"; readonly id: string }
   | { readonly type: "fulfillment"; readonly id: string }
@@ -123,7 +123,7 @@ export async function writeMail(
   return (
     kind && {
       kind,
-      to: parcel.order.email,
+      to: parcel.orders[0].email,
       ...{ "ready-in-shop": writeReadyInShop, "on-its-way": writeOnItsWay }[kind](parcel),
     }
   );

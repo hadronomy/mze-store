@@ -4,6 +4,7 @@ import { z } from "@medusajs/framework/zod";
 import { Option, Result } from "effect";
 import type { SaidLabel } from "./schema";
 import { Known } from "./known";
+import { parcelIdOf } from "./parts";
 
 /** A label as Medusa stores it. */
 export interface StoredLabel {
@@ -18,7 +19,7 @@ const Others = z.object({ rows: z.array(z.object({ order_number: z.coerce.number
  * Checks a label and writes the page of its Parcel.
  *
  * Two boxes never have the same number while they are on the way. When they do, somebody scanned
- * the sticker of the box beside it.
+ * the sticker of the box beside it. The Orders inside one Parcel share its number.
  */
 export async function checkLabel(
   container: MedusaContainer,
@@ -50,7 +51,7 @@ export async function checkLabel(
        join "order" on "order".id = link.order_id
        where label.tracking_number = :number and label.deleted_at is null
          and parcel.canceled_at is null and parcel.delivered_at is null
-         and parcel.id is distinct from cast(:parcelId as text)
+         and ${parcelIdOf("parcel")} is distinct from cast(:parcelId as text)
        limit 1`,
       { number: label.tracking_number, parcelId },
     ),

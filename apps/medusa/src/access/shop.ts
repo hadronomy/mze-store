@@ -64,6 +64,7 @@ const prepareOrders = Ability.make("orders.prepare", {
     "POST /admin/orders/:id/emails",
     "POST /admin/handovers/*",
     "POST /admin/parcels/*",
+    "DELETE /admin/parcels/:id",
   ],
   needs: [seeOrders],
 });
