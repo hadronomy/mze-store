@@ -25,6 +25,8 @@ interface PickProps {
   readonly placeholder: string;
   /** What the list says when no option has the typed text. */
   readonly nothing: string;
+  /** In a cell of a sheet: it opens at once, with this text typed already. */
+  readonly start?: string;
   readonly onChange: (value: string | null) => void;
 }
 
@@ -36,12 +38,13 @@ export function Pick({
   value,
   placeholder,
   nothing,
+  start,
   onChange,
 }: PickProps): ReactNode {
   const selected = options.find((option) => option.id === value)?.name ?? "";
   /** What the Operator types, while the list is open. */
-  const [draft, setDraft] = useState<string>();
-  const [isOpen, setIsOpen] = useState(false);
+  const [draft, setDraft] = useState(start || undefined);
+  const [isOpen, setIsOpen] = useState(start !== undefined);
   const typed = useDeferredValue(draft ?? "");
   const found = options.filter(({ name }) => bare(name).includes(bare(typed)));
 
@@ -69,8 +72,10 @@ export function Pick({
     >
       <div
         className={clx(
-          "bg-ui-bg-field shadow-borders-base relative flex h-7 w-full items-center rounded-md transition-shadow",
-          "hover:bg-ui-bg-field-hover has-[input:focus]:shadow-borders-interactive-with-active",
+          "relative flex w-full items-center",
+          start === undefined
+            ? "bg-ui-bg-field shadow-borders-base hover:bg-ui-bg-field-hover has-[input:focus]:shadow-borders-interactive-with-active h-7 rounded-md transition-shadow"
+            : "h-full",
         )}
       >
         <Combobox
@@ -78,7 +83,8 @@ export function Pick({
           aria-label={label}
           // Before the first key, Enter must not replace the value with the first of the list.
           autoSelect={draft !== undefined}
-          onFocus={selectAll}
+          autoFocus={start !== undefined}
+          onFocus={draft === undefined ? selectAll : undefined}
           onClick={draft === undefined ? selectAll : undefined}
           onKeyDown={({ key }) => {
             if (key === "Escape") {
@@ -91,13 +97,15 @@ export function Pick({
             }
           }}
           placeholder={placeholder}
-          className="txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted size-full bg-transparent pl-2 pr-8 outline-none"
+          className="txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted size-full bg-transparent pr-8 outline-none"
+          style={{ paddingLeft: start === undefined ? 8 : 12 }}
         />
         <ComboboxDisclosure className="text-ui-fg-muted absolute inset-y-0 right-0 grid w-8 place-items-center">
           <TrianglesMini />
         </ComboboxDisclosure>
       </div>
       <ComboboxPopover
+        portal={start !== undefined}
         sameWidth
         gutter={4}
         className="bg-ui-bg-component shadow-elevation-flyout z-50 max-h-[min(18rem,var(--popover-available-height))] overflow-y-auto rounded-lg p-1 outline-none"

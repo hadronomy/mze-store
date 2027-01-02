@@ -69,6 +69,17 @@ export const readIn = (text: string): Content | undefined => {
   return isOne ? { amount: first.amount, unit: first.unit } : undefined;
 };
 
+/**
+ * The content of each Variant, when its own choice says it: “30 ml” and “50 ml”
+ * are two packs of one Product. Nothing when one Variant does not say it.
+ */
+export const inChoices = (
+  variants: ReadonlyArray<ReadonlyArray<string>>,
+): ReadonlyArray<Content> | undefined => {
+  const contents = variants.flatMap((values) => readIn(values.join(", ")) ?? []);
+  return contents.length > 0 && contents.length === variants.length ? contents : undefined;
+};
+
 /** What an Operator typed into a field for it. A number alone counts pieces. */
 export const parse = (typed: string): Content | undefined => {
   const text = typed.trim();

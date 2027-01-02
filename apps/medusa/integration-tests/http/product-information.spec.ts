@@ -196,6 +196,45 @@ medusaIntegrationTestRunner({
       expect(await informationOf(id)).toMatchObject({ own: [], news: [] });
     });
 
+    it("suggests what the name says, and fills it for many Products at once", async () => {
+      const row = async () =>
+        (await api.get("/admin/catalog/information", operator)).data.products[0];
+      await importFrom("CREMA DE ALOE FLORSOL 100ML", "Soft.", null);
+      const { id, supplier_brand, kind, content, hints } = await row();
+      expect({ supplier_brand, kind, content }).toEqual({
+        supplier_brand: null,
+        kind: null,
+        content: null,
+      });
+      expect(hints).toMatchObject({
+        supplier_brand: { name: "Florsol" },
+        kind: "cosmetic",
+        content: { amount: 100, unit: "ml" },
+      });
+
+      await edit(id, {
+        title: "Crema de aloe",
+        supplier_brand_id: hints.supplier_brand.id,
+        kind: hints.kind,
+        content: hints.content,
+      });
+      expect(await row()).toMatchObject({
+        title: "Crema de aloe",
+        supplier_brand: { name: "Florsol" },
+        kind: "cosmetic",
+        content: { amount: 100, unit: "ml" },
+        odoo: { title: "CREMA DE ALOE FLORSOL 100ML" },
+        own: ["title", "supplierBrand"],
+      });
+
+      await edit(id, { use_odoo: ["title", "supplierBrand"] });
+      expect(await row()).toMatchObject({
+        title: "CREMA DE ALOE FLORSOL 100ML",
+        supplier_brand: null,
+        own: [],
+      });
+    });
+
     it("keeps the facts that only an Operator gives, through an import", async () => {
       await importFrom("Aloe", "Soft.", FLORSOL);
       const { id } = await product();

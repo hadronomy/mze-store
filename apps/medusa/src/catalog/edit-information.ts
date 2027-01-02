@@ -13,6 +13,7 @@ import { readExisting } from "./shop";
 /** What an Operator decides about one Product. An absent field stays as it is. */
 export interface Edit {
   readonly id: string;
+  readonly title?: string | undefined;
   readonly supplier_brand_id?: string | null | undefined;
   readonly kind?: Content.Kind | null | undefined;
   readonly latin_name?: string | null | undefined;
@@ -49,8 +50,9 @@ export async function editInformation(
     const { shown } = stored;
     const following = new Set(edit.use_odoo);
     const next = following.size === 0 ? shown : withOdoo(shown, following);
+    const title = edit.title ?? next.product.title;
     const changes = {
-      ...(next.product.title === shown.product.title ? null : { title: next.product.title }),
+      ...(title === shown.product.title ? null : { title }),
       ...(next.product.text === shown.product.text
         ? null
         : { description: next.product.text ?? null }),

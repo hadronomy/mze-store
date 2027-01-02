@@ -17,6 +17,7 @@ export const EditInformationSchema = z.strictObject({
     .array(
       z.strictObject({
         id: z.string().min(1),
+        title: z.string().trim().min(1).max(200).optional(),
         supplier_brand_id: z.string().min(1).nullable().optional(),
         kind: z.enum(Content.Kind.literals).nullable().optional(),
         latin_name: text.optional(),

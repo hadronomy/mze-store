@@ -152,29 +152,20 @@ const Facts = z.object({
     .nullish(),
 });
 
-/** What the card of one Product shows. */
-export async function describeInformation(
-  container: MedusaContainer,
-  id: string,
-): Promise<ProductInformation | null> {
-  const [known, { data }] = await Promise.all([
-    readKnown(container),
-    container.resolve(ContainerRegistrationKeys.QUERY).graph({
-      entity: "product",
-      fields: [
-        ...INFORMATION_FIELDS,
-        "product_information.kind",
-        "product_information.latin_name",
-        "product_information.content_amount",
-        "product_information.content_unit",
-      ],
-      filters: { id },
-    }),
-  ]);
-  const [found] = data;
-  if (!found) {
-    return null;
-  }
+/** What `describe` needs of a Product. */
+export const DESCRIBED_FIELDS = [
+  ...INFORMATION_FIELDS,
+  "product_information.kind",
+  "product_information.latin_name",
+  "product_information.content_amount",
+  "product_information.content_unit",
+] as const;
+
+/** What an Operator sees of a Product that Query found with `DESCRIBED_FIELDS`. */
+export const describe = (
+  found: z.input<typeof Stored> & z.input<typeof Facts>,
+  known: Known,
+): ProductInformation => {
   const { product, variants, news = [] } = readInformation(found, known);
   const facts = Facts.parse(found).product_information;
   const { odoo } = product;
@@ -205,6 +196,24 @@ export async function describeInformation(
     ),
     news: [...news],
   };
+};
+
+/** What the card of one Product shows. */
+export async function describeInformation(
+  container: MedusaContainer,
+  id: string,
+): Promise<ProductInformation | null> {
+  const [known, { data }] = await Promise.all([
+    readKnown(container),
+    container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product",
+      fields: [...DESCRIBED_FIELDS],
+      filters: { id },
+    }),
+  ]);
+  const [found] = data;
+
+  return found ? describe(found, known) : null;
 }
 
 /** An own field is news when Odoo changed its value below it, until an Operator looks at it. */

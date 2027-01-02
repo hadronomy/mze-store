@@ -6,7 +6,7 @@ import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
 import type { OdooProduct } from "~/modules/catalog/service";
 
-const described = ({ key, facts, roles }: OdooProduct): OdooProductRoles => ({
+export const described = ({ key, facts, roles }: OdooProduct): OdooProductRoles => ({
   odoo_key: key,
   facts,
   roles,
