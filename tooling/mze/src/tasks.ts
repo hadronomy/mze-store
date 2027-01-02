@@ -70,8 +70,9 @@ const workspaceTests = Phase.make(
  * One third of the Medusa test files, in a process of its own.
  *
  * A test flushes the Redis database of its process, so no two processes can share
- * one, and database 0 belongs to `medusa develop`. PostgreSQL needs no such care:
- * Medusa gives each test file a database with a unique name.
+ * one, and database 0 belongs to `medusa develop`. `.env.test` also makes the ports
+ * of the pretend services from this number. PostgreSQL needs no such care: Medusa
+ * gives each test file a database with a unique name.
  */
 const medusaTests = <const Shard extends 1 | 2 | 3>(shard: Shard) =>
   Phase.make(
