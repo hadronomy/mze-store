@@ -36,14 +36,12 @@ const PostalAddress = AddressSchema.extend({
   first_name: Text,
   last_name: Text,
   company: Text,
-  phone: Text,
   province: Text,
   country_code: z.string(),
 });
 
 const PaidOrder = z.object({
   display_id: z.coerce.number(),
-  email: Text,
   currency_code: z.string(),
   items: z.array(
     z.object({
@@ -110,7 +108,7 @@ async function keysOf(container: MedusaContainer, variantIds: ReadonlyArray<stri
   };
 }
 
-const contactOf = (address: z.infer<typeof PostalAddress>, email: string | null): Contact => ({
+const contactOf = (address: z.infer<typeof PostalAddress>): Contact => ({
   name: address.company || [address.first_name, address.last_name].filter(Boolean).join(" "),
   street: address.address_1 ?? "",
   street2: address.address_2 || null,
@@ -118,8 +116,6 @@ const contactOf = (address: z.infer<typeof PostalAddress>, email: string | null)
   city: address.city ?? "",
   province: address.province?.split("-").at(-1)?.toUpperCase() ?? null,
   country: address.country_code.toUpperCase(),
-  phone: address.phone || null,
-  email,
   tax_id: null,
 });
 
@@ -140,7 +136,6 @@ async function orderRequest(container: MedusaContainer, { key: id }: Sync): Prom
   const order = PaidOrder.parse(
     await readOne(container, "order", id, [
       "display_id",
-      "email",
       "currency_code",
       // Medusa works out the totals of the lines only together with this one.
       "total",
@@ -205,12 +200,9 @@ async function orderRequest(container: MedusaContainer, { key: id }: Sync): Prom
     throw new MedusaError(MedusaError.Types.NOT_FOUND, `Order ${order.display_id} is empty.`);
   }
 
-  const email = order.email ?? null;
-  const home = contactOf(order.shipping_address, email);
+  const home = contactOf(order.shipping_address);
   const { billing_address: buyer } = order;
-  const customer = buyer
-    ? { ...contactOf(buyer, email), tax_id: buyer.metadata?.tax_id ?? null }
-    : home;
+  const customer = buyer ? { ...contactOf(buyer), tax_id: buyer.metadata?.tax_id ?? null } : home;
   // Odoo keeps one contact for a buyer who also gets the Parcel, and two for others.
   const isSamePlace = isDeepStrictEqual({ ...customer, tax_id: null }, home);
   const isPickup =

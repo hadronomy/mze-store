@@ -16,15 +16,15 @@ still have the data for a judge, where nobody can look at it
 
 ## Places
 
-A place is a value with two functions: `find` says what it has about a person, and `empty` forgets
-it. `src/erasure/places` has seven, and everything else is made from that list:
+A place is a value with three functions: `find` says what it has about a person, `tell` says it in
+words for that person, and `empty` forgets it. `src/erasure/places` has seven, and everything else is made from that list:
 
 | What                                 | Uses         |
 | ------------------------------------ | ------------ |
 | The Erasure                          | each `empty` |
 | The proof that nothing is left       | each `find`  |
 | The Sealed Copy                      | each `find`  |
-| The copy that a person can ask for   | each `find`  |
+| The copy that a person can ask for   | each `tell`  |
 | What the admin says before it starts | each `find`  |
 
 A place reads and writes tables directly. It is the only part of the shop that does, because the
@@ -32,6 +32,10 @@ services do not reach everything.
 
 A test buys with strange names, erases the person, and then searches **every text column of the
 database**. A table that nobody thought of fails that test.
+
+Odoo is not a place, because it gets only what an Invoice prints: a name, an address and a tax ID.
+Medusa sends the emails and packs the Parcels, so Odoo never learns an email or a phone. The Invoice
+keeps its three for as long as the law says.
 
 A trace says where a person is: their Customers, Orders, Carts and email. One mailbox is one person,
 so the guest and the Account with the same email go together. An Order of another Account stays with
