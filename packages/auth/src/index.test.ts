@@ -31,6 +31,7 @@ function shop() {
     send: async (mail) => void inbox.push(mail),
     count: counter(),
     addressHeader: "x-forwarded-for",
+    providers: [],
   });
   // Each request comes from another computer, unless a test says which one.
   let computers = 0;
@@ -136,6 +137,7 @@ test("the counter never sees an email address", async () => {
     send: async () => {},
     count: async (key) => keys.push(key),
     addressHeader: "x-forwarded-for",
+    providers: [],
   });
   await auth.api.sendVerificationOTP({ body: { email: "ana@example.com", type: "sign-in" } });
 

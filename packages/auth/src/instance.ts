@@ -6,6 +6,19 @@ import { Redis } from "ioredis";
 import { ENV } from "../env";
 import { throughResend, toTheLog } from "./email/mail";
 import { createAuth } from "./index";
+import { providers } from "./providers";
+
+/** The providers that have both settings. The schema must declare them, or this does not compile. */
+const ready = () =>
+  providers.flatMap((provider) => {
+    const clientId = ENV[`${provider.secrets}_CLIENT_ID` as const];
+    const clientSecret = ENV[`${provider.secrets}_CLIENT_SECRET` as const];
+
+    return clientId && clientSecret ? [{ ...provider, clientId, clientSecret }] : [];
+  });
+
+/** What a page needs to draw the buttons. */
+export const signInButtons = () => ready().map(({ id, title }) => ({ id, title }));
 
 let auth: ReturnType<typeof createAuth> | undefined;
 
@@ -25,6 +38,7 @@ function start() {
     send: resendKey && from ? throughResend(resendKey, from) : toTheLog,
     count: (key, seconds) => counters.increment(key, seconds),
     addressHeader: ENV.CLIENT_ADDRESS_HEADER,
+    providers: ready(),
   });
 }
 

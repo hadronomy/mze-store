@@ -3,12 +3,17 @@ import * as schema from "@mze-store/db/schema/auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { lastLoginMethod } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
 import { writeCode } from "./email/code-letter";
 import type { Send } from "./email/mail";
+import { joinIfSure } from "./joining";
 import { byComputer, byMailbox } from "./limits";
 import type { Count } from "./limits";
+import { Claims } from "./provider";
+import type { Ready } from "./provider";
 
 export interface AuthOptions {
   database?: Db;
@@ -19,9 +24,15 @@ export interface AuthOptions {
   count: Count;
   /** Where the gateway writes the address of the Shopper. It must replace what a client sent. */
   addressHeader: string;
+  providers: ReadonlyArray<Ready>;
 }
 
 const DAY = 60 * 60 * 24;
+
+/** The shop asks a provider who a person is, and nothing after that. So it keeps no key to them. */
+const withoutTokens = async <Account extends object>(account: Account) => ({
+  data: { ...account, accessToken: null, refreshToken: null, idToken: null },
+});
 
 export function createAuth({
   database,
@@ -31,6 +42,7 @@ export function createAuth({
   send,
   count,
   addressHeader,
+  providers,
 }: AuthOptions) {
   return betterAuth({
     database:
@@ -47,6 +59,12 @@ export function createAuth({
     session: { expiresIn: 30 * DAY, updateAge: DAY },
     rateLimit: { enabled: true, customStorage: byComputer(count) },
     advanced: { ipAddress: { ipAddressHeaders: [addressHeader] } },
+    user: { validateUserInfo: joinIfSure(providers) },
+    // `joinIfSure` is the rule. This only lets a person who is in add a provider that vouches for nothing.
+    account: { accountLinking: { trustedProviders: providers.map(({ id }) => id) } },
+    databaseHooks: {
+      account: { create: { before: withoutTokens }, update: { before: withoutTokens } },
+    },
     hooks: { before: byMailbox(count) },
     // The code plugin can also set a password. An Account has none.
     disabledPaths: [
@@ -59,6 +77,23 @@ export function createAuth({
         storeOTP: "hashed",
         sendVerificationOTP: ({ email, otp }) => send({ to: email, ...writeCode(otp) }),
       }),
+      genericOAuth({
+        config: providers.map(({ id, issuer, scopes, clientId, clientSecret, vouches }) => ({
+          providerId: id,
+          discoveryUrl: `${issuer}/.well-known/openid-configuration`,
+          requireIdTokenVerification: true,
+          clientId,
+          clientSecret,
+          scopes: [...scopes],
+          mapProfileToUser: (profile) => {
+            const claims = Claims.safeParse(profile);
+
+            return { emailVerified: claims.success && vouches(claims.data) };
+          },
+        })),
+      }),
+      // The page can say “the last time you used Google”.
+      lastLoginMethod(),
       tanstackStartCookies(),
     ],
   });
