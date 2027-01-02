@@ -4,3 +4,7 @@ import { Carriers, Correos, CorreosExpress, CttExpress, Gls, Mrw, Seur } from "@
 export const Known = Carriers.make(CorreosExpress, Correos, Seur, Gls, Mrw, CttExpress);
 
 export type CarrierId = typeof Known.Id.Type;
+
+/** The name that the company writes on its vans. */
+export const titleOf = (id: CarrierId): string =>
+  Known.list.find((carrier) => carrier.id === id)?.title ?? id;
