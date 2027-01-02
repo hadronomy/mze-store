@@ -59,7 +59,7 @@ medusaIntegrationTestRunner({
             refused: null,
           },
         ]);
-        expect(await read()).toEqual({ accounts });
+        expect((await read()).accounts).toEqual(accounts);
       });
 
       it("has no secret in any table, not even in the log of the workflows", async () => {
@@ -125,7 +125,7 @@ medusaIntegrationTestRunner({
         await save(FIELDS);
         await api.delete(`${ACCOUNTS}/correos-express`, operator);
 
-        expect(await read()).toEqual({ accounts: [] });
+        expect((await read()).accounts).toEqual([]);
         expect(await carriers().listCarrierAccounts({}, { withDeleted: true })).toEqual([]);
       });
     });

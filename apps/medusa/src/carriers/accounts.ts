@@ -5,6 +5,7 @@ import { Option } from "effect";
 import { CARRIERS_MODULE } from "~/modules/carriers";
 import type { CarriersModuleService } from "~/modules/carriers";
 import { Known } from "~/parcels/known";
+import { readUsed } from "~/parcels/used";
 import type { CarrierAccountsResponse } from "./types";
 import { close, open } from "./vault";
 
@@ -56,7 +57,7 @@ export async function readAccounts(container: MedusaContainer): Promise<CarrierA
     }),
   );
 
-  return { accounts };
+  return { accounts, used: await readUsed(container) };
 }
 
 /**

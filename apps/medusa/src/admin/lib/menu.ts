@@ -33,6 +33,12 @@ export const MENU = [
     isInside: true,
     request: ["GET", "/admin/checkout"],
   },
+  {
+    to: "/settings/carriers",
+    label: "Carriers",
+    isInside: true,
+    request: ["GET", "/admin/carriers/accounts"],
+  },
   { to: "/settings/odoo", label: "Odoo", isInside: true, request: ["GET", "/admin/odoo"] },
   { to: "/settings/access", label: "Access", isInside: true, request: ["GET", "/admin/access"] },
   {
