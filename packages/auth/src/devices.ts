@@ -22,8 +22,9 @@ export function describeDevice(userAgent: string) {
   const { browser, os, platform } = Bowser.parse(userAgent || " ");
 
   return {
-    browser: browser.name ?? null,
-    system: os.name ?? null,
+    // Bowser gives an empty name to what it does not know.
+    browser: browser.name || null,
+    system: os.name || null,
     is_phone: platform.type === "mobile",
   };
 }

@@ -357,6 +357,7 @@ test("commerce closes one device, and then all of them", async () => {
   await enterWith("ana@example.com");
   await enterWith("ana@example.com");
   const [first] = (await describe()).devices;
+  expect(first).toMatchObject({ browser: null, system: null, is_phone: false });
 
   await ask(`accounts/${id}/close`, { device: first?.id ?? "" });
   expect((await describe()).devices).toHaveLength(2);
