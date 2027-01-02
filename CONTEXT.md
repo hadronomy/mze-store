@@ -152,6 +152,14 @@ The email a Shopper receives when their Cart becomes an Order, one for each Orde
 What an Operator prepared for a Shopper: a whole Order or a part of it. Medusa calls it a fulfillment. It leaves with a carrier, or waits in the shop.
 _Avoid_: fulfillment (outside code), shipment, package
 
+**Carrier**:
+A company that brings Parcels to Shoppers, such as Correos Express. The shop has its own contract with each one.
+_Avoid_: courier, shipping provider, transportista (outside Spanish texts)
+
+**Parcel Number**:
+The number that a Carrier gives to one Parcel. It is on the label, and it opens the page of the Carrier. Never the Order number.
+_Avoid_: tracking number (outside code that talks to Medusa), reference
+
 **Pause**:
 A time when the shop takes no new Orders, such as a holiday. It ends on a day that an Operator chose, or when they end it. A Shopper still sees the shop, and a payment that already started can still end in an Order.
 _Avoid_: closed, maintenance, vacation mode
