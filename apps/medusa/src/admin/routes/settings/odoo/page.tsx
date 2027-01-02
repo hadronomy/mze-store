@@ -13,6 +13,7 @@ import type { Task } from "../../../components/tasks";
 import { overview, useCatalogImports } from "../../../lib/catalog";
 import { formatMoment, formatSince, plural } from "../../../lib/format";
 import { answerOf, isFollowing, useOdoo, useSwitchAutomatic } from "../../../lib/odoo";
+import { Only } from "../../../components/only";
 
 const LABEL = "Odoo";
 export const config = defineRouteConfig({ label: "Odoo" });
@@ -62,26 +63,28 @@ function OdooPage(): ReactNode {
           </div>
           {isConnected && (
             <div className="flex items-center gap-4 max-md:pl-[22px]">
-              <div className="flex items-center gap-2">
-                <Label htmlFor="automatic" size="small" className="text-ui-fg-subtle">
-                  Automatic
-                </Label>
-                <Switch
-                  id="automatic"
-                  checked={automatic.isPending ? automatic.variables : isFollowing(data)}
-                  disabled={automatic.isPending}
-                  onCheckedChange={(isOn) => automatic.mutate(isOn)}
-                />
-              </div>
-              <Button
-                size="small"
-                variant="secondary"
-                className={PRESS}
-                isLoading={imports.isBusy}
-                onClick={imports.start}
-              >
-                {tone === "bad" ? "Try now" : "Check now"}
-              </Button>
+              <Only can="odoo.control">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="automatic" size="small" className="text-ui-fg-subtle">
+                    Automatic
+                  </Label>
+                  <Switch
+                    id="automatic"
+                    checked={automatic.isPending ? automatic.variables : isFollowing(data)}
+                    disabled={automatic.isPending}
+                    onCheckedChange={(isOn) => automatic.mutate(isOn)}
+                  />
+                </div>
+                <Button
+                  size="small"
+                  variant="secondary"
+                  className={PRESS}
+                  isLoading={imports.isBusy}
+                  onClick={imports.start}
+                >
+                  {tone === "bad" ? "Try now" : "Check now"}
+                </Button>
+              </Only>
             </div>
           )}
         </div>
@@ -142,7 +145,11 @@ function OdooPage(): ReactNode {
         </div>
       </Container>
 
-      {isConnected && <KeepBack pieces={data.stock.keep_back} />}
+      {isConnected && (
+        <Only can="odoo.control">
+          <KeepBack pieces={data.stock.keep_back} />
+        </Only>
+      )}
     </div>
   );
 }

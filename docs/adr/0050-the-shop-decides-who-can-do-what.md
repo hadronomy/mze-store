@@ -48,3 +48,10 @@ because one minute of it is enough to keep it.
 - A new page or route of ours needs an Ability, or only Administradores can use it. The test
   says so.
 - The Abilities know the addresses of Medusa. An upgrade that moves one fails the test.
+- The menu of the admin follows the same Abilities, and a control that a person cannot use
+  stays in view and does nothing. Medusa has no place to close a page without its enterprise
+  module, so a widget in the top bar hides the links with a style. The server decides, and
+  the menu is only a help.
+- A request that needs the passkey again waits in the browser until the Operator used it,
+  also when a page of Medusa sent it. The widget does this around `fetch`, because those
+  pages have no place to ask.

@@ -11,6 +11,7 @@ import { Thumbnail } from "../catalog/thumbnail";
 import { Section } from "../section";
 import { InformationForm } from "./information-drawer";
 import { leaveEscapeToList } from "./pick";
+import { Only } from "../only";
 
 export interface InformationCardProps {
   readonly product: {
@@ -48,11 +49,13 @@ export function InformationCard({ product, information }: InformationCardProps):
       note={followed.length > 0 && `From Odoo: ${listed.format(followed.map(({ name }) => name))}.`}
       action={
         <Drawer open={isOpen} onOpenChange={setIsOpen}>
-          <Drawer.Trigger asChild>
-            <Button size="small" variant="secondary" className={PRESS}>
-              Edit
-            </Button>
-          </Drawer.Trigger>
+          <Only can="products.write">
+            <Drawer.Trigger asChild>
+              <Button size="small" variant="secondary" className={PRESS}>
+                Edit
+              </Button>
+            </Drawer.Trigger>
+          </Only>
           <Drawer.Content onEscapeKeyDown={leaveEscapeToList}>
             <Drawer.Header>
               <Drawer.Title>Information</Drawer.Title>

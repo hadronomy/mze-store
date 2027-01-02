@@ -11,11 +11,13 @@ export const OWNERS = "Administradores";
 export const START = {
   Tienda: ["orders.prepare", "products.publish", "import.see", "checkout.see"],
   Gestión: [
+    "orders.prepare",
     "orders.refund",
     "products.make",
     "import.run",
     "import.rules",
     "checkout.change",
+    "customers.correct",
     "customers.export",
     "promotions.change",
     "odoo.control",

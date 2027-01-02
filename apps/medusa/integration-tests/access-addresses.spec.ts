@@ -4,9 +4,11 @@ import { MedusaModule } from "@medusajs/framework/modules-sdk";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { DEFAULT_ADMIN_SEARCH_ENTITY_NAMES } from "@medusajs/medusa/api/admin/search/search-entities";
 import { LISTS } from "~/access/narrow";
+import { closedPages, PAGES } from "~/admin/lib/menu";
 import { PRIVATE_LINKS } from "~/access/private-data";
 import type { PrivateData } from "~/access/private-data";
 import { abilitiesFor, Shop } from "~/access/shop";
+import { START } from "~/access/start";
 
 jest.setTimeout(60 * 1000);
 
@@ -50,7 +52,6 @@ const ONLY_OWNERS = [
   "index",
   "invites",
   "layouts",
-  "modules",
   "notifications",
   "property-labels",
   "search-indexes",
@@ -59,6 +60,32 @@ const ONLY_OWNERS = [
   "views",
   "workflows-executions",
 ];
+
+describe("the menu of the admin", () => {
+  const known = [...MEDUSA, ...OURS].map(
+    (address) => new RegExp(`^${address.replaceAll(/:\w+/gu, "[^/]+")}$`, "u"),
+  );
+
+  it.each(PAGES.map(({ to, request }) => [to, request.join(" ")]))(
+    "opens %s by an address that is there: %s",
+    (_to, request) => {
+      expect(known.some((address) => address.test(request))).toBe(true);
+    },
+  );
+
+  it("shows the shop group only what it can use", () => {
+    const closed = closedPages(Shop.role(START.Tienda), false);
+    expect(closed).toEqual(
+      expect.arrayContaining(["/customers", "/price-lists", "/settings/access", "/settings/users"]),
+    );
+    expect(closed).not.toContain("/orders");
+    expect(closed).not.toContain("/settings/checkout");
+  });
+
+  it("closes nothing for an owner", () => {
+    expect(closedPages(Shop.ids, true)).toEqual([]);
+  });
+});
 
 describe("the addresses of the admin API", () => {
   it("finds them", () => {

@@ -19,6 +19,7 @@ import { useCatalogFilters } from "../../lib/catalog-filters";
 import { formatDistance, formatMoment, moneyIn, plural } from "../../lib/format";
 import type { Money } from "../../lib/format";
 import { answerOf, useOdoo } from "../../lib/odoo";
+import { Only } from "../../components/only";
 
 export const config = defineRouteConfig({ label: "Catalog", nested: "/products" });
 
@@ -63,17 +64,19 @@ function CatalogPage(): ReactNode {
               >
                 See changes first
               </Button>
-              <Button
-                size="small"
-                className={PRESS}
-                isLoading={imports.isBusy}
-                onClick={() => {
-                  preview.reset();
-                  imports.start();
-                }}
-              >
-                Import from Odoo
-              </Button>
+              <Only can="import.run">
+                <Button
+                  size="small"
+                  className={PRESS}
+                  isLoading={imports.isBusy}
+                  onClick={() => {
+                    preview.reset();
+                    imports.start();
+                  }}
+                >
+                  Import from Odoo
+                </Button>
+              </Only>
             </div>
           </div>
           <DataTable.FilterBar />
@@ -87,117 +90,122 @@ function CatalogPage(): ReactNode {
           aria-busy={isPlaceholderData}
           className={clx("flex flex-col gap-y-3 empty:hidden", STALE)}
         >
-          <SelectBlock
-            items={data.waiting}
-            idOf={({ variant_id, after }) => `${variant_id} ${after}`}
-            total={data.waiting_count}
-            titleOf={(count) =>
-              count === 1 ? "1 change waits for you" : `${count} changes wait for you`
-            }
-            // A held price can be a typing error in Odoo, so nobody approves one without a look.
-            isSelectedAtFirst={({ before }) => before === null}
-            action="Approve"
-            isBusy={imports.isBusy}
-            onAction={(selected) =>
-              imports.approve(
-                selected.map(({ variant_id, after }) => ({ variant_id, price: after })),
-              )
-            }
-            isDone={({ variant_id }) => imports.isApproved(variant_id)}
-          >
-            {(waiting, lane, isLeaving) => (
-              <Row
-                lane={lane}
-                product={{ title: waiting.product_title, thumbnail: waiting.thumbnail }}
-                variant={
-                  <>
-                    {waiting.variant_title}{" "}
-                    <span className="text-ui-fg-muted max-md:hidden">{waiting.sku}</span>
-                  </>
-                }
-                kind={waiting.before === null ? "New Variant" : "Price"}
-                before={waiting.before === null ? undefined : money(waiting.before)}
-                after={waiting.after === null ? "No price" : money(waiting.after)}
-                change={waiting}
-                action={
-                  <Approval
-                    approval={{ variant_id: waiting.variant_id, price: waiting.after }}
-                    name={`${waiting.product_title} ${waiting.variant_title ?? ""}`}
-                    imports={imports}
-                    isApproved={isLeaving}
-                  />
-                }
-              />
-            )}
-          </SelectBlock>
+          <Only can="import.run">
+            <SelectBlock
+              items={data.waiting}
+              idOf={({ variant_id, after }) => `${variant_id} ${after}`}
+              total={data.waiting_count}
+              titleOf={(count) =>
+                count === 1 ? "1 change waits for you" : `${count} changes wait for you`
+              }
+              // A held price can be a typing error in Odoo, so nobody approves one without a look.
+              isSelectedAtFirst={({ before }) => before === null}
+              action="Approve"
+              isBusy={imports.isBusy}
+              onAction={(selected) =>
+                imports.approve(
+                  selected.map(({ variant_id, after }) => ({ variant_id, price: after })),
+                )
+              }
+              isDone={({ variant_id }) => imports.isApproved(variant_id)}
+            >
+              {(waiting, lane, isLeaving) => (
+                <Row
+                  lane={lane}
+                  product={{ title: waiting.product_title, thumbnail: waiting.thumbnail }}
+                  variant={
+                    <>
+                      {waiting.variant_title}{" "}
+                      <span className="text-ui-fg-muted max-md:hidden">{waiting.sku}</span>
+                    </>
+                  }
+                  kind={waiting.before === null ? "New Variant" : "Price"}
+                  before={waiting.before === null ? undefined : money(waiting.before)}
+                  after={waiting.after === null ? "No price" : money(waiting.after)}
+                  change={waiting}
+                  action={
+                    <Approval
+                      approval={{ variant_id: waiting.variant_id, price: waiting.after }}
+                      name={`${waiting.product_title} ${waiting.variant_title ?? ""}`}
+                      imports={imports}
+                      isApproved={isLeaving}
+                    />
+                  }
+                />
+              )}
+            </SelectBlock>
 
-          <SelectBlock
-            items={data.leaving}
-            idOf={({ id }) => id}
-            total={data.leaving_count}
-            titleOf={(count) =>
-              count === 1
-                ? "1 Product waits to leave the shop"
-                : `${count} Products wait to leave the shop`
-            }
-            note="Odoo does not sell them any more. Shoppers can still buy them."
-            // So many at once can be a mistake in Odoo.
-            isSelectedAtFirst={() => false}
-            action="Approve"
-            isBusy={imports.isBusy}
-            onAction={(selected) => imports.approve(selected.map(({ id }) => ({ product_id: id })))}
-            isDone={({ id }) => imports.isApproved(id)}
-          >
-            {({ id, title, thumbnail, variant_count: count }, lane, isLeaving) => (
-              <Row
-                lane={lane}
-                product={{ title, thumbnail }}
-                variant={plural(count, "Variant")}
-                kind="Leaves the shop"
-                action={
-                  <Approval
-                    approval={{ product_id: id }}
-                    name={`that ${title} leaves the shop`}
-                    imports={imports}
-                    isApproved={isLeaving}
-                  />
-                }
-              />
-            )}
-          </SelectBlock>
-
-          <SelectBlock
-            items={data.drafts.complete}
-            idOf={({ id }) => id}
-            total={data.drafts.complete_count}
-            titleOf={(count) =>
-              count === 1 ? "1 draft is complete" : `${count} drafts are complete`
-            }
-            note={
-              data.drafts.incomplete_count > 0 && (
-                <Link to="/catalog/information" className="hover:text-ui-fg-base">
-                  {data.drafts.incomplete_count} more are not complete
-                </Link>
-              )
-            }
-            isSelectedAtFirst={() => true}
-            action="Publish"
-            isBusy={publish.isPending}
-            isDisabled={imports.isBusy}
-            onAction={(selected) => publish.mutate(selected.map(({ id }) => id))}
-            isDone={({ id }) => publish.variables?.includes(id) === true}
-          >
-            {({ title, thumbnail, prices }, lane, isLeaving) => (
-              <Row
-                lane={lane}
-                product={{ title, thumbnail }}
-                variant={plural(prices.length, "Variant")}
-                kind="Draft"
-                after={`${new Set(prices).size > 1 ? "from " : ""}${money(Math.min(...prices))}`}
-                action={<Done isShown={isLeaving}>Published</Done>}
-              />
-            )}
-          </SelectBlock>
+            <SelectBlock
+              items={data.leaving}
+              idOf={({ id }) => id}
+              total={data.leaving_count}
+              titleOf={(count) =>
+                count === 1
+                  ? "1 Product waits to leave the shop"
+                  : `${count} Products wait to leave the shop`
+              }
+              note="Odoo does not sell them any more. Shoppers can still buy them."
+              // So many at once can be a mistake in Odoo.
+              isSelectedAtFirst={() => false}
+              action="Approve"
+              isBusy={imports.isBusy}
+              onAction={(selected) =>
+                imports.approve(selected.map(({ id }) => ({ product_id: id })))
+              }
+              isDone={({ id }) => imports.isApproved(id)}
+            >
+              {({ id, title, thumbnail, variant_count: count }, lane, isLeaving) => (
+                <Row
+                  lane={lane}
+                  product={{ title, thumbnail }}
+                  variant={plural(count, "Variant")}
+                  kind="Leaves the shop"
+                  action={
+                    <Approval
+                      approval={{ product_id: id }}
+                      name={`that ${title} leaves the shop`}
+                      imports={imports}
+                      isApproved={isLeaving}
+                    />
+                  }
+                />
+              )}
+            </SelectBlock>
+          </Only>
+          <Only can="products.publish">
+            <SelectBlock
+              items={data.drafts.complete}
+              idOf={({ id }) => id}
+              total={data.drafts.complete_count}
+              titleOf={(count) =>
+                count === 1 ? "1 draft is complete" : `${count} drafts are complete`
+              }
+              note={
+                data.drafts.incomplete_count > 0 && (
+                  <Link to="/catalog/information" className="hover:text-ui-fg-base">
+                    {data.drafts.incomplete_count} more are not complete
+                  </Link>
+                )
+              }
+              isSelectedAtFirst={() => true}
+              action="Publish"
+              isBusy={publish.isPending}
+              isDisabled={imports.isBusy}
+              onAction={(selected) => publish.mutate(selected.map(({ id }) => id))}
+              isDone={({ id }) => publish.variables?.includes(id) === true}
+            >
+              {({ title, thumbnail, prices }, lane, isLeaving) => (
+                <Row
+                  lane={lane}
+                  product={{ title, thumbnail }}
+                  variant={plural(prices.length, "Variant")}
+                  kind="Draft"
+                  after={`${new Set(prices).size > 1 ? "from " : ""}${money(Math.min(...prices))}`}
+                  action={<Done isShown={isLeaving}>Published</Done>}
+                />
+              )}
+            </SelectBlock>
+          </Only>
 
           {data.problems.length > 0 && !filters.isActive && <Problems problems={data.problems} />}
         </div>

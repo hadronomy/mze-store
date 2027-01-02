@@ -11,7 +11,7 @@ import type {
   Zone,
 } from "../../checkout/settings";
 import { changesBetween } from "./checkout-changes";
-import type { Change } from "./checkout-changes";
+import type { Change } from "./changes";
 import { sdk } from "./client";
 import { moneyIn } from "./format";
 import type { Money } from "./format";
@@ -53,17 +53,32 @@ interface Draft {
   readonly settings: CheckoutSettings;
 }
 
+const isPauseOnly = ({ base, settings }: Draft) =>
+  changesBetween(
+    base.settings,
+    { ...settings, pause: base.settings.pause },
+    moneyIn(base.currency_code),
+  ).length === 0;
+
 /** Holds the changes of an Operator until they save all of them together. */
 export function useCheckoutEditor(): CheckoutState {
   const client = useQueryClient();
   const { data, error } = useQuery(checkoutSettings);
   const [draft, setDraft] = useState<Draft>();
   const save = useMutation({
-    mutationFn: ({ base: { revision }, settings }: Draft) =>
-      sdk.client.fetch<CheckoutSettingsResponse>(PATH, {
-        method: "POST",
-        body: { revision, settings },
-      }),
+    mutationFn: (changed: Draft) => {
+      const { base, settings } = changed;
+      // To pause needs less than to change a price, so it goes its own way.
+      return isPauseOnly(changed)
+        ? sdk.client.fetch<CheckoutSettingsResponse>(`${PATH}/pause`, {
+            method: "POST",
+            body: { pause: settings.pause },
+          })
+        : sdk.client.fetch<CheckoutSettingsResponse>(PATH, {
+            method: "POST",
+            body: { revision: base.revision, settings },
+          });
+    },
     onSuccess: (response) => {
       client.setQueryData(checkoutSettings.queryKey, response);
       setDraft(undefined);

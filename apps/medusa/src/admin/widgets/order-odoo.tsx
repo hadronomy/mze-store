@@ -7,6 +7,7 @@ import type { OrderOdooResponse, OrderSync } from "../../api/admin/orders/[id]/o
 import { PRESS } from "../components/catalog/motion";
 import { sdk } from "../lib/client";
 import { formatDistance, formatMoment } from "../lib/format";
+import { Only } from "../components/only";
 
 export const config = defineWidgetConfig({ zone: "order.details.side.after" });
 
@@ -111,16 +112,18 @@ function OrderOdooWidget({ data: order }: DetailWidgetProps<AdminOrder>): ReactN
             </Text>
           </div>
           {(record.state === "refused" || (record.state === "waiting" && record.reason)) && (
-            <Button
-              size="small"
-              variant="secondary"
-              className={`${PRESS} shrink-0`}
-              isLoading={again.isPending && again.variables.id === record.id}
-              disabled={again.isPending}
-              onClick={() => again.mutate(record)}
-            >
-              Try again
-            </Button>
+            <Only can="odoo.control">
+              <Button
+                size="small"
+                variant="secondary"
+                className={`${PRESS} shrink-0`}
+                isLoading={again.isPending && again.variables.id === record.id}
+                disabled={again.isPending}
+                onClick={() => again.mutate(record)}
+              >
+                Try again
+              </Button>
+            </Only>
           )}
         </div>
       ))}

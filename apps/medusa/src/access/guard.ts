@@ -179,7 +179,8 @@ export async function guard(
 
   passes.set(req, { who, role, policy, ...(isLooking && { look }) });
   res.on("finish", () => {
-    if (res.statusCode < 400 && !isLooking) {
+    // To look as a group changes nothing, so it is no news.
+    if (res.statusCode < 400 && !isLooking && path !== LOOK) {
       void note(req, { who, abilities: asked.map(({ id }) => id), method, path });
     }
   });

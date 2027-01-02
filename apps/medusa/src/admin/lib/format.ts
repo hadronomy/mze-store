@@ -34,6 +34,9 @@ export function formatMoment(iso: string, now = new Date()): string {
   return `${dayOf(moment, now)}, ${time.format(moment)}`;
 }
 
+/** “Today”, “Yesterday”, “Mar 12”. */
+export const formatDate = (iso: string): string => dayOf(new Date(iso), new Date());
+
 /** “Since 09:12”, “Since yesterday, 18:40”, “Since Mar 12, 10:02”. */
 export function formatSince(iso: string, now = new Date()): string {
   const day = dayOf(new Date(iso), now);
