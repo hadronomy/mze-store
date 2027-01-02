@@ -17,6 +17,7 @@ export const START = {
     "import.run",
     "import.rules",
     "checkout.change",
+    "checkout.carriers",
     "customers.email",
     "customers.export",
     "customers.erase",

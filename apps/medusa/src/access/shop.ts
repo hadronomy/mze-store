@@ -207,7 +207,7 @@ const ruleImport = Ability.make("import.rules", {
 const seeCheckout = Ability.make("checkout.see", {
   title: "See prices and hours",
   did: "looked at the checkout",
-  opens: ["GET /admin/checkout/*", "GET /admin/fulfillment-sets/*"],
+  opens: ["GET /admin/checkout/*", "GET /admin/fulfillment-sets/*", "GET /admin/carriers/accounts"],
 });
 
 const pauseCheckout = Ability.make("checkout.pause", {
@@ -234,6 +234,15 @@ const changeCheckout = Ability.make("checkout.change", {
     "DELETE /admin/stock-locations/*",
   ],
   needs: [pauseCheckout],
+});
+
+/** Who connects another account sends the Parcels of the shop with the contract of somebody else. */
+const connectCarriers = Ability.make("checkout.carriers", {
+  title: "Connect Carriers",
+  did: "changed the account with a Carrier",
+  opens: ["POST /admin/carriers/*", "DELETE /admin/carriers/*"],
+  needs: [seeCheckout],
+  proof: "15 minutes",
 });
 
 const seeCustomers = Ability.make("customers.see", {
@@ -382,7 +391,7 @@ export const Shop = Access.make({
   Orders: [seeOrders, prepareOrders, changeOrders, giveMoneyBack],
   Products: [seeProducts, writeProducts, publishProducts, makeProducts],
   "Import from Odoo": [seeImport, runImport, ruleImport],
-  "Shipping & checkout": [seeCheckout, pauseCheckout, changeCheckout],
+  "Shipping & checkout": [seeCheckout, pauseCheckout, changeCheckout, connectCarriers],
   Customers: [
     seeCustomers,
     correctCustomers,
