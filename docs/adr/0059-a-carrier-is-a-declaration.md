@@ -40,9 +40,10 @@ likely one, by Bayes' rule. The Parcels that the shop sent before decide between
 
 - Only the shop can prove a connection, because the keys belong to its contract. The tests run against
   a pretend Carrier.
-- Only the post offices publish their check digit. For Correos Express we found it: the digit of GS1 fits
-  all 16 examples in its documents. If a real number ever fails, the page says that one digit is wrong,
-  and this record is where to start.
+- Correos publishes its format and its check letter, in “Anexo XI” of the API `preregister`. They fit all
+  plausible numbers in its documents but one, `PQ11110732350400107012E`. For Correos Express we found the
+  rule: the digit of GS1 fits all 16 examples in its documents. If a real number ever fails, the page says
+  that one sign is wrong, the Operator can pack without a number, and this record is where to start.
 - The formats of SEUR, GLS and CTT Express come from a few public examples, so each one also takes other
   numbers. Then the shop's habit decides, or the Operator.
 - The prices of a Shipping Option stay with the shop.

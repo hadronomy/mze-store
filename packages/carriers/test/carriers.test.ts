@@ -66,7 +66,14 @@ describe("a text that a person gives", () => {
     expect(Correos.read("RR473124828ES")).toEqual(Result.fail("check"));
   });
 
+  it("has the check letter of Correos", () => {
+    expect(Correos.read("PK10YS9800069340128108X")).toEqual(Result.fail("check"));
+  });
+
   it("is a barcode that says the box and where it goes", () => {
+    expect(Correos.read("PK10YS9800069340128108D")).toMatchObject(
+      Result.succeed({ number: "PK10YS9800069340128108D", box: "01", to: "28108" }),
+    );
     expect(CorreosExpress.read("63300020012389801280107")).toMatchObject(
       Result.succeed({ number: "6330002001238987", box: "01", to: "28010" }),
     );
@@ -90,7 +97,10 @@ describe("who wrote it", () => {
     ["028111000201420270102", "seur"],
     ["61771000000123", "gls"],
     ["0082800000000000000123", "ctt-express"],
-    ["PQ0000000000000000000AB", "correos"],
+    // Two from the documents of Correos, and one to Portugal.
+    ["PK10YS9800069340128108D", "correos"],
+    ["PQ00015500000130228037P", "correos"],
+    ["PQ10YS9800069340181000M", "correos"],
     ["https://s.correosexpress.com/c?n=3230000082990800", "correos-express"],
   ])("is sure of %s, also in a shop that only sends with MRW", (text, carrier) => {
     expect(first(text)).toEqual(["Sure", carrier]);
@@ -128,7 +138,7 @@ describe("who wrote it", () => {
     });
   });
 
-  it("says when one digit is wrong, and who else it can be", () => {
+  it("says when one sign is wrong, and who else it can be", () => {
     const reading = Known.recognise("6330002001238978", { gls: 40 });
 
     expect(reading).toMatchObject({ _tag: "Almost", carrier: "correos-express" });
