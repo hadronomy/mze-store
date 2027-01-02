@@ -77,6 +77,7 @@ before real Shoppers do. ADR-0057 has the details.
 - Seven Places that know a person. A test searches every column of the database after an Erasure
 - A Sealed Copy for a judge, which only the offline key opens, destroyed after five years
 - The Retention Window of three years for the buyer of an Order, and 30 days for a Cart that somebody left
+- A person asks, or an Operator for them. It waits three days, and a letter can stop it (ADR-0058)
 - **Before launch:** a lawyer confirms the 3 and the 5 years, and the shop makes its offline key
 
 Do **not** wire the stock `removeCustomerAccountWorkflow` — it soft-deletes and erases nothing. See ADR-0015.

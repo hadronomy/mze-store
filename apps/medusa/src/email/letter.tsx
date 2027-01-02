@@ -279,12 +279,12 @@ export const HELP: Note = {
 export const Notes = ({ notes }: { notes: readonly [Note, Note] }) => (
   <Table style={{ marginTop: 32 }}>
     <tr>
-      {notes.map(({ title, lines }) => (
+      {notes.map(({ title, lines }, index) => (
         <td
           key={title}
           className="note"
           width="50%"
-          style={{ verticalAlign: "top", paddingBottom: 20 }}
+          style={{ verticalAlign: "top", padding: index === 0 ? "0 24px 20px 0" : "0 0 20px" }}
         >
           <div style={NAME}>{title}</div>
           {lines.map((line) => (
@@ -347,6 +347,7 @@ const Page = ({ subject, flower, title, lead, legal, children }: Letter) => (
                       fontWeight: 400,
                       letterSpacing: "-0.01em",
                       textAlign: "center",
+                      textWrap: "balance",
                       color: emailColor.ink,
                     }}
                   >
