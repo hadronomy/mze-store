@@ -38,7 +38,7 @@ export function Row({ line }: { line: ErasureLine }): ReactNode {
               size="small"
               variant="secondary"
               isLoading={change.isPending}
-              onClick={() => change.mutate("stop")}
+              onClick={() => change.mutate({ does: "stop" })}
             >
               Stop
             </Button>

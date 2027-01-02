@@ -6,7 +6,7 @@ import type { ErasureModuleService } from "~/modules/erasure";
 import { findPerson } from "./find";
 import { openOrdersIn } from "./open-orders";
 import { Receipt } from "./places";
-import { readOpenErasure } from "./requests";
+import { dueAfter, readOpenErasure } from "./requests";
 import { traceOf } from "./trace";
 import type { ErasuresResponse, PersonalDataResponse } from "./types";
 
@@ -25,6 +25,7 @@ export async function readPersonalData(
   return {
     has: Receipt.parse(Object.fromEntries(person.map(({ place, found }) => [place, found.length]))),
     open_orders: openOrders,
+    would_go_at: dueAfter(new Date()).toISOString(),
     erasure,
   };
 }

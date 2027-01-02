@@ -7,6 +7,7 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { readPersonalData } from "~/erasure/overview";
 import { readOpenErasure } from "~/erasure/requests";
 import type { PersonalDataResponse } from "~/erasure/types";
+import type { AskErasure } from "./schema";
 import { askErasureWorkflow } from "~/workflows/ask-erasure";
 import { stopErasureWorkflow } from "~/workflows/stop-erasure";
 
@@ -22,12 +23,15 @@ export async function GET(
 
 /** An Operator asks for somebody who wrote, or who stands at the counter. */
 export async function POST(
-  req: AuthenticatedMedusaRequest,
+  req: AuthenticatedMedusaRequest<AskErasure>,
   res: MedusaResponse<PersonalDataResponse>,
 ): Promise<void> {
   const customerId = customerIn(req);
   await askErasureWorkflow(req.scope).run({
-    input: { customerId, operatorId: req.auth_context.actor_id },
+    input: {
+      customerId,
+      operator: { id: req.auth_context.actor_id, email: req.validatedBody.email },
+    },
   });
   res.json(await readPersonalData(req.scope, customerId));
 }

@@ -18,6 +18,7 @@ import {
 } from "~/api/admin/access/schema";
 import { refuseDeletionByHand, refuseEmailByHand } from "~/api/admin/customers/by-hand";
 import { MoveAccountSchema } from "~/api/admin/customers/[id]/account/schema";
+import { AskErasureSchema } from "~/api/admin/customers/[id]/erasure/schema";
 import { refuseKeyByHand } from "~/api/admin/api-keys/by-hand";
 import {
   CatalogLogQuerySchema,
@@ -53,6 +54,11 @@ export default defineMiddlewares({
       matcher: "/admin/customers/:id/account/move",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(MoveAccountSchema)],
+    },
+    {
+      matcher: "/admin/customers/:id/erasure",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(AskErasureSchema)],
     },
     { matcher: "/admin/invites", methods: ["POST"], middlewares: [refuseInviteByHand] },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [refuseRemovalByHand] },

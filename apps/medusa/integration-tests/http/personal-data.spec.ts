@@ -51,7 +51,7 @@ medusaIntegrationTestRunner({
         open_orders: [],
         erasure: null,
       });
-      const { data } = await api.post(`/admin/customers/${ana}/erasure`, {}, owner);
+      const { data } = await api.post(`/admin/customers/${ana}/erasure`, { email: ANA }, owner);
       expect(data.erasure).toMatchObject({ state: "waiting", waits_for: [] });
       const letter = await shop.emailAbout(ANA, "Borraremos");
       // She never bought, so nothing stays and the letter promises no copy.
@@ -74,8 +74,20 @@ medusaIntegrationTestRunner({
       expect((await read()).erasure).toBeNull();
     });
 
+    it("erases nobody when the Operator is on the page of somebody else", async () => {
+      const ask = (email: string) => api.post(`/admin/customers/${ana}/erasure`, { email }, owner);
+
+      await expect(ask("luis@example.com")).rejects.toMatchObject(
+        refused(400, "luis@example.com is another person"),
+      );
+      await expect(ask("")).rejects.toMatchObject({ response: { status: 400 } });
+      expect((await read()).erasure).toBeNull();
+      // Nobody writes an email twice in the same way.
+      expect((await ask(" Ana@Example.com ")).data.erasure).toMatchObject({ state: "waiting" });
+    });
+
     it("says nothing about a person who is gone", async () => {
-      const { data } = await api.post(`/admin/customers/${ana}/erasure`, {}, owner);
+      const { data } = await api.post(`/admin/customers/${ana}/erasure`, { email: ANA }, owner);
       await getContainer()
         .resolve<ErasureModuleService>(ERASURE_MODULE)
         .updateErasureRequests({ id: data.erasure.id, due_at: new Date() });
@@ -85,9 +97,9 @@ medusaIntegrationTestRunner({
       expect((await list()).erasures).toEqual([
         expect.objectContaining({ state: "done", email: null, ended_at: expect.any(String) }),
       ]);
-      await expect(api.post(`/admin/customers/${ana}/erasure`, {}, owner)).rejects.toMatchObject(
-        refused(404, "forgot this person already"),
-      );
+      await expect(
+        api.post(`/admin/customers/${ana}/erasure`, { email: ANA }, owner),
+      ).rejects.toMatchObject(refused(404, "forgot this person already"));
     });
 
     it("gives the person their data in one page", async () => {
@@ -104,7 +116,7 @@ medusaIntegrationTestRunner({
     it("keeps each thing for who may do it", async () => {
       await expect(read(marta)).rejects.toMatchObject(refused(403, "See Customers"));
       for (const ask of [
-        () => api.post(`/admin/customers/${ana}/erasure`, {}, nuria),
+        () => api.post(`/admin/customers/${ana}/erasure`, { email: ANA }, nuria),
         () => api.post(`/admin/customers/${ana}/data`, {}, nuria),
       ]) {
         await expect(ask()).rejects.toMatchObject({ response: { status: 403 } });

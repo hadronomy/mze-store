@@ -1,3 +1,9 @@
+/**
+ * For each request to a local service. A server closes an idle connection after five seconds, and on
+ * a slow machine a request can go out in that same moment.
+ */
+export const ONE_USE = { connection: "close" } as const;
+
 export type Answer = [status: number, body: string, headers?: Record<string, string>];
 
 /**
@@ -20,11 +26,11 @@ export async function standInFor(
     }
     const headers = ["authorization", "content-type", "idempotency-key"].flatMap((name) => {
       const value = request.headers.get(name);
-      return value === null ? [] : [[name, value] as [string, string]];
+      return value === null ? [] : [[name, value] as const];
     });
     const response = await fetch(`${emulator.url}${pathname}${search}`, {
       method: request.method,
-      headers,
+      headers: { ...Object.fromEntries(headers), ...ONE_USE },
       ...(request.method === "POST" && { body }),
     });
 

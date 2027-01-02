@@ -1,6 +1,6 @@
 import { z } from "@medusajs/framework/zod";
 import { createHmac } from "node:crypto";
-import { standInFor } from "./stand-in";
+import { ONE_USE, standInFor } from "./stand-in";
 
 const SECRET = process.env["STRIPE_WEBHOOK_SECRET"] ?? "";
 
@@ -64,7 +64,7 @@ export async function startStripe(baseUrl: string) {
   const ask = async (path: string, method: "GET" | "POST" = "GET") => {
     const response = await fetch(`${stripe.url}/v1/payment_intents/${path}`, {
       method,
-      headers: { Authorization: "Bearer sk_test_integration" },
+      headers: { Authorization: "Bearer sk_test_integration", ...ONE_USE },
     });
 
     return Intent.parse(await response.json());
@@ -96,6 +96,7 @@ export async function startStripe(baseUrl: string) {
         method: "POST",
         body,
         headers: {
+          ...ONE_USE,
           "Content-Type": "application/json",
           "Stripe-Signature": `t=${time},v1=${signature}`,
         },
