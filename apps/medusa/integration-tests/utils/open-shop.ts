@@ -45,8 +45,17 @@ export async function openShop(container: MedusaContainer, baseUrl: string) {
     }));
 
   /** Stops where the Shopper sees the form of Stripe. */
-  const startBuying = async (email: string, address: Address, option: string, quantity = 1) => {
+  const startBuying = async (
+    email: string,
+    address: Address,
+    option: string,
+    quantity = 1,
+    buyer?: Parameters<typeof shopper.billTo>[1],
+  ) => {
     const { id } = await shopper.fillCart(address, quantity, email);
+    if (buyer) {
+      await shopper.billTo(id, buyer);
+    }
     await shopper.choose(id, option);
     const session = await shopper.startPayment(id);
 

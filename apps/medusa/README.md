@@ -320,6 +320,28 @@ stay for the till** is the Keep-back. An Order that the shop cannot fill is at t
 the page, in the bell and in an email. See
 [ADR-0043](../../docs/adr/0043-the-web-sells-the-stock-of-this-second.md).
 
+## Erasure
+
+An hourly job, `src/jobs/forget.ts`, forgets who asked for it, the buyers of Orders that are three
+years old, and the Carts that somebody left a month ago.
+[ADR-0057](../../docs/adr/0057-an-erasure-empties-every-place-and-seals-one-copy.md) says what stays
+and why.
+
+Before a person goes, Medusa closes one copy for a judge. A deployment needs the key that closes it:
+
+```sh
+age-keygen -pq -o key.txt      # prints the public half, age1pq1…
+```
+
+The public half goes into `SEALED_COPY_RECIPIENT`. The file `key.txt` opens every copy, so it never
+goes to a server: keep two of it offline, in two places. To open a copy, `age --decrypt -i key.txt`.
+
+A module that keeps a name, an address or an email needs its own place in `src/erasure/places`. The
+test `erasure.spec.ts` searches every column of the database, so it fails until the place is there.
+
+After you restore a backup, set every Erasure Request that ended since that backup to `waiting`
+again, before the shop opens. The backup still has those people.
+
 ## Tests
 
 ```sh

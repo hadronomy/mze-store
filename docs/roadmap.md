@@ -69,14 +69,15 @@ An Operator helps a Shopper on the page of the Customer, and never enters as the
 - A new email for a person who lost the mailbox: the new one confirms, and the old one has three days to stop it
 - Two Abilities of their own, and a line in the activity of the Access page
 
-## 6 — Erasure · ~1d · required at launch
+## 6 — Erasure · required at launch
 
-Not deferrable. Guest checkout means personal data exists from the first Order, so this must ship before real Shoppers do.
+Done in the backend. Guest checkout means personal data exists from the first Order, so this ships
+before real Shoppers do. ADR-0057 has the details.
 
-- Small custom module: `ErasureRequest` model
-- Erasure workflow — scrub Customer to a tombstone, delete Account, record completion; idempotent and compensating
-- Scheduled job: retry incomplete requests, purge Order PII past the Retention Window
-- Confirm the retention period with an accountant before the purge job goes live
+- Seven Places that know a person. A test searches every column of the database after an Erasure
+- A Sealed Copy for a judge, which only the offline key opens, destroyed after five years
+- The Retention Window of three years for the buyer of an Order, and 30 days for a Cart that somebody left
+- **Before launch:** a lawyer confirms the 3 and the 5 years, and the shop makes its offline key
 
 Do **not** wire the stock `removeCustomerAccountWorkflow` — it soft-deletes and erases nothing. See ADR-0015.
 

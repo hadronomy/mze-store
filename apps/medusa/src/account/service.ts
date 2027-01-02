@@ -40,6 +40,7 @@ const Account = z.object({
 });
 
 const Finished = z.object({ accounts: z.array(z.object({ id: z.string(), email: z.string() })) });
+const Erased = z.object({ erased: z.boolean() });
 const Refusal = z.object({ code: z.string() });
 
 /** What an Operator can do for a person with an Account. */
@@ -112,3 +113,8 @@ export const helpAccount = (accountId: string, { does, ...rest }: Help) =>
 
 /** Ends the moves that waited long enough, and gives the Accounts that have a new email now. */
 export const finishMoves = async () => (await ask("moves/finish", Finished, {})).accounts;
+
+/** Removes an Account for good. One that is gone already is a good answer too. */
+export const eraseAccount = async (accountId: string): Promise<void> => {
+  await ask(`${pathOf(accountId)}/erase`, Erased, {});
+};
