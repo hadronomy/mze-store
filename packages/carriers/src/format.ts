@@ -13,15 +13,16 @@ export interface Part<out Type extends string = string> {
   readonly "~type"?: Type;
 }
 
-/** The digit that the company computes from the text before it. It adds no texts to a format. */
+/** The sign that the company computes from the text before it. It adds no texts to a format. */
 export interface Check {
   readonly _tag: "Check";
-  readonly digit: (before: string) => string;
+  readonly pattern: string;
+  readonly sign: (before: string) => string;
 }
 
 export type Parts = Record.ReadonlyRecord<string, Part | Check>;
 
-/** What a text says, part by part. A check digit says nothing new, so it is not here. */
+/** What a text says, part by part. A check says nothing new, so it is not here. */
 export type Said<Of extends Parts> = {
   readonly [Name in keyof Of as Of[Name] extends Part ? Name : never]: Of[Name] extends Part<
     infer Type
@@ -45,7 +46,7 @@ export interface Seen extends OnBox {
   readonly size: number;
 }
 
-/** Why a text does not fit: another format, or this one with a wrong digit in it. */
+/** Why a text does not fit: another format, or this one with a wrong sign in it. */
 export type Miss = "format" | "check";
 
 /** A way to read a Parcel Number in a text. */
@@ -100,7 +101,8 @@ const weigh = (text: string, weights: ReadonlyArray<number>): number =>
  */
 export const gs1: Check = {
   _tag: "Check",
-  digit: (before) => {
+  pattern: String.raw`\d`,
+  sign: (before) => {
     const weights = Array.makeBy(before.length, (index) => ((before.length - index) % 2 ? 3 : 1));
 
     return String((10 - (weigh(before, weights) % 10)) % 10);
@@ -110,10 +112,24 @@ export const gs1: Check = {
 /** The check digit of S10, the format that all post offices share: `RR123456785ES`. */
 export const s10: Check = {
   _tag: "Check",
-  digit: (before) => {
+  pattern: String.raw`\d`,
+  sign: (before) => {
     const digit = 11 - (weigh(before.replaceAll(/\D/gu, ""), [8, 6, 4, 2, 3, 5, 9, 7]) % 11);
 
     return String(digit === 10 ? 0 : digit === 11 ? 5 : digit);
+  },
+};
+
+const NIF = "TRWAGMYFPDXBNJZSQVHLCKE";
+
+/** The letter of a Spanish tax ID. Here it counts the ASCII codes of all the signs before it. */
+export const nif: Check = {
+  _tag: "Check",
+  pattern: `[${NIF}]`,
+  sign: (before) => {
+    const sum = Array.fromIterable(before).reduce((total, sign) => total + sign.charCodeAt(0), 0);
+
+    return NIF.charAt(sum % NIF.length);
   },
 };
 
@@ -131,7 +147,7 @@ export const s10: Check = {
 export const make = <const Of extends Parts>(of: Of): Struct<Said<Of>> => {
   const entries = Object.entries(of);
   const pattern = new RegExp(
-    `^${entries.map(([name, each]) => `(?<${name}>${each._tag === "Part" ? each.pattern : "[0-9]"})`).join("")}$`,
+    `^${entries.map(([name, each]) => `(?<${name}>${each.pattern})`).join("")}$`,
     "u",
   );
   const size = entries.reduce(
@@ -142,8 +158,7 @@ export const make = <const Of extends Parts>(of: Of): Struct<Said<Of>> => {
     const texts: Record.ReadonlyRecord<string, string> = said;
 
     return entries.reduce(
-      (text, [name, each]) =>
-        text + (each._tag === "Part" ? (texts[name] ?? "") : each.digit(text)),
+      (text, [name, each]) => text + (each._tag === "Part" ? (texts[name] ?? "") : each.sign(text)),
       "",
     );
   };

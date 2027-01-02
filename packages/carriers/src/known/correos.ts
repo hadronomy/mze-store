@@ -1,3 +1,4 @@
+import { identity } from "effect";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
 
@@ -9,11 +10,21 @@ const Postal = Format.make({
   country: Format.letters(2),
 });
 
-/** A parcel inside Spain: `PQ` and 21 more signs. Correos does not say how it makes the last one. */
-const Domestic = Format.make({ product: Format.letters(2), rest: Format.signs(21) });
+/** “Anexo XI. Estructuras códigos envío” of the API `preregister`, version 1.3. */
+const Bulto = {
+  product: Format.signs(2),
+  serial: Format.signs(13),
+  box: Format.digits(2),
+};
+
+/** A box inside Spain: `PK10YS9800069340128108D`. Each box of a Parcel has a number of its own. */
+const Domestic = Format.make({ ...Bulto, to: Format.postalCode, check: Format.nif });
+
+/** Andorra is `99XXX` and Portugal is `8XXXX`, so here the place is not a postal code. */
+const Neighbour = Format.make({ ...Bulto, place: Format.digits(5), check: Format.nif });
 
 export const Correos = Carrier.make("correos", {
   title: "Correos",
-  number: Format.union(Postal, Domestic),
+  number: Format.union(Postal, Format.to(Domestic, Domestic, identity), Neighbour),
   page: "https://www.correos.es/es/es/herramientas/localizador/envios/detalle?tracking-number=:number",
 });

@@ -24,13 +24,13 @@ whole link.
 A `Format` is a set of texts, and it knows how many texts it has. A fit in a small set proves more than
 a fit in a large one. That is the whole rule, and nobody gives points to a pattern.
 
-The barcode of a box can say more than the number. Correos Express prints the postal code of the
-address on it, so the packing table can find the sticker of another box.
+The barcode of a box can say more than the number. Correos and Correos Express print the postal
+code of the address on it, so the packing table can find the sticker of another box.
 
 | Answer    | When                                                                          |
 | --------- | ----------------------------------------------------------------------------- |
 | `Sure`    | One Carrier has nine tenths of the proof, from the number or from the habit   |
-| `Almost`  | A number has the format of a Carrier, and its check digit is wrong            |
+| `Almost`  | A number has the format of a Carrier, and its check sign is wrong             |
 | `Open`    | It fits only Carriers that do not publish a format, and the shop uses several |
 | `Unknown` | It fits nobody                                                                |
 

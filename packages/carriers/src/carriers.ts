@@ -16,7 +16,7 @@ export type Used<Id extends string> = Partial<Record.ReadonlyRecord<Id, number>>
  * Who wrote a text. `found` has every carrier that can have written it, and the likely one is first.
  *
  * - `Sure`: the first one. It wrote it, or it is the one that the shop uses for such numbers.
- * - `Almost`: `carrier` wrote it, and one digit is wrong.
+ * - `Almost`: `carrier` wrote it, and one sign is wrong.
  * - `Open`: nothing says who of them it is.
  * - `Unknown`: nobody that the shop knows.
  */

@@ -128,7 +128,7 @@ const noteOf = ({ text, reading, found, isChosen, isElsewhere, goesTo }: LabelDr
     case "Almost":
       return {
         tone: "wrong",
-        text: `Almost ${titleOf(reading.carrier)}, but one digit is wrong. Scan it again.`,
+        text: `Almost ${titleOf(reading.carrier)}, but one sign is wrong. Scan it again.`,
       };
     case "Unknown":
       return { tone: "wrong", text: "No Carrier of the shop writes a number like this." };
