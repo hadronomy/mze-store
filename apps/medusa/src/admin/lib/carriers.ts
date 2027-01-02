@@ -3,9 +3,12 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { Account } from "@mze-store/carriers";
 import { useState } from "react";
 import type { SaveAccount } from "../../api/admin/carriers/accounts/[id]/schema";
+import type { ChooseCarrier } from "../../api/admin/carriers/rules/[zone]/schema";
 import type {
   Answer,
   CarrierAccountsResponse,
+  CarrierRulesResponse,
+  ChosenService,
   KnownAccount,
   SaveAccountResponse,
 } from "../../carriers/types";
@@ -14,6 +17,7 @@ import type { CarrierId, Known } from "../../parcels/known";
 import { sdk } from "./client";
 
 const PATH = "/admin/carriers/accounts";
+const RULES = "/admin/carriers/rules";
 
 export type Declared = (typeof Known.list)[number];
 
@@ -21,6 +25,31 @@ export const carrierAccounts = queryOptions({
   queryKey: ["carrier-accounts"],
   queryFn: ({ signal }) => sdk.client.fetch<CarrierAccountsResponse>(PATH, { signal }),
 });
+
+export const carrierRules = queryOptions({
+  queryKey: ["carrier-rules"],
+  queryFn: ({ signal }) => sdk.client.fetch<CarrierRulesResponse>(RULES, { signal }),
+});
+
+/** Saves at once, because a choice is one press and the old one is one press away. */
+export function useChooseCarrier({ id, name }: CarrierRulesResponse["zones"][number]) {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (choice: ChosenService | null) =>
+      sdk.client.fetch<CarrierRulesResponse>(`${RULES}/${id}`, {
+        method: "POST",
+        body: { choice } satisfies ChooseCarrier,
+      }),
+    onSuccess: (rules, choice) => {
+      client.setQueryData(carrierRules.queryKey, rules);
+      toast.success(
+        choice ? `Medusa proposes it for ${name} now.` : `Medusa proposes nobody for ${name} now.`,
+      );
+    },
+    onError: ({ message }) => toast.error(message),
+  });
+}
 
 /** Asks the Carrier, and saves when it says yes. What it says comes back, also when that is a no. */
 function useSave(id: CarrierId) {

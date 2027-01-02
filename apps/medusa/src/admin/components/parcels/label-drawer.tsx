@@ -17,7 +17,7 @@ interface LabelDrawerProps {
 
 /** Gives a Parcel its number, or a better one. */
 export function LabelDrawer({ parcel, isOpen, onClose }: LabelDrawerProps): ReactNode {
-  const draft = useLabelDraft(parcel.receiver.postal_code);
+  const draft = useLabelDraft(parcel);
   const field = useRef<HTMLInputElement>(null);
   const change = useParcelChange();
   const { label, isElsewhere } = draft;

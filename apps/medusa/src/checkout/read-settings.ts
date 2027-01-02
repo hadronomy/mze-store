@@ -3,12 +3,12 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { country, provinces } from "@mze-store/territory/spain";
-import type { ProvinceCode } from "@mze-store/territory/spain";
 import { CURRENCY } from "~/territory/spain";
 import { readPause } from "./pause";
 import { withTax, zoneTax } from "./settings";
 import type { CheckoutSettingsResponse, ProvinceTax, Rate } from "./settings";
 import { readUntaxed } from "./untaxed";
+import { AreaSchema, byName, provincesOf } from "./zones";
 
 const Text = z.string().nullish();
 
@@ -40,14 +40,7 @@ const StoredSet = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
-      geo_zones: z.array(
-        z.object({
-          id: z.string(),
-          type: z.string(),
-          country_code: z.string(),
-          province_code: Text,
-        }),
-      ),
+      geo_zones: z.array(AreaSchema),
       shipping_options: z.array(StoredOption),
     }),
   ),
@@ -73,15 +66,6 @@ export interface Checkout {
   readonly response: CheckoutSettingsResponse;
   readonly stored: StoredCheckout;
 }
-
-/** An area without a Province is the whole country, so it covers each of them. */
-const provincesOf = ({ geo_zones: areas }: StoredZone): Array<ProvinceCode> => {
-  const spanish = areas.filter(({ country_code: code }) => code === country);
-  const codes = new Set(spanish.map(({ province_code: code }) => code));
-  const isEverywhere = spanish.some(({ type }) => type === "country");
-
-  return provinces.flatMap(({ code }) => (isEverywhere || codes.has(code) ? [code] : []));
-};
 
 const isInStore = ({ rules }: z.infer<typeof StoredOption>) =>
   rules.every(
@@ -175,15 +159,13 @@ export async function readCheckout(container: MedusaContainer): Promise<Checkout
   const collect = pickupZone?.shipping_options[0];
   const address = pickupSet?.location.address;
 
-  const zones = shipping.service_zones
-    .toSorted((one, other) => one.name.localeCompare(other.name, "es"))
-    .map((zone) => {
-      const codes = provincesOf(zone);
-      const percent = zoneTax({ provinces: codes }, taxes)?.percent ?? 0;
-      const options = zone.shipping_options.filter(isInStore);
+  const zones = shipping.service_zones.toSorted(byName).map((zone) => {
+    const codes = provincesOf(zone.geo_zones);
+    const percent = zoneTax({ provinces: codes }, taxes)?.percent ?? 0;
+    const options = zone.shipping_options.filter(isInStore);
 
-      return { zone, codes, options, rates: options.map((option) => rateOf(option, percent)) };
-    });
+    return { zone, codes, options, rates: options.map((option) => rateOf(option, percent)) };
+  });
 
   const content = {
     currency_code: CURRENCY,
@@ -213,7 +195,7 @@ export async function readCheckout(container: MedusaContainer): Promise<Checkout
     },
     taxes,
     untaxed,
-    pickup_provinces: pickupZone ? provincesOf(pickupZone) : [],
+    pickup_provinces: pickupZone ? provincesOf(pickupZone.geo_zones) : [],
     other_options: zones.flatMap(({ zone, options, rates }) =>
       options.flatMap(({ name }, index) => (rates[index] ? [] : [`${name} (${zone.name})`])),
     ),

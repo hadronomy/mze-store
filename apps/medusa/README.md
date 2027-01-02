@@ -87,6 +87,11 @@ With `CARRIERS=pretend`, Medusa asks six pretend companies inside itself. They a
 and refuse a value with `wrong` in it. See
 [ADR-0061](../../docs/adr/0061-an-account-with-a-carrier-works-before-it-is-saved.md).
 
+“Who brings it”, on the same page, has one Carrier Rule for each delivery zone. Medusa proposes that
+Carrier Service on the packing page. A number that fits several Carriers then goes to the proposed
+one, and a number that names its Carrier always wins. A rule stays when its service goes away, but it
+proposes nothing until somebody chooses again.
+
 ### The address of the admin
 
 `MEDUSA_URL` is the address where an Operator opens the admin. The email of a pickup

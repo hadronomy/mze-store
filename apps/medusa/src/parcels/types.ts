@@ -1,6 +1,15 @@
 import type { Carriers } from "@mze-store/carriers";
 import type { CarrierId } from "./known";
 
+/** Who brings the Parcels to a place, as an Operator chose it in Settings › Carriers. */
+export interface Proposal {
+  readonly carrier: CarrierId;
+  /** The Carrier Service, with the name that the company uses. */
+  readonly service: string;
+  /** The delivery zone that it is for. */
+  readonly zone: string;
+}
+
 /** Where a Parcel goes. An old Order can have forgotten its buyer, so nothing here is sure. */
 export interface Receiver {
   readonly name: string;
@@ -29,6 +38,8 @@ export interface OrderToPack {
   readonly email: string | null;
   readonly is_shipping_paid: boolean;
   readonly receiver: Receiver;
+  /** Nothing when nobody chose a Carrier for that place. */
+  readonly proposal: Proposal | null;
   readonly lines: ReadonlyArray<PackedLine>;
   /** Another Parcel of this Order exists already. */
   readonly is_rest: boolean;
@@ -56,6 +67,7 @@ export interface ParcelToSend {
   readonly orders: readonly [PackedOrder, ...ReadonlyArray<PackedOrder>];
   readonly email: string | null;
   readonly receiver: Receiver;
+  readonly proposal: Proposal | null;
   readonly label: Label | null;
   readonly packed_at: string;
   readonly taken_at: string | null;

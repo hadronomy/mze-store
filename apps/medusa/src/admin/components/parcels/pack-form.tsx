@@ -1,4 +1,4 @@
-import { Button } from "@medusajs/ui";
+import { Button, Text } from "@medusajs/ui";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import type { SaidLabel } from "../../../parcels/schema";
@@ -7,6 +7,7 @@ import { useLabelDraft } from "../../lib/label-draft";
 import { useParcelChange } from "../../lib/parcels";
 import { PRESS } from "../catalog/motion";
 import { Only } from "../only";
+import { CarrierLogo } from "./carrier-logo";
 import { LabelField } from "./label-field";
 
 interface PackFormProps {
@@ -26,7 +27,7 @@ export function PackForm({
   children,
 }: PackFormProps): ReactNode {
   const field = useRef<HTMLInputElement>(null);
-  const draft = useLabelDraft(addressed?.receiver.postal_code);
+  const draft = useLabelDraft(addressed);
   const change = useParcelChange();
   const { label, isElsewhere } = draft;
   const pack = (said: SaidLabel | null) => {
@@ -62,6 +63,17 @@ export function PackForm({
           }
         }}
       >
+        {addressed?.proposal && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Text size="small" leading="compact" className="text-ui-fg-subtle">
+              Send it with
+            </Text>
+            <CarrierLogo carrier={addressed.proposal.carrier} />
+            <Text size="small" leading="compact" className="text-ui-fg-subtle">
+              {addressed.proposal.service}
+            </Text>
+          </div>
+        )}
         <LabelField ref={field} draft={draft} />
         <div className="flex items-center justify-between gap-x-4">
           <div>{children}</div>

@@ -24,6 +24,22 @@ export interface CarrierAccountsResponse {
   readonly used: Carriers.Used<string>;
 }
 
+/** One Carrier Service, by the names that the code and the contract use. */
+export interface ChosenService {
+  readonly carrier: string;
+  readonly service: string;
+}
+
+export interface CarrierRulesResponse {
+  /** Where the shop delivers, and who brings the Parcels there. */
+  readonly zones: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    /** It stays when the service goes away, so that the page can say what is missing. */
+    readonly choice: ChosenService | null;
+  }>;
+}
+
 /** What came of a try to save. Only `Accepted` saved something. */
 export interface SaveAccountResponse extends CarrierAccountsResponse {
   readonly answer: Answer;

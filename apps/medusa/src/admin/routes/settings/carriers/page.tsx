@@ -7,6 +7,7 @@ import type { KnownAccount } from "../../../../carriers/types";
 import { Known } from "../../../../parcels/known";
 import { AccountDrawer } from "../../../components/carriers/account-drawer";
 import { Status } from "../../../components/carriers/status";
+import { WhoBringsIt } from "../../../components/carriers/who-brings-it";
 import { PRESS } from "../../../components/catalog/motion";
 import { CarrierLogo } from "../../../components/parcels/carrier-logo";
 import { Section } from "../../../components/section";
@@ -33,19 +34,22 @@ function CarriersPage(): ReactNode {
   }
 
   return (
-    <Section
-      title={LABEL}
-      note="Medusa asks each one before it saves an account, and again each morning."
-    >
-      {Known.list.map((carrier) => (
-        <CarrierRow
-          key={carrier.id}
-          carrier={carrier}
-          account={data.accounts.find(({ id }) => id === carrier.id)}
-          isUsed={(data.used[carrier.id] ?? 0) > 0}
-        />
-      ))}
-    </Section>
+    <div className="flex flex-col gap-y-3">
+      <WhoBringsIt accounts={data.accounts} />
+      <Section
+        title={LABEL}
+        note="Medusa asks each one before it saves an account, and again each morning."
+      >
+        {Known.list.map((carrier) => (
+          <CarrierRow
+            key={carrier.id}
+            carrier={carrier}
+            account={data.accounts.find(({ id }) => id === carrier.id)}
+            isUsed={(data.used[carrier.id] ?? 0) > 0}
+          />
+        ))}
+      </Section>
+    </div>
   );
 }
 
