@@ -65,6 +65,11 @@ local Operator in the container, with an email that is not in Pocket ID:
 after that. See
 [ADR-0051](../../docs/adr/0051-operators-come-from-pocket-id.md).
 
+Every address of the admin API has one owner, in `src/access/shop.ts`. After you add a route, or
+upgrade Medusa, run `vp run --filter medusa map`. It writes the addresses to
+`src/access/admin.gen.ts`, and the type check then names each one that nobody owns. See
+[ADR-0062](../../docs/adr/0062-every-address-has-one-owner.md).
+
 ### Shoppers
 
 An Account comes in through one route, `POST /store/auth/session`. It reads the public

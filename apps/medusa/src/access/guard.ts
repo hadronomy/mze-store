@@ -7,7 +7,7 @@ import { readPolicy } from "./policy";
 import type { CurrentPolicy } from "./policy";
 import { privateDataIn } from "./private-data";
 import { lookIn, provedAtIn } from "./session";
-import { abilitiesFor, Shop } from "./shop";
+import { Shop } from "./shop";
 import { OWNERS } from "./start";
 import type { AbilityId } from "./shop";
 import { readWho } from "./who";
@@ -130,7 +130,7 @@ export async function guard(
     return;
   }
   const role = isLooking ? roleOf(who, policy) : mine;
-  const needed = abilitiesFor(method, path, await changedFields(req, path));
+  const needed = Shop.asks(`${method} ${path}`, await changedFields(req, path));
   if (needed === undefined && !who.isOwner) {
     refuse(res, {
       type: "access_refused",

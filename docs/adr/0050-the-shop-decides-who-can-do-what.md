@@ -1,5 +1,8 @@
 # The shop decides who can do what
 
+> **How an Ability names its addresses is superseded by
+> [ADR-0062](./0062-every-address-has-one-owner.md).** The rest of this decision stays.
+
 ## The problem
 
 Medusa has one kind of Operator, and that Operator can do everything. The person at the till

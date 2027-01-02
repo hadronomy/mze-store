@@ -10,7 +10,7 @@ const ignorePatterns = [
   "apps/storefront/.vinxi/**",
   "apps/storefront/.tanstack/**",
   "apps/storefront/.output/**",
-  "apps/storefront/src/routeTree.gen.ts",
+  "**/*.gen.ts",
   "apps/medusa/.medusa/**",
   "packages/*/dist/**",
   // Copies from another repository. They stay as their authors wrote them.

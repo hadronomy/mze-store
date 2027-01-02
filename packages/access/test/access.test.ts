@@ -4,42 +4,68 @@ import * as Ability from "~/ability";
 import * as Access from "~/access";
 import * as Decision from "~/decision";
 import * as Policy from "~/policy";
+import * as Route from "~/route";
 
 const text = { title: "It", did: "did it" };
+const orders = Route.group("/admin/orders", [
+  "GET /",
+  "GET /:id",
+  "GET /:id/changes",
+  "POST /:id",
+  "POST /:id/cancel",
+  "POST /:id/fulfillments",
+  "POST /:id/fulfillments/:fulfillment_id/shipments",
+]);
+const payments = Route.group("/admin/payments", ["GET /", "POST /:id/refund"]);
+const products = Route.group("/admin/products", [
+  "GET /",
+  "GET /:id",
+  "POST /:id",
+  "POST /batch",
+  "DELETE /:id",
+]);
+const users = Route.group("/admin/users", ["GET /me", "GET /:id", "POST /:id"]);
+const api = { orders, payments, products, users };
+
 const see = Ability.make("orders.see", {
   ...text,
-  opens: ["GET /admin/orders/*", "GET /admin/payments/*"],
+  opens: [Route.reads(orders, payments)],
   shows: ["Order", "Customer"],
 });
 const pack = Ability.make("orders.pack", {
   ...text,
-  opens: ["POST /admin/orders/:id/fulfillments/*"],
+  opens: [orders.under("/:id/fulfillments")],
   needs: [see],
 });
 const change = Ability.make("orders.change", {
   ...text,
-  opens: ["POST /admin/orders/*"],
+  opens: [orders.pick(["POST /:id", "POST /:id/cancel"])],
   needs: [see],
 });
 const refund = Ability.make("orders.refund", {
   ...text,
   title: "Give money back",
-  opens: ["POST /admin/payments/:id/refund"],
+  opens: [Route.writes(payments)],
   needs: [change],
   proof: "15 minutes",
 });
-const look = Ability.make("products.see", { ...text, opens: ["GET /admin/products/*"] });
+const look = Ability.make("products.see", { ...text, opens: [Route.reads(products)] });
 const write = Ability.make("products.write", {
   ...text,
-  opens: ["POST /admin/products/:id"],
+  opens: [products.pick(["POST /:id"])],
   needs: [look],
 });
 const publish = Ability.make("products.publish", {
   ...text,
-  opens: ["POST /admin/products/:id {status}", "POST /admin/products/batch"],
+  opens: [products.pick(["POST /:id"]).sending("status"), products.pick(["POST /batch"])],
   needs: [write],
 });
-const Shop = Access.make({ Orders: [see, pack, change, refund], Products: [look, write, publish] });
+const Shop = Access.make(api, {
+  everybody: [users.pick(["GET /me"])],
+  areas: { Orders: [see, pack, change, refund], Products: [look, write, publish] },
+  onlyOwners: [users.omit(["GET /me"]), products.pick(["DELETE /:id"])],
+  privateData: ["Order", "Customer"],
+});
 type Id = Access.IdIn<typeof Shop>;
 
 const Ids = Schema.Array(Schema.Literals(Shop.ids));
@@ -80,37 +106,91 @@ describe("a role", () => {
   });
 });
 
-describe("an address", () => {
-  it.each([
-    ["GET", "/admin/orders", ["orders.see"]],
-    ["HEAD", "/admin/orders/1", ["orders.see"]],
-    ["GET", "/admin/orders/1/changes/", ["orders.see"]],
-    ["POST", "/admin/orders/1/cancel", ["orders.change"]],
-    ["POST", "/admin/orders/1/fulfillments", ["orders.pack"]],
-    ["POST", "/admin/orders/1/fulfillments/2/shipments", ["orders.pack"]],
-    ["POST", "/admin/products/batch", ["products.publish"]],
-    ["POST", "/admin/products/1", ["products.write"]],
-    ["DELETE", "/admin/products/1", []],
-    ["POST", "/admin/products/1/options", []],
-    ["GET", "/admin/Orders", []],
-    ["GET", "/admin", []],
-  ])("%s %s asks for %j", (method, path, expected) => {
-    expect(names(Shop.asks(method, path))).toEqual(expected);
+describe("a set of addresses", () => {
+  it("names each address in full", () => {
+    expect(payments.all).toEqual(["GET /admin/payments", "POST /admin/payments/:id/refund"]);
   });
 
-  it("asks for more when the request sends a field that needs it", () => {
-    expect(names(Shop.asks("POST", "/admin/products/1", ["title", "status"]))).toEqual([
+  it("takes a folder with everything inside it, and nothing with a similar name", () => {
+    const some = Route.group("/admin", ["GET /a", "POST /a/b", "GET /ab", "GET /b/a"]);
+    expect(some.under("/a").all).toEqual(["GET /admin/a", "POST /admin/a/b"]);
+  });
+
+  it.prop(
+    "has two parts for each choice, and together they are the whole",
+    [
+      Schema.Array(
+        Schema.Literals(["GET /", "GET /:id", "POST /:id", "POST /batch", "DELETE /:id"]),
+      ),
+    ],
+    ([keys]) => {
+      const parts = [...products.pick(keys).all, ...products.omit(keys).all];
+      expect(new Set(parts)).toEqual(new Set(products.all));
+      const byUse = [...Route.reads(products).all, ...Route.writes(products).all];
+      expect(byUse.toSorted()).toEqual(products.all.toSorted());
+    },
+  );
+});
+
+describe("a request", () => {
+  it.each([
+    ["GET /admin/orders", ["orders.see"]],
+    ["HEAD /admin/orders/1", ["orders.see"]],
+    ["GET /admin/orders/1/changes/", ["orders.see"]],
+    ["POST /admin/orders/1/cancel", ["orders.change"]],
+    ["POST /admin/orders/1/fulfillments", ["orders.pack"]],
+    ["POST /admin/orders/1/fulfillments/2/shipments", ["orders.pack"]],
+    ["POST /admin/products/batch", ["products.publish"]],
+    ["POST /admin/products/1", ["products.write"]],
+    [`POST /admin/products/${"1".repeat(300)}`, ["products.write"]],
+    ["GET /admin/users/me", []],
+  ])("%s asks for %j", (request, expected) => {
+    expect(names(Shop.asks(request) ?? [])).toEqual(expected);
+    expect(Shop.asks(request)).toBeDefined();
+  });
+
+  it.each([
+    "GET /admin/users/1",
+    "DELETE /admin/products/1",
+    "POST /admin/products/1/options",
+    "PATCH /admin/orders/1",
+    "GET /admin/Orders",
+    "GET /admin//orders",
+    "GET /admin",
+  ])("%s is only for the owners", (request) => {
+    expect(Shop.asks(request)).toBeUndefined();
+  });
+
+  it("does not decode the path, because the server does not either", () => {
+    // The route `/:id` answers this, with “batch” as the ID.
+    expect(names(Shop.asks("POST /admin/products/%62atch") ?? [])).toEqual(["products.write"]);
+  });
+
+  it("asks for more when it sends a field that needs it", () => {
+    expect(names(Shop.asks("POST /admin/products/1", ["title", "status"]) ?? [])).toEqual([
       "products.write",
       "products.publish",
     ]);
   });
+});
 
-  it("refuses a declaration with two owners, or with a field alone", () => {
-    const again = Ability.make("orders.again", { ...text, opens: ["GET /admin/orders/*"] });
-    const alone = Ability.make("orders.alone", { ...text, opens: ["POST /admin/x/:id {status}"] });
-    expect(() => Access.make({ Orders: [see, again] })).toThrow("Both orders.see and orders.again");
-    expect(() => Access.make({ Orders: [alone] })).toThrow("an address that nobody opens");
-    expect(() => Access.make({ Orders: [pack] })).toThrow("needs orders.see");
+describe("a declaration", () => {
+  // The compiler refuses these mistakes. Types that forgot their names get this far.
+  const made = (...abilities: readonly [Ability.Ability, ...ReadonlyArray<Ability.Ability>]) => {
+    const areas = Object.fromEntries([["Orders", abilities]]);
+    const privateData: ReadonlyArray<string> = [];
+    return () => Access.make({ payments }, { everybody: [], areas, onlyOwners: [], privateData });
+  };
+  const all = Ability.make("payments.all", { ...text, opens: [payments] });
+
+  it("has an owner for each address, and only one", () => {
+    expect(made(all)).not.toThrow();
+    expect(made(all, refund, change, see)).toThrow("“POST /admin/payments/:id/refund” has two");
+    expect(made({ ...all, opens: [] })).toThrow("“GET /admin/payments” has no owner");
+  });
+
+  it("has everything that its Abilities need", () => {
+    expect(made(all, { ...pack, opens: [] })).toThrow("needs orders.see");
   });
 });
 

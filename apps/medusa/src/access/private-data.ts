@@ -1,7 +1,9 @@
 import type { MedusaRequest } from "@medusajs/framework/http";
 
-/** A kind of data that not every Operator can see. */
-export type PrivateData = "ApiKey" | "Customer" | "Order" | "Payment" | "User";
+/** The kinds of data that not every Operator can see. */
+export const PRIVATE_DATA = ["ApiKey", "Customer", "Order", "Payment", "User"] as const;
+
+export type PrivateData = (typeof PRIVATE_DATA)[number];
 
 /**
  * The names of the links that lead to private data. Medusa follows them from any

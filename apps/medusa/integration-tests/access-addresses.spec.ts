@@ -1,78 +1,19 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
 import { MedusaModule } from "@medusajs/framework/modules-sdk";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { DEFAULT_ADMIN_SEARCH_ENTITY_NAMES } from "@medusajs/medusa/api/admin/search/search-entities";
 import { LISTS } from "~/access/narrow";
-import { closedPages, PAGES } from "~/admin/lib/menu";
+import { closedPages } from "~/admin/lib/menu";
 import { PRIVATE_LINKS } from "~/access/private-data";
 import type { PrivateData } from "~/access/private-data";
-import { abilitiesFor, Shop } from "~/access/shop";
+import { Shop } from "~/access/shop";
 import { START } from "~/access/start";
 
 jest.setTimeout(60 * 1000);
 
-const METHODS = ["GET", "POST", "DELETE", "PUT", "PATCH"] as const;
-
-/** Every address below a folder of route files, as Medusa finds them. */
-const addressesIn = (folder: string, extension: "ts" | "js"): ReadonlyArray<string> =>
-  readdirSync(folder, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(`route.${extension}`))
-    .flatMap((file) => {
-      const source = readFileSync(join(folder, file), "utf8");
-      const path = `/admin/${relative(".", dirname(file)).replaceAll(/\[(\w+)\]/gu, ":$1")}`;
-      return METHODS.flatMap((method) =>
-        new RegExp(
-          `export (?:async )?(?:function|const) ${method}\\b|exports\\.${method} =`,
-          "u",
-        ).test(source)
-          ? [`${method} ${path}`]
-          : [],
-      );
-    });
-
-const MEDUSA = addressesIn(
-  join(dirname(require.resolve("@medusajs/medusa/package.json")), "dist/api/admin"),
-  "js",
-);
-const OURS = addressesIn(resolve(__dirname, "../src/api/admin"), "ts");
-
-const split = (address: string) => {
-  const [method = "", path = ""] = address.split(" ");
-  return [method, path] as const;
-};
-
-/** What only the owners of the shop can use, by the first word of the address. */
-const ONLY_OWNERS = [
-  "api-keys",
-  "audit-logs",
-  "customers",
-  "events",
-  "fulfillments",
-  "index",
-  "invites",
-  "layouts",
-  "notifications",
-  "property-labels",
-  "search-indexes",
-  "translations",
-  "users",
-  "views",
-  "workflows-executions",
-];
+const idsOf = (request: string, fields?: ReadonlyArray<string>) =>
+  Shop.asks(request, fields)?.map(({ id }) => id);
 
 describe("the menu of the admin", () => {
-  const known = [...MEDUSA, ...OURS].map(
-    (address) => new RegExp(`^${address.replaceAll(/:\w+/gu, "[^/]+")}$`, "u"),
-  );
-
-  it.each(PAGES.map(({ to, request }) => [to, request.join(" ")]))(
-    "opens %s by an address that is there: %s",
-    (_to, request) => {
-      expect(known.some((address) => address.test(request))).toBe(true);
-    },
-  );
-
   it("shows the shop group only what it can use", () => {
     const closed = closedPages(Shop.role(START.Tienda), false);
     expect(closed).toEqual(
@@ -87,59 +28,23 @@ describe("the menu of the admin", () => {
   });
 });
 
-describe("the addresses of the admin API", () => {
-  it("finds them", () => {
-    expect(MEDUSA.length).toBeGreaterThan(400);
-    expect(OURS.length).toBeGreaterThan(20);
+// The compiler proves that each address has one owner. It cannot know if it is the right one.
+describe("who writes about a Product", () => {
+  it.each(["batch", "import", "imports", "export"])("cannot use %s, which makes them", (word) => {
+    expect(idsOf(`POST /admin/products/${word}`)).toEqual(["products.make"]);
   });
 
-  it.each(OURS)("%s has an Ability", (address) => {
-    expect(abilitiesFor(...split(address))).toBeDefined();
+  it("needs more to publish it, or to change its Variants and options", () => {
+    const address = "POST /admin/products/prod_1";
+    expect(idsOf(address, ["title"])).toEqual(["products.write"]);
+    expect(idsOf(address, ["status"])).toEqual(["products.write", "products.publish"]);
+    expect(idsOf(address, ["variants"])).toEqual(["products.write", "products.make"]);
+    expect(idsOf(address, ["option_ids"])).toEqual(["products.write", "products.make"]);
   });
+});
 
-  it("leaves only the known ones to the owners", () => {
-    const closed = MEDUSA.filter((address) => abilitiesFor(...split(address)) === undefined);
-    expect(new Set(closed.map((address) => address.split("/")[2]))).toEqual(new Set(ONLY_OWNERS));
-  });
-
-  it("has only these for everybody inside a larger one", () => {
-    const both = [...MEDUSA, ...OURS].filter(
-      (address) =>
-        abilitiesFor(...split(address))?.length === 0 && Shop.asks(...split(address)).length > 0,
-    );
-    expect(both).toEqual([
-      "GET /admin/users/me",
-      "POST /admin/access/look",
-      "GET /admin/access/me",
-      "GET /admin/access/proof",
-      "GET /admin/access/proof/callback",
-    ]);
-  });
-
-  it("knows the list of everything that the search can find", () => {
-    expect(new Set(LISTS.keys())).toEqual(new Set(DEFAULT_ADMIN_SEARCH_ENTITY_NAMES));
-    const all = new Set(MEDUSA);
-    expect([...LISTS.values()].filter((list) => !all.has(`GET /admin/${list}`))).toEqual([]);
-  });
-
-  it("names no address that does not exist", () => {
-    const all = [...MEDUSA, ...OURS];
-    const isUsed = (id: string, address: string) =>
-      all.some((one) => {
-        const [pattern = "", field] = address.split(" {");
-        const words = pattern.replace(/\/\*$/u, "");
-        return (
-          (one === words || (pattern.endsWith("/*") && one.startsWith(`${words}/`))) &&
-          (field !== undefined || Shop.asks(...split(one)).some((owner) => owner.id === id))
-        );
-      });
-    const unused = Shop.areas.flatMap(({ abilities }) =>
-      abilities.flatMap(({ id, opens }) =>
-        opens.flatMap((address) => (isUsed(id, address) ? [] : [`${id}: ${address}`])),
-      ),
-    );
-    expect(unused).toEqual([]);
-  });
+it("knows the list of everything that the search can find", () => {
+  expect(new Set(LISTS.keys())).toEqual(new Set(DEFAULT_ADMIN_SEARCH_ENTITY_NAMES));
 });
 
 /** The kind of private data that an entity of Medusa holds, if any. */
