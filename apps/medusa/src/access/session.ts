@@ -9,6 +9,7 @@ import { Attempt } from "~/pocket-id";
 const ProofSession = z.looseObject({
   proof: z.object({ user_id: z.string(), at: z.number() }).optional(),
   proof_attempt: Attempt.optional(),
+  look: z.object({ user_id: z.string(), group: z.string() }).optional(),
 });
 
 const read = ({ session }: MedusaRequest) => ProofSession.safeParse(session).data;
@@ -25,6 +26,16 @@ export const keepProof = (req: MedusaRequest, userId: string, at: number): void 
 
 export const keepAttempt = (req: MedusaRequest, attempt: Attempt): void => {
   Object.assign(req.session, { proof_attempt: attempt });
+};
+
+/** The Operator Group through whose eyes this person looks at the admin now. */
+export const lookIn = (req: MedusaRequest, userId: string): string | undefined => {
+  const look = read(req)?.look;
+  return look?.user_id === userId ? look.group : undefined;
+};
+
+export const keepLook = (req: MedusaRequest, userId: string, group: string | null): void => {
+  Object.assign(req.session, { look: group === null ? undefined : { user_id: userId, group } });
 };
 
 /** Gives the attempt one time, so that nobody can send the same answer twice. */

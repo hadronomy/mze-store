@@ -13,6 +13,7 @@ const enter = Ability.make("shop.enter", {
     "GET /admin/access/me",
     "GET /admin/access/proof",
     "GET /admin/access/proof/callback",
+    "POST /admin/access/look",
     "GET /admin/currencies/*",
     "GET /admin/feature-flags",
     "GET /admin/fulfillment-providers/*",
@@ -316,7 +317,13 @@ const changeShop = Ability.make("settings.shop", {
 export const changeAccess = Ability.make("settings.access", {
   title: "People, groups and keys",
   did: "changed who can do what",
-  opens: ["GET /admin/access/*", "GET /admin/users/*", "GET /admin/api-keys/*"],
+  opens: [
+    "GET /admin/access/*",
+    "POST /admin/access/*",
+    "DELETE /admin/access/*",
+    "GET /admin/users/*",
+    "GET /admin/api-keys/*",
+  ],
   shows: ["User", "ApiKey"],
   proof: "15 minutes",
   // One minute of it is enough to keep it for ever.

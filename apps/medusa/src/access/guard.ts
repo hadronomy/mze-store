@@ -1,12 +1,14 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import type { Ability } from "@mze-store/access";
 import { Decision } from "@mze-store/access";
 import { note } from "./activity";
 import { readPolicy } from "./policy";
+import type { CurrentPolicy } from "./policy";
 import { privateDataIn } from "./private-data";
-import { provedAtIn } from "./proof";
+import { lookIn, provedAtIn } from "./session";
 import { abilitiesFor, Shop } from "./shop";
+import { OWNERS } from "./start";
 import type { AbilityId } from "./shop";
 import { readWho } from "./who";
 import type { SignedIn, Who } from "./who";
@@ -18,6 +20,9 @@ const WITHOUT_SIGN_IN = new Set(["/admin/feature-flags"]);
 export interface Pass {
   readonly who: Who;
   readonly role: ReadonlyArray<AbilityId>;
+  readonly policy: CurrentPolicy;
+  /** The Operator Group through whose eyes they look at the admin. */
+  readonly look?: string;
 }
 
 const passes = new WeakMap<MedusaRequest, Pass>();
@@ -31,9 +36,22 @@ export const passOf = (req: MedusaRequest): Pass => {
   return pass;
 };
 
+/** The proof that this request may do something, for the functions that ask for one. */
+export const grantOf = <Id extends AbilityId>(
+  req: MedusaRequest,
+  ability: Ability.Ability<Id>,
+): Decision.Granted<Id> => {
+  const { who, policy } = passOf(req);
+  const decision = Decision.decide(Shop, policy.groups, who.holder, ability, Date.now());
+  if (decision._tag !== "Granted") {
+    throw new MedusaError(MedusaError.Types.FORBIDDEN, `You do not have “${ability.title}”.`);
+  }
+  return decision;
+};
+
 /** What the admin panel reads to say what is missing, and to ask for the passkey. */
 export interface Refusal {
-  readonly type: "access_refused" | "proof_needed";
+  readonly type: "access_refused" | "proof_needed" | "only_looking";
   readonly message: string;
   readonly ability?: AbilityId;
 }
@@ -88,8 +106,8 @@ export async function guard(
   }
 
   const sender = req.auth_context;
-  const who = sender && (await readWho(scope, sender, provedAtIn(req, sender.actor_id)));
-  if (!who) {
+  const real = sender && (await readWho(scope, sender, provedAtIn(req, sender.actor_id)));
+  if (!real) {
     refuse(res, {
       type: "access_refused",
       message: "Your access to the shop ended. Ask an administrator.",
@@ -100,7 +118,18 @@ export async function guard(
   const policy = await readPolicy(scope);
   const now = Date.now();
   const isReading = method === "GET" || method === "HEAD";
-  const role = who.isOwner ? Shop.ids : Decision.roleOf(Shop, policy.groups, who.holder, now);
+  const look = lookIn(req, real.id);
+  const isLooking = look !== undefined && path !== LOOK;
+  const mine = roleOf(real, policy);
+  const who = isLooking ? throughTheEyesOf(look, real, policy.groups[look] ?? [], mine) : real;
+  if (isLooking && !isReading) {
+    refuse(res, {
+      type: "only_looking",
+      message: `You look at the admin as ${look}. Leave that first, and then change something.`,
+    });
+    return;
+  }
+  const role = isLooking ? roleOf(who, policy) : mine;
   const needed = abilitiesFor(method, path, await changedFields(req, path));
   if (needed === undefined && !who.isOwner) {
     refuse(res, {
@@ -148,13 +177,36 @@ export async function guard(
     }
   }
 
-  passes.set(req, { who, role });
+  passes.set(req, { who, role, policy, ...(isLooking && { look }) });
   res.on("finish", () => {
-    if (res.statusCode < 400) {
-      void note(scope, { who, abilities: asked.map(({ id }) => id), method, path });
+    if (res.statusCode < 400 && !isLooking) {
+      void note(req, { who, abilities: asked.map(({ id }) => id), method, path });
     }
   });
   next();
 }
+
+/** The one thing that somebody who looks as a group can do: look as another one, or stop. */
+const LOOK = "/admin/access/look";
+
+const roleOf = ({ isOwner, holder }: Who, { groups }: CurrentPolicy) =>
+  isOwner ? Shop.ids : Decision.roleOf(Shop, groups, holder, Date.now());
+
+/** The same person with the Abilities of one group. Never with more than their own: to look must not open a door. */
+const throughTheEyesOf = (
+  group: string,
+  who: Who,
+  theirs: ReadonlyArray<AbilityId>,
+  mine: ReadonlyArray<AbilityId>,
+): Who => ({
+  ...who,
+  isOwner: who.isOwner && group === OWNERS,
+  holder: {
+    groups: [],
+    own: theirs.filter((ability) => mine.includes(ability)),
+    loans: [],
+    provedAt: 0,
+  },
+});
 
 const withoutProof = ({ id }: Ability.Ability<AbilityId>) => ({ id, proof: undefined });

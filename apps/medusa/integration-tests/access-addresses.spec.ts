@@ -82,6 +82,7 @@ describe("the addresses of the admin API", () => {
     );
     expect(both).toEqual([
       "GET /admin/users/me",
+      "POST /admin/access/look",
       "GET /admin/access/me",
       "GET /admin/access/proof",
       "GET /admin/access/proof/callback",
