@@ -83,7 +83,7 @@ medusaIntegrationTestRunner({
     });
 
     it("tries again when Resend is down, and never sends a second email", async () => {
-      shop.resend.failNext(1);
+      shop.resend.failNextTo("again@example.com");
       const { id } = await shop.buy("again@example.com", IN_TENERIFE, "Envío a domicilio");
       await firstEmailOf("again@example.com");
 
@@ -120,7 +120,7 @@ medusaIntegrationTestRunner({
       await firstEmailOf("clicks@example.com");
       const path = `/admin/orders/${id}/emails`;
 
-      shop.resend.failNext(1);
+      shop.resend.failNextTo("clicks@example.com");
       const { data } = await api.post(path, { about: id }, operator);
       expect(data.emails[0]).toMatchObject({ state: "failed" });
       await until(async () => (await api.get(path, operator)).data.emails[0].state === "sent");

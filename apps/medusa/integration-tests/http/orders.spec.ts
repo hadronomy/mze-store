@@ -398,7 +398,7 @@ medusaIntegrationTestRunner({
       await until(async () => (await records().retrieveSyncRecord(id)).tries > 0);
       await until(async () => (await resend.inboxOf("carmen@example.com")).length === 1);
       odoo.sales.isDown = false;
-      resend.failNext(1);
+      resend.failNextTo("carmen@example.com");
       await again(id);
       expect(await records().retrieveSyncRecord(id)).toMatchObject({
         state: "accepted",
@@ -475,7 +475,7 @@ medusaIntegrationTestRunner({
       ]);
 
       odoo.sales.isDown = false;
-      resend.failNext(1);
+      resend.failNextTo("carmen@example.com");
       await again(id);
       expect(await problems()).toEqual([]);
       await records().updateSyncRecords({ id, accepted_at: anHourAgo });
