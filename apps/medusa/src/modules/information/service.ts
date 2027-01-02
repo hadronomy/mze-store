@@ -34,7 +34,17 @@ export type StoredInformation = Pick<
 /** Some fields of one Product. The others stay as they are. */
 export type InformationEdit = Pick<Record, "product_id"> &
   Partial<
-    StoredInformation & Pick<Record, "kind" | "latin_name" | "content_amount" | "content_unit">
+    StoredInformation &
+      Pick<
+        Record,
+        | "kind"
+        | "latin_name"
+        | "content_amount"
+        | "content_unit"
+        | "snippet_title"
+        | "snippet_text"
+        | "is_first"
+      >
   >;
 
 export default class InformationModuleService extends MedusaService({

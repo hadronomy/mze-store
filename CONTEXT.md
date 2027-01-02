@@ -164,6 +164,14 @@ _Avoid_: product type (Medusa keeps the Tax Class there), category
 How much is in one pack, in millilitres, grams or pieces. The unit price comes from it.
 _Avoid_: size, net weight, volume, quantity
 
+**Unit price**:
+What 100 ml, 100 g, a litre, a kilo or a piece of a Product costs, with the tax. The shop counts it from the price, the Content and the Kind, and never stores it.
+_Avoid_: base price, price per unit
+
+**Snippet**:
+The title and the text that a search engine shows of a Product page. It is automatic until an Operator writes their own.
+_Avoid_: SEO fields, meta description, meta title
+
 **Attribute Role**:
 What one attribute of an Odoo Product is in the shop. An Operator decides it for each Product. It is one of three: **Own Product** (each value is a Product with its own page), **Choice** (a Shopper selects a value on the page) or **Heading** (it groups the values of a Choice, such as the finish above the colours of a lipstick).
 _Avoid_: split rule, attribute type, variant mode

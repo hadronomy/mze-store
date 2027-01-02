@@ -18,6 +18,9 @@ export interface Edit {
   readonly kind?: Content.Kind | null | undefined;
   readonly latin_name?: string | null | undefined;
   readonly content?: Content.Content | null | undefined;
+  readonly snippet_title?: string | null | undefined;
+  readonly snippet_text?: string | null | undefined;
+  readonly is_first?: boolean | undefined;
   /** These fields follow Odoo again. */
   readonly use_odoo?: ReadonlyArray<Information.Field> | undefined;
   /** The Operator saw the new values of Odoo, and keeps their own. */
@@ -77,6 +80,9 @@ export async function editInformation(
         content_amount: edit.content?.amount ?? null,
         content_unit: edit.content?.unit ?? null,
       }),
+      ...(edit.snippet_title !== undefined && { snippet_title: edit.snippet_title }),
+      ...(edit.snippet_text !== undefined && { snippet_text: edit.snippet_text }),
+      ...(edit.is_first !== undefined && { is_first: edit.is_first }),
       odoo_news: (shown.news ?? []).filter((field) => !seen.has(field)),
     });
   }

@@ -9,5 +9,6 @@ export * as Offer from "./offer";
 export * as Relation from "./relation";
 export * as Roles from "./roles";
 export * as Shop from "./shop";
+export * as Snippet from "./snippet";
 export * as Taxes from "./tax";
 export * as Wanted from "./wanted";

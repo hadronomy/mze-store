@@ -69,16 +69,39 @@ export const readIn = (text: string): Content | undefined => {
   return isOne ? { amount: first.amount, unit: first.unit } : undefined;
 };
 
-/**
- * The content of each Variant, when its own choice says it: “30 ml” and “50 ml”
- * are two packs of one Product. Nothing when one Variant does not say it.
- */
+/** The content of one Variant. “50 ml” among its choices wins over the one of the Product. */
+export const ofVariant = (
+  choice: ReadonlyArray<string>,
+  product: Content | undefined,
+): Content | undefined => readIn(choice.join(", ")) ?? product;
+
+/** The content of each Variant, when its own choice says it. Nothing when one Variant does not. */
 export const inChoices = (
   variants: ReadonlyArray<ReadonlyArray<string>>,
 ): ReadonlyArray<Content> | undefined => {
-  const contents = variants.flatMap((values) => readIn(values.join(", ")) ?? []);
+  const contents = variants.flatMap((choice) => ofVariant(choice, undefined) ?? []);
   return contents.length > 0 && contents.length === variants.length ? contents : undefined;
 };
+
+/** Below this, a pack needs no unit price. */
+const SMALL = 50;
+
+/**
+ * The amount that the unit price of a pack is for, by Real Decreto 3423/2000:
+ * a kilo or a litre, and 100 g or 100 ml for a cosmetic and a supplement.
+ * Nothing when the pack is small, or when it has that amount already.
+ */
+export const measureOf = ({ amount, unit }: Content, kind: Kind | null): Content | undefined => {
+  if (unit === "piece") {
+    return amount > 1 ? { amount: 1, unit } : undefined;
+  }
+  const measure = kind === "cosmetic" || kind === "supplement" ? 100 : 1000;
+  return amount < SMALL || amount === measure ? undefined : { amount: measure, unit };
+};
+
+/** What this much of a pack costs, in the same currency and with the same tax as the price. */
+export const priceOf = (measure: Content, price: number, pack: Content): number =>
+  Math.round((price * measure.amount * 100) / pack.amount) / 100;
 
 /** What an Operator typed into a field for it. A number alone counts pieces. */
 export const parse = (typed: string): Content | undefined => {

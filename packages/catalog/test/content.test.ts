@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { format, inChoices, parse, readIn, Unit } from "~/content";
+import { format, inChoices, measureOf, ofVariant, parse, priceOf, readIn, Unit } from "~/content";
 
 const Amount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99_999 }));
 
@@ -45,5 +45,30 @@ describe("Content", () => {
     ]);
     expect(inChoices([["30 ml"], ["Rosa"]])).toBeUndefined();
     expect(inChoices([])).toBeUndefined();
+  });
+
+  it("takes the content of a Variant from its choice first", () => {
+    const product = { amount: 200, unit: "ml" } as const;
+    expect(ofVariant(["Rosa", "50 ml"], product)).toEqual({ amount: 50, unit: "ml" });
+    expect(ofVariant(["Rosa"], product)).toEqual(product);
+  });
+
+  it.each([
+    ["200 ml", "cosmetic", "100 ml"],
+    ["60 cápsulas", "supplement", "1 piece"],
+    ["250 g", "food", "1 kg"],
+    ["500 ml", "other", "1 l"],
+    ["100 ml", "cosmetic", undefined],
+    ["30 ml", "cosmetic", undefined],
+    ["1 kg", "food", undefined],
+    ["1 piece", "other", undefined],
+  ] as const)("gives the unit price of %s of a %s for %s", (typed, kind, measure) => {
+    const found = measureOf(parse(typed) ?? { amount: 0, unit: "g" }, kind);
+    expect(found && format(found)).toBe(measure);
+  });
+
+  it("counts the unit price in cents", () => {
+    const pack = { amount: 210, unit: "ml" } as const;
+    expect(priceOf({ amount: 100, unit: "ml" }, 12.9, pack)).toBe(6.14);
   });
 });

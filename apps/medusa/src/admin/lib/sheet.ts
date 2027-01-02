@@ -8,11 +8,11 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Order, Struct } from "effect";
+import { Struct } from "effect";
 import { useCallback, useRef } from "react";
 import type { SheetProduct, SheetResponse, SupplierBrandName } from "../../api/admin/catalog/types";
 import { sdk } from "./client";
-import { KIND_NAMES } from "./information";
+import { inWords, KIND_NAMES } from "./information";
 import type { Edit } from "./information";
 import { bare } from "./text";
 
@@ -92,8 +92,6 @@ export const isComplete = (product: SheetProduct): boolean =>
   product.kind !== null &&
   (product.content !== null || product.choice_contents.length > 0);
 
-const byAmount = Order.mapInput(Order.Number, ({ amount }: Content) => amount);
-
 export const cellOf = (product: SheetProduct, column: Column): Cell => {
   const text = textIn(product, column);
   if (text !== "") {
@@ -110,7 +108,7 @@ export const cellOf = (product: SheetProduct, column: Column): Cell => {
   if (column === "content" && product.choice_contents.length > 0) {
     return {
       state: "odoo",
-      text: [...new Set(product.choice_contents.toSorted(byAmount).map(format))].join(", "),
+      text: inWords(product.choice_contents),
     };
   }
   return column === "latin_name"

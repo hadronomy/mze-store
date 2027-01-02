@@ -103,6 +103,7 @@ export async function readCatalogProduct(
       id,
       records.Product[0]?.taxes,
       settings.currency,
+      information,
     ),
   };
 }

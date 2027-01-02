@@ -9,6 +9,8 @@ interface FieldProps {
   /** Lets another part of the page bring the Operator here. */
   readonly id?: string;
   readonly isNumber?: boolean;
+  /** What the field is while it is empty. */
+  readonly placeholder?: string;
   readonly className?: string;
 }
 
@@ -19,6 +21,7 @@ export function Field({
   onChange,
   id,
   isNumber = false,
+  placeholder,
   className,
 }: FieldProps): ReactNode {
   const own = useId();
@@ -33,6 +36,7 @@ export function Field({
         size="small"
         autoComplete="off"
         inputMode={isNumber ? "numeric" : "text"}
+        placeholder={placeholder}
         className="mt-1.5"
         value={value}
         onChange={({ target }) => onChange(target.value)}

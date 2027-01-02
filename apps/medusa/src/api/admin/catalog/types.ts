@@ -123,6 +123,12 @@ export interface ShopperPrice {
     /** The cheapest Variant and the most expensive one. */
     readonly lowest: number;
     readonly highest: number;
+    /** The same for 100 ml, or what the law asks for. `null` when it asks for none. */
+    readonly unit: {
+      readonly measure: Content.Content;
+      readonly lowest: number;
+      readonly highest: number;
+    } | null;
   } | null;
 }
 
@@ -157,6 +163,12 @@ export interface ProductInformation {
   readonly kind: Content.Kind | null;
   readonly latin_name: string | null;
   readonly content: Content.Content | null;
+  /** The content of each Variant, when the choices of a Shopper say it. Empty when they do not. */
+  readonly choice_contents: ReadonlyArray<Content.Content>;
+  /** What an Operator wrote for search engines. `null` where it is automatic. */
+  readonly snippet: { readonly title: string | null; readonly text: string | null };
+  /** It stands before the others in a list that nobody sorted. */
+  readonly is_first: boolean;
   /** What Odoo said last. `null` when no import saw the Product. */
   readonly odoo: {
     readonly title: string;
@@ -172,15 +184,13 @@ export interface ProductInformation {
 }
 
 /** One row of the sheet, which has the facts that many Products need. */
-export interface SheetProduct extends Omit<ProductInformation, "odoo"> {
+export interface SheetProduct extends Omit<ProductInformation, "odoo" | "snippet" | "is_first"> {
   readonly id: string;
   readonly title: string;
   readonly thumbnail: string | null;
   readonly status: string;
   readonly odoo_key: string;
   readonly odoo: Pick<NonNullable<ProductInformation["odoo"]>, "title" | "supplier_brand"> | null;
-  /** The content of each Variant, when the choices of a Shopper say it. Empty when they do not. */
-  readonly choice_contents: ReadonlyArray<Content.Content>;
   /** What the names say. Nobody checked it. */
   readonly hints: Pick<ProductInformation, "supplier_brand" | "kind" | "content">;
 }

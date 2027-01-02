@@ -18,6 +18,11 @@ const ProductInformation = model.define("product_information", {
   /** What is inside one pack. A Variant that says its own content has that one. */
   content_amount: model.float().nullable(),
   content_unit: model.enum([...Content.Unit.literals]).nullable(),
+  /** What a search engine shows. Without one, `Snippet.automatic` decides. */
+  snippet_title: model.text().nullable(),
+  snippet_text: model.text().nullable(),
+  /** It stands before the others in a list that nobody sorted. */
+  is_first: model.boolean().default(false),
   odoo_title: model.text().nullable(),
   odoo_text: model.text().nullable(),
   odoo_supplier_brand_id: model.text().nullable(),

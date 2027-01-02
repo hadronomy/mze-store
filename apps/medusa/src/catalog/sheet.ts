@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { Content, Hints, Lines } from "@mze-store/catalog";
+import { Hints, Lines } from "@mze-store/catalog";
 import type { SheetProduct, SheetResponse } from "~/api/admin/catalog/types";
 import { CATALOG_MODULE } from "~/modules/catalog";
 import type { CatalogModuleService } from "~/modules/catalog";
@@ -20,14 +20,7 @@ export async function readSheet(container: MedusaContainer): Promise<SheetRespon
   const keyOf = new Map(mappings.map(({ medusa_id: id, odoo_key: key }) => [id, key]));
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
-    fields: [
-      "id",
-      "thumbnail",
-      "status",
-      "sales_channels.id",
-      "variants.options.value",
-      ...DESCRIBED_FIELDS,
-    ],
+    fields: ["id", "thumbnail", "status", "sales_channels.id", ...DESCRIBED_FIELDS],
     filters: { id: [...keyOf.keys()] },
   });
   const brands = [...known.brands.values()];
@@ -36,17 +29,16 @@ export async function readSheet(container: MedusaContainer): Promise<SheetRespon
     products: data
       .filter(({ sales_channels: channels }) => channels?.some((linked) => linked?.id === channel))
       .map((product): SheetProduct => {
-        const { supplier_brand, kind, latin_name, content, odoo, own, news } = describe(
-          product,
-          known,
-        );
+        const {
+          odoo,
+          snippet: _snippet,
+          is_first: _isFirst,
+          ...information
+        } = describe(product, known);
         // An Operator often shortens the title, and the one of Odoo still has the facts.
         const hints = Hints.read(
           [...new Set([product.title, odoo?.title])].filter(Boolean).join(" · "),
           brands,
-        );
-        const contents = Content.inChoices(
-          (product.variants ?? []).map(({ options }) => (options ?? []).map(({ value }) => value)),
         );
 
         return {
@@ -55,14 +47,8 @@ export async function readSheet(container: MedusaContainer): Promise<SheetRespon
           thumbnail: product.thumbnail ?? null,
           status: product.status,
           odoo_key: keyOf.get(product.id) ?? "",
-          supplier_brand,
-          kind,
-          latin_name,
-          content,
-          choice_contents: contents ?? [],
+          ...information,
           odoo: odoo && { title: odoo.title, supplier_brand: odoo.supplier_brand },
-          own,
-          news,
           hints: {
             supplier_brand: hints.supplierBrand ?? null,
             kind: hints.kind ?? null,
