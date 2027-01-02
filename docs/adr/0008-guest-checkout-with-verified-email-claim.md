@@ -2,7 +2,7 @@
 
 Shoppers buy without an Account. After purchase they are offered one, and creating it attaches their past Guest Orders — a Claim.
 
-A Claim is the resolve branch of Provisioning, and fires on better-auth's `afterEmailVerification` rather than as a post-purchase prompt. See ADR-0014.
+A Claim is part of Provisioning, and runs at each Token Exchange rather than as a post-purchase prompt. See ADR-0014.
 
 Mandatory account creation is among the largest measured causes of checkout abandonment, which a store starting small cannot afford. Post-purchase Claim recovers the retention benefit without gating the sale.
 

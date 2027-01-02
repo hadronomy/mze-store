@@ -70,8 +70,9 @@ The Account **proves**; commerce alone **signs**. No shared signing key, ever �
 ```
 better-auth                     POST /store/auth/session   (one call, atomic)
  Account                    ──►  ├─ verify better-auth JWT over JWKS
- email verification              ├─ Provisioning: resolve or create the Customer
+ email verification              ├─ Provisioning: find or create the Customer
  sessions                        ├─ bind app_metadata → actor_id
+                                 ├─ Claim: bring the Guest Orders of the email
                                  └─ mint Medusa token  ──►  usable immediately
 ```
 
@@ -79,7 +80,7 @@ Medusa's two-phase identity model — authenticated but unable to act — stays 
 
 **Field ownership** splits at identity versus profile: email projects down from the Account on every exchange; name, phone, and addresses belong to the Customer and are never overwritten. See ADR-0003.
 
-**Claims** fire on better-auth's `afterEmailVerification`, not as a post-purchase prompt — that is the instant a Claim becomes permissible.
+**Claims** run at each exchange, not as a post-purchase prompt. A person with an Account can still buy as a guest, and finds that Order the next time.
 
 Operators come from Pocket ID: SCIM brings the people and their groups, and they sign in
 there with a passkey. See ADR-0051.

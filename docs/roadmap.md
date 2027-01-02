@@ -54,12 +54,10 @@ Exit criterion: a real card, in test mode, produces an Order and a confirmation 
 
 ## 5 — Account bridge · ~2d
 
-- Custom Medusa auth provider verifying better-auth JWTs over JWKS (ADR-0013)
-- `POST /store/auth/session` — one atomic route: verify, provision, bind, mint (ADR-0014)
-- Provisioning workflow with resolve and create branches, idempotent, compensating
-- Token TTL and in-process cache with eviction on sign-out
-- Email verification enforced; Claim subscriber on `afterEmailVerification`
-- Email projection down to the Customer; profile fields left alone
+- Sign-in with a code, a passkey and Google (ADR-0052 to ADR-0054) [done]
+- `POST /store/auth/session` — one atomic route: verify, provision, claim, mint (ADR-0013, ADR-0014) [done]
+- The email of the Account goes down to the Customer; profile fields stay [done]
+- In the Storefront: the token cache in the process, with eviction on sign-out (ADR-0004)
 
 Not on the critical path to revenue — guest checkout already sells.
 

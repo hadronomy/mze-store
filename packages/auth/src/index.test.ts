@@ -1,3 +1,4 @@
+import { createLocalJWKSet, jwtVerify } from "jose";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
@@ -189,4 +190,26 @@ test("a day after the sign-in, a session cannot add a passkey", async () => {
   );
   vi.useRealTimers();
   expect(await refusal(response)).toBe("SESSION_NOT_FRESH");
+});
+
+test("the proof for commerce lives one minute, and a browser cannot ask for it", async () => {
+  const { auth, askFor, enter, lastCode } = shop();
+  await askFor("ana@example.com");
+  const headers = new Headers({
+    cookie: cookiesOf(await enter("ana@example.com", lastCode())),
+  });
+
+  const { token } = await auth.api.getToken({ headers });
+  const keys = createLocalJWKSet(await auth.api.getJwks());
+  const { payload } = await jwtVerify(token, keys, {
+    issuer: "mze-account",
+    audience: "mze-commerce",
+  });
+  expect(payload).toMatchObject({ email: "ana@example.com", email_verified: true });
+  expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(60);
+
+  const asked = await auth.handler(new Request(`${baseURL}/api/auth/token`, { headers }));
+  expect(asked.status).toBe(404);
+  const session = await auth.handler(new Request(`${baseURL}/api/auth/get-session`, { headers }));
+  expect(session.headers.has("set-auth-jwt")).toBe(false);
 });

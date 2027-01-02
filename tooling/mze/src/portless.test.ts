@@ -5,9 +5,14 @@ import { Fakes } from "./fakes.ts";
 import { Portless } from "./portless.ts";
 import { help } from "./problem.ts";
 
+const medusaEnvironment = {
+  ...Fakes.serviceEnvironment,
+  ACCOUNT_SERVICE_URL: "https://storefront.mze-store.localhost",
+};
+
 it.effect("turns the conflict of the shared Medusa address into an instruction", () =>
   Effect.gen(function* () {
-    const error = yield* Effect.flip(Portless.medusa(Fakes.serviceEnvironment));
+    const error = yield* Effect.flip(Portless.medusa(medusaEnvironment));
     expect(error._tag).toBe("MedusaRouteTaken");
     expect(error[help]).toContain("bun run mze dev storefront");
     expect(error[help]).toContain("Do not use `--force`");
@@ -27,7 +32,7 @@ it.effect("turns the conflict of the shared Medusa address into an instruction",
 
 it.effect("keeps any other failure of Medusa", () =>
   Effect.gen(function* () {
-    const error = yield* Effect.flip(Portless.medusa(Fakes.serviceEnvironment));
+    const error = yield* Effect.flip(Portless.medusa(medusaEnvironment));
     expect(error).toMatchObject({ _tag: "CommandFailed", exitCode: 3 });
   }).pipe(
     Effect.provide(Fakes.programs(() => Effect.fail(Fakes.commandFailed({ exitCode: 3 }))).layer),

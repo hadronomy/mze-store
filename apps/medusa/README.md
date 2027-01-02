@@ -65,6 +65,15 @@ local Operator in the container, with an email that is not in Pocket ID:
 after that. See
 [ADR-0051](../../docs/adr/0051-operators-come-from-pocket-id.md).
 
+### Shoppers
+
+An Account comes in through one route, `POST /store/auth/session`. It reads the public
+keys of the Account service at `ACCOUNT_SERVICE_URL`, which is the Storefront. Use the
+address inside the cluster. `mze dev` sets it for you. See
+[ADR-0014](../../docs/adr/0014-provisioning-and-claim-are-one-act.md).
+
+### The address of the admin
+
 `MEDUSA_URL` is the address where an Operator opens the admin. The email of a pickup
 has a code that leads there. The phone at the counter must reach that address, and
 the Operator must be signed in on it. See

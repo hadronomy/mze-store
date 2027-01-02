@@ -51,6 +51,7 @@ case "$image_name" in
     refuse_without RESEND_API_KEY
     refuse_without EMAIL_FROM
     refuse_without MEDUSA_URL
+    refuse_without ACCOUNT_SERVICE_URL
     refuse_without S3_BUCKET
     refuse_without POCKET_ID_URL
     refuse_without POCKET_ID_SCIM_TOKEN
@@ -69,6 +70,7 @@ case "$image_name" in
       --env "COOKIE_SECRET=ci-medusa-cookie-secret-32-characters"
       --env "ODOO_API_KEY=ci-placeholder-api-key"
       --env "ODOO_SIGNAL_SECRET=ci-placeholder-signal-secret"
+      --env "ACCOUNT_SERVICE_URL=http://127.0.0.1:3001"
       --env "STRIPE_API_KEY=sk_test_ci"
       --env "STRIPE_WEBHOOK_SECRET=whsec_ci"
       --env "RESEND_API_KEY=re_ci"

@@ -32,7 +32,9 @@ export const checkMedusaRoute = Effect.gen(function* () {
   }
 }).pipe(Effect.withSpan("Portless.checkMedusaRoute"));
 
-export const medusa = (env: Services.Environment) =>
+type MedusaEnvironment = Services.Environment & Readonly<Record<"ACCOUNT_SERVICE_URL", string>>;
+
+export const medusa = (env: MedusaEnvironment) =>
   Program.at({ directory: "apps/medusa", env }).run`portless medusa.mze-store medusa develop`.pipe(
     Effect.catchTag("CommandFailed", (error) =>
       Effect.fail(
@@ -46,5 +48,8 @@ export const medusa = (env: Services.Environment) =>
 export const storefront = (env: Services.Environment) =>
   Program.at({ directory: "apps/storefront", env })
     .run`portless run --name storefront.mze-store vp dev`;
+
+/** Each worktree has its own Storefront, and only Portless knows the label in its address. */
+export const storefrontUrl = Program.read`portless get storefront.mze-store`;
 
 export * as Portless from "./portless.ts";

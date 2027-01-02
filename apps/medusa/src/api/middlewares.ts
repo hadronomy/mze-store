@@ -34,6 +34,7 @@ import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
 import { TryAgainSchema } from "~/api/admin/orders/[id]/odoo/schema";
 import { SaveMakerSchema } from "~/api/admin/supplier-brands/schema";
 import { leavePayment } from "~/api/store/carts/leave-payment";
+import { EnterShopSchema } from "~/api/store/auth/session/schema";
 import { refuseUnreadyCart } from "~/api/store/payment-collections/ready";
 import { CatalogFilterSchema } from "~/api/admin/catalog/schema";
 import { TaxRateChangeListQuerySchema } from "~/modules/tax-rate-audit/schema";
@@ -72,6 +73,11 @@ export default defineMiddlewares({
       matcher: "/admin/checkout/pause",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SavePauseSchema)],
+    },
+    {
+      matcher: "/store/auth/session",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(EnterShopSchema)],
     },
     {
       matcher: "/store/search",
