@@ -11,6 +11,7 @@
     "dev:raw": "vp dev"
   },
   "dependencies": {
+    "@better-auth/passkey": "catalog:",
     "@mze-store/auth": "workspace:*",
     "@mze-store/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",

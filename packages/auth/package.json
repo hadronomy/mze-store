@@ -28,9 +28,11 @@
   "dependencies": {
     "@better-auth/core": "catalog:",
     "@better-auth/drizzle-adapter": "catalog:",
+    "@better-auth/passkey": "catalog:",
     "@better-auth/redis-storage": "catalog:",
     "@mze-store/db": "workspace:*",
     "@mze-store/design-tokens": "workspace:*",
+    "@simplewebauthn/server": "catalog:",
     "better-auth": "catalog:",
     "ioredis": "catalog:",
     "react": "catalog:",

@@ -3,7 +3,7 @@ import { Input } from "@mze-store/ui/components/input";
 import { Label } from "@mze-store/ui/components/label";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import z from "zod";
 
@@ -14,6 +14,8 @@ const refusals = new Map([
   ["INVALID_OTP", "El código no es correcto."],
   ["OTP_EXPIRED", "El código ya no vale. Pide otro."],
   ["TOO_MANY_ATTEMPTS", "Demasiados intentos. Pide otro código."],
+  ["CHALLENGE_NOT_FOUND", "Ha pasado mucho tiempo. Elige tu passkey otra vez."],
+  ["PASSKEY_NOT_FOUND", "Esta passkey ya no vale aquí. Entra con un código."],
   ["TOO_MANY_CODES", "Ya te hemos enviado varios códigos. Espera una hora para pedir otro."],
 ]);
 
@@ -82,6 +84,20 @@ function Step({ label, action, schema, input, onDone }: StepProps) {
   );
 }
 
+interface PageProps {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}
+
+function Page({ title, children }: PageProps) {
+  return (
+    <div className="mx-auto mt-10 w-full max-w-md space-y-6 p-6">
+      <h1 className="text-center text-3xl font-bold">{title}</h1>
+      {children}
+    </div>
+  );
+}
+
 interface SignInFormProps {
   readonly buttons: ReadonlyArray<{
     readonly id: string;
@@ -106,9 +122,82 @@ const openProvider = async (provider: string) => {
   }
 };
 
+/** The browser says this for a person who closed its window, or who left the page. */
+const isChangeOfMind = (code: string | undefined) =>
+  code === undefined || code === "AUTH_CANCELLED" || code.startsWith("ERROR_");
+
+/**
+ * Puts the passkeys of this device in the list that the browser opens under the email field.
+ * A person without one sees no difference.
+ */
+function usePasskeyInField(onEnter: () => Promise<void>) {
+  const offer = useEffectEvent(async function offerOnce(): Promise<void> {
+    const { error } = await authClient.signIn.passkey({ autoFill: true });
+    if (!error) {
+      await onEnter();
+      return;
+    }
+    const code = "code" in error ? error.code : undefined;
+    if (isChangeOfMind(code)) {
+      return;
+    }
+    toast.error(explain({ code, status: error.status }));
+    // The browser gives each offer once, so a second try needs a new one.
+    await offerOnce();
+  });
+
+  useEffect(() => {
+    void offer();
+  }, []);
+}
+
+interface OfferPasskeyProps {
+  readonly onDone: () => Promise<void>;
+}
+
+/**
+ * Asks once, after a code.
+ *
+ * A browser makes a passkey on its own only after a sign-in with a saved password, and an Account
+ * has none.
+ */
+function OfferPasskey({ onDone }: OfferPasskeyProps) {
+  const save = async () => {
+    const { error } = await authClient.passkey.addPasskey();
+    if (error) {
+      toast.error("No se ha guardado. Puedes intentarlo otra vez.");
+      return;
+    }
+    await onDone();
+  };
+
+  return (
+    <div className="space-y-4">
+      <p>
+        Ya estás dentro. La próxima vez puedes entrar sin código, con tu huella, tu cara o el PIN de
+        este dispositivo.
+      </p>
+      <Button className="w-full" onClick={() => void save()}>
+        Guardar una passkey
+      </Button>
+      <Button variant="link" onClick={() => void onDone()}>
+        Ahora no
+      </Button>
+    </div>
+  );
+}
+
+const canSavePasskey = async () =>
+  "PublicKeyCredential" in globalThis &&
+  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+
 export default function SignInForm({ buttons, joining }: SignInFormProps) {
   const navigate = useNavigate({ from: "/login" });
   const [email, setEmail] = useState<string>();
+  const [isIn, setIsIn] = useState(false);
+  const leave = () => navigate({ to: "/" });
+
+  usePasskeyInField(leave);
 
   const askForCode = async (to: string) => {
     const { error } = await authClient.emailOtp.sendVerificationOtp({ email: to, type: "sign-in" });
@@ -126,16 +215,28 @@ export default function SignInForm({ buttons, joining }: SignInFormProps) {
       return;
     }
     // The person just proved the mailbox, so the provider can join now.
-    if (joining === undefined || (await authClient.linkSocial(through(joining))).error) {
-      await navigate({ to: "/" });
+    if (joining !== undefined && !(await authClient.linkSocial(through(joining))).error) {
+      return;
     }
+    if (await canSavePasskey()) {
+      setIsIn(true);
+      return;
+    }
+    await leave();
   };
 
   const waiting = buttons.find(({ id }) => id === joining);
 
+  if (isIn) {
+    return (
+      <Page title="Entra más rápido">
+        <OfferPasskey onDone={leave} />
+      </Page>
+    );
+  }
+
   return (
-    <div className="mx-auto mt-10 w-full max-w-md space-y-6 p-6">
-      <h1 className="text-center text-3xl font-bold">Entrar</h1>
+    <Page title="Entrar">
       {email === undefined ? (
         <>
           {waiting && (
@@ -149,7 +250,7 @@ export default function SignInForm({ buttons, joining }: SignInFormProps) {
             label="Correo electrónico"
             action="Enviarme un código"
             schema={z.string().trim().pipe(z.email("Escribe un correo electrónico"))}
-            input={{ type: "email", autoComplete: "email" }}
+            input={{ type: "email", autoComplete: "username webauthn" }}
             onDone={askForCode}
           />
           {!waiting &&
@@ -184,6 +285,6 @@ export default function SignInForm({ buttons, joining }: SignInFormProps) {
           </Button>
         </>
       )}
-    </div>
+    </Page>
   );
 }
