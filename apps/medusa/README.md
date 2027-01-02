@@ -77,6 +77,16 @@ The Account card on the page of a Customer asks the same service, with requests 
 email each hour. See
 [ADR-0056](../../docs/adr/0056-an-operator-helps-an-account-and-never-enters-it.md).
 
+### Carriers
+
+An Operator types the account with each Carrier in Settings › Carriers. Medusa asks the Carrier before
+it saves one, and again each morning. `CARRIER_ACCOUNTS_KEY` closes the accounts in the database. Use a
+random value, and keep a copy of it: without it somebody must type every account again.
+
+With `CARRIERS=pretend`, Medusa asks six pretend companies inside itself. They accept every account,
+and refuse a value with `wrong` in it. See
+[ADR-0061](../../docs/adr/0061-an-account-with-a-carrier-works-before-it-is-saved.md).
+
 ### The address of the admin
 
 `MEDUSA_URL` is the address where an Operator opens the admin. The email of a pickup

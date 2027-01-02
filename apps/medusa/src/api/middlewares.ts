@@ -28,6 +28,7 @@ import { EditInformationSchema } from "~/api/admin/catalog/information/schema";
 import { refuseInviteByHand, refuseRemovalByHand } from "~/api/admin/users/by-hand";
 import { PublishSchema } from "~/api/admin/catalog/publishing/schema";
 import { SaveAttributeRolesSchema } from "~/api/admin/catalog/roles/schema";
+import { SaveAccountSchema } from "~/api/admin/carriers/accounts/[id]/schema";
 import { SavePauseSchema } from "~/api/admin/checkout/pause/schema";
 import { SaveCheckoutSchema } from "~/api/admin/checkout/schema";
 import { refuseWholeCountry } from "~/api/admin/fulfillment-sets/whole-country";
@@ -80,6 +81,7 @@ export default defineMiddlewares({
     })),
     ...(
       [
+        ["/admin/carriers/accounts/:id", SaveAccountSchema],
         ["/admin/parcels", PackSchema],
         ["/admin/parcels/taken", ParcelIdsSchema],
         ["/admin/parcels/arrived", ParcelIdsSchema],

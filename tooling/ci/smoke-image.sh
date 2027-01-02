@@ -54,6 +54,7 @@ case "$image_name" in
     refuse_without ACCOUNT_SERVICE_URL
     refuse_without ACCOUNT_SERVICE_KEY
     refuse_without SEALED_COPY_RECIPIENT
+    refuse_without CARRIER_ACCOUNTS_KEY
     refuse_without S3_BUCKET
     refuse_without POCKET_ID_URL
     refuse_without POCKET_ID_SCIM_TOKEN
@@ -75,6 +76,7 @@ case "$image_name" in
       --env "ACCOUNT_SERVICE_URL=http://127.0.0.1:3001"
       --env "ACCOUNT_SERVICE_KEY=ci-account-service-key-of-32-characters"
       --env "SEALED_COPY_RECIPIENT=age10s2u5ua9cvnlqjhtgwk0z69v0wwmvvp6yf0plk7xtct3cul37ssqvpvkle"
+      --env "CARRIER_ACCOUNTS_KEY=ci-placeholder-carrier-key-of-32-characters"
       --env "STRIPE_API_KEY=sk_test_ci"
       --env "STRIPE_WEBHOOK_SECRET=whsec_ci"
       --env "RESEND_API_KEY=re_ci"

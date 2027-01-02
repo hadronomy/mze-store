@@ -184,6 +184,9 @@ export default defineConfig({
       resolve: "./src/modules/erasure",
     },
     {
+      resolve: "./src/modules/carriers",
+    },
+    {
       resolve: "./src/modules/catalog",
     },
     {

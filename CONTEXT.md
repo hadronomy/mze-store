@@ -160,6 +160,14 @@ _Avoid_: fulfilled, shipped (outside code that talks to Medusa)
 A company that brings Parcels to Shoppers, such as Correos Express. The shop has its own contract with each one.
 _Avoid_: courier, shipping provider, transportista (outside Spanish texts)
 
+**Carrier Account**:
+What a Carrier gives to the shop to sign in with: a user and a password, or a key, and the codes of the contract. The Carrier has accepted it at least once. Nobody can read its secrets again.
+_Avoid_: credentials, integration, connection
+
+**Carrier Service**:
+One way in which a Carrier brings a Parcel, with the name that the Carrier uses, such as Canarias Marítimo. The contract of the shop has some of them. Never a Shipping Option, which is what a Shopper chooses.
+_Avoid_: shipping method, product
+
 **Parcel Number**:
 The number that a Carrier gives to one Parcel. It is on the label, and it opens the page of the Carrier. Never the Order number.
 _Avoid_: tracking number (outside code that talks to Medusa), reference

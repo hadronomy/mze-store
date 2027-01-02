@@ -43,7 +43,7 @@ const PROBLEM = {
 
 type Alert = CreateNotificationDTO & { readonly idempotency_key: string };
 
-const bell = (key: string, title: string, description: string): Alert => ({
+export const bell = (key: string, title: string, description: string): Alert => ({
   to: "",
   channel: "feed",
   template: "admin-ui",

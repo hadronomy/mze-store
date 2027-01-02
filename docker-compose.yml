@@ -41,6 +41,7 @@ x-medusa-env: &medusa-env
   ACCOUNT_SERVICE_KEY: ${ACCOUNT_SERVICE_KEY:-local-development-account-service-key}
   # Nobody has the other half of this key, so a Sealed Copy of this stack stays closed for ever.
   SEALED_COPY_RECIPIENT: ${SEALED_COPY_RECIPIENT:-age10s2u5ua9cvnlqjhtgwk0z69v0wwmvvp6yf0plk7xtct3cul37ssqvpvkle}
+  CARRIER_ACCOUNTS_KEY: ${CARRIER_ACCOUNTS_KEY:-local-development-only-carrier-accounts}
   # Resend rejects this key, so no email leaves the stack until you supply yours.
   RESEND_API_KEY: ${RESEND_API_KEY:-re_no_account}
   EMAIL_FROM: ${EMAIL_FROM:-MIZONA ECOLÓGICA <pedidos@localhost>}
