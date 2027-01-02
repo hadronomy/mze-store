@@ -16,6 +16,10 @@ const refusals = new Map([
   ["TOO_MANY_ATTEMPTS", "Demasiados intentos. Pide otro código."],
   ["CHALLENGE_NOT_FOUND", "Ha pasado mucho tiempo. Elige tu llave de acceso otra vez."],
   ["PASSKEY_NOT_FOUND", "Esta llave de acceso ya no vale aquí. Entra con un código."],
+  [
+    "EMAIL_WAITS",
+    "Este correo espera un cambio de cuenta. Mientras tanto puedes comprar sin entrar.",
+  ],
   ["TOO_MANY_CODES", "Ya te hemos enviado varios códigos. Espera una hora para pedir otro."],
 ]);
 

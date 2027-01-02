@@ -38,6 +38,7 @@ x-medusa-env: &medusa-env
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_no_account}
   MEDUSA_URL: ${MEDUSA_URL:-http://localhost:9000}
   ACCOUNT_SERVICE_URL: http://storefront:3001
+  ACCOUNT_SERVICE_KEY: ${ACCOUNT_SERVICE_KEY:-local-development-account-service-key}
   # Resend rejects this key, so no email leaves the stack until you supply yours.
   RESEND_API_KEY: ${RESEND_API_KEY:-re_no_account}
   EMAIL_FROM: ${EMAIL_FROM:-MIZONA ECOLÓGICA <pedidos@localhost>}
@@ -73,6 +74,7 @@ services:
         required: false
     environment:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-development-auth-secret-32-characters}
+      ACCOUNT_SERVICE_KEY: ${ACCOUNT_SERVICE_KEY:-local-development-account-service-key}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3001}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3001}
       DB_HOST: postgres

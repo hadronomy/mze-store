@@ -108,10 +108,24 @@ export const jwks = authSchema.table("jwks", {
   crv: text("crv"),
 });
 
-export const userRelations = relations(user, ({ many }) => ({
+export const move = authSchema.table("move", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: "cascade" }),
+  fromEmail: text("from_email").notNull(),
+  toEmail: text("to_email").notNull(),
+  askedAt: timestamp("asked_at").notNull(),
+  confirmedAt: timestamp("confirmed_at"),
+  stoppedAt: timestamp("stopped_at"),
+});
+
+export const userRelations = relations(user, ({ one, many }) => ({
   sessions: many(session),
   accounts: many(account),
   passkeys: many(passkey),
+  move: one(move),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -131,6 +145,13 @@ export const accountRelations = relations(account, ({ one }) => ({
 export const passkeyRelations = relations(passkey, ({ one }) => ({
   user: one(user, {
     fields: [passkey.userId],
+    references: [user.id],
+  }),
+}));
+
+export const moveRelations = relations(move, ({ one }) => ({
+  user: one(user, {
+    fields: [move.userId],
     references: [user.id],
   }),
 }));

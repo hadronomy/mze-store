@@ -17,13 +17,23 @@ const JUST_MADE_MS = 60 * 1000;
 const markOf = (userId: string) =>
   createHash("sha256").update(userId).digest("base64url").slice(0, 16);
 
-/** Such as “Safari en iOS”. A browser can lie here, so nothing but the words depends on it. */
-export function nameDevice(userAgent: string): string {
-  const { browser, os } = Bowser.parse(userAgent || " ");
+/** A browser can lie here, so nothing but words and pictures depends on it. */
+export function describeDevice(userAgent: string) {
+  const { browser, os, platform } = Bowser.parse(userAgent || " ");
 
-  return browser.name && os.name
-    ? `${browser.name} en ${os.name}`
-    : "un navegador que no conocemos";
+  return {
+    // Bowser gives an empty name to what it does not know.
+    browser: browser.name || null,
+    system: os.name || null,
+    is_phone: platform.type === "mobile",
+  };
+}
+
+/** Such as “Safari en iOS”. */
+export function nameDevice(userAgent: string): string {
+  const { browser, system } = describeDevice(userAgent);
+
+  return browser && system ? `${browser} en ${system}` : "un navegador que no conocemos";
 }
 
 /**

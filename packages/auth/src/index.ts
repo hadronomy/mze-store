@@ -15,6 +15,8 @@ import type { Send } from "./email/mail";
 import { joinIfSure } from "./joining";
 import { byComputer, byMailbox } from "./limits";
 import type { Count } from "./limits";
+import { moving } from "./moving";
+import { operators } from "./operators";
 import { Claims } from "./provider";
 import type { Ready } from "./provider";
 
@@ -25,6 +27,8 @@ export interface AuthOptions {
   trustedOrigins: Array<string>;
   send: Send;
   count: Count;
+  /** Commerce signs each request for an Operator with it. */
+  serviceKey: string;
   /** Where the gateway writes the address of the Shopper. It must replace what a client sent. */
   addressHeader: string;
   providers: ReadonlyArray<Ready>;
@@ -52,6 +56,7 @@ export function createAuth({
   trustedOrigins,
   send,
   count,
+  serviceKey,
   addressHeader,
   providers,
 }: AuthOptions) {
@@ -140,6 +145,8 @@ export function createAuth({
         },
         disableSettingJwtHeader: true,
       }),
+      moving(),
+      operators({ key: serviceKey, send }),
       // The page can say “the last time you used Google”.
       lastLoginMethod(),
       tanstackStartCookies(),

@@ -20,11 +20,12 @@ export interface Words {
   readonly code?: string;
   /** What to do when somebody else is in the Account. As dark as the rest, because it matters most. */
   readonly warning?: string;
+  readonly button?: { readonly label: string; readonly href: string };
   /** What a person can read and forget. */
   readonly note?: string;
 }
 
-const Letter = ({ subject, title, lead, code, warning, note }: Words) => (
+const Letter = ({ subject, title, lead, code, warning, button, note }: Words) => (
   <html lang="es">
     <head>
       <meta charSet="utf-8" />
@@ -90,10 +91,39 @@ const Letter = ({ subject, title, lead, code, warning, note }: Words) => (
                         </p>
                       )}
                       {warning && <p style={text(16, 24, { marginTop: 30 })}>{warning}</p>}
+                      {/* Outlook draws no padding around a link, so the cell has the colour too. */}
+                      {button && (
+                        <table
+                          role="presentation"
+                          align="center"
+                          cellPadding={0}
+                          cellSpacing={0}
+                          style={{ marginTop: 24 }}
+                        >
+                          <tbody>
+                            <tr>
+                              <td style={{ borderRadius: 4, backgroundColor: emailColor.leafDeep }}>
+                                <a
+                                  href={button.href}
+                                  style={text(16, 22, {
+                                    display: "inline-block",
+                                    padding: "13px 24px",
+                                    fontWeight: 600,
+                                    textDecoration: "none",
+                                    color: emailColor.paper,
+                                  })}
+                                >
+                                  {button.label}
+                                </a>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      )}
                       {note && (
                         <p
                           style={text(14, 20, {
-                            marginTop: warning ? 14 : 30,
+                            marginTop: button ? 24 : warning ? 14 : 30,
                             color: emailColor.inkMuted,
                           })}
                         >
@@ -116,7 +146,15 @@ const Letter = ({ subject, title, lead, code, warning, note }: Words) => (
 export const write = (words: Words): Omit<Mail, "to"> => ({
   subject: words.subject,
   html: `<!doctype html>${renderToStaticMarkup(<Letter {...words} />)}`,
-  text: [words.title, words.lead, words.code, words.warning, words.note, "MIZONA ECOLÓGICA"]
+  text: [
+    words.title,
+    words.lead,
+    words.code,
+    words.warning,
+    words.button && `${words.button.label}: ${words.button.href}`,
+    words.note,
+    "MIZONA ECOLÓGICA",
+  ]
     .filter((part) => part !== undefined)
     .join("\n\n"),
   pictures: [{ name: "bloom", png: bloomPicture.png }],

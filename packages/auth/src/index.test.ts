@@ -1,4 +1,4 @@
-import { createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
+import { SignJWT, createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
@@ -7,6 +7,7 @@ import type { Mail } from "./email/mail";
 import { createAuth } from "./index";
 
 const baseURL = "http://localhost:3000";
+const SERVICE_KEY = "test-service-key-with-32-characters";
 
 const Session = z.looseObject({
   user: z.looseObject({ email: z.email(), emailVerified: z.boolean() }),
@@ -32,6 +33,7 @@ function shop() {
     trustedOrigins: [baseURL],
     send: async (mail) => void inbox.push(mail),
     count: counter(),
+    serviceKey: SERVICE_KEY,
     addressHeader: "x-forwarded-for",
     providers: [],
   });
@@ -141,6 +143,7 @@ test("the counter never sees an email address", async () => {
     trustedOrigins: [baseURL],
     send: async () => {},
     count: async (key) => keys.push(key),
+    serviceKey: SERVICE_KEY,
     addressHeader: "x-forwarded-for",
     providers: [],
   });
@@ -266,4 +269,185 @@ test.each([
   ["", "un navegador que no conocemos"],
 ])("names a device in words: %s", (userAgent, name) => {
   expect(nameDevice(userAgent)).toBe(name);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+
+const signAs = (key: string) =>
+  new SignJWT()
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer("mze-commerce")
+    .setAudience("mze-account")
+    .setIssuedAt()
+    .setExpirationTime("1m")
+    .sign(new TextEncoder().encode(key));
+
+const Described = z.strictObject({
+  email: z.string(),
+  since: z.iso.datetime(),
+  ways: z.array(z.looseObject({ id: z.string(), kind: z.string() })),
+  devices: z.array(
+    z.strictObject({
+      id: z.string(),
+      browser: z.string().nullable(),
+      system: z.string().nullable(),
+      is_phone: z.boolean(),
+      used_at: z.iso.datetime(),
+    }),
+  ),
+  move: z
+    .strictObject({ email: z.string(), due_at: z.iso.datetime(), state: z.string() })
+    .nullable(),
+});
+const Entered = z.looseObject({ user: z.looseObject({ id: z.string() }) });
+const Finished = z.object({ accounts: z.array(z.object({ id: z.string(), email: z.string() })) });
+
+/** A shop with the Account of Ana, and commerce beside it. */
+async function shopWithAna() {
+  const here = shop();
+  const enter = async (email: string) => {
+    await here.askFor(email);
+    return here.enter(email, here.lastCode());
+  };
+  const entered = await enter("ana@example.com");
+  const { id } = Entered.parse(await entered.json()).user;
+  const ask = async (path: string, body?: Readonly<Record<string, string>>, key = SERVICE_KEY) =>
+    here.auth.handler(
+      new Request(`${baseURL}/api/auth/operators/${path}`, {
+        method: body ? "POST" : "GET",
+        headers: {
+          authorization: `Bearer ${await signAs(key)}`,
+          "content-type": "application/json",
+        },
+        ...(body && { body: JSON.stringify(body) }),
+      }),
+    );
+
+  return {
+    ...here,
+    id,
+    enterWith: enter,
+    ask,
+    describe: async () => Described.parse(await (await ask(`accounts/${id}`)).json()),
+    finish: async () => Finished.parse(await (await ask("moves/finish", {})).json()).accounts,
+    /** What the page behind the link in a letter does after a press. */
+    press: (mail: Mail | undefined) => {
+      const link = new URL(/http\S+/u.exec(mail?.text ?? "")?.[0] ?? baseURL);
+      const token = link.searchParams.get("confirm") ?? link.searchParams.get("stop") ?? "";
+
+      return here.post("move/answer", { token });
+    },
+  };
+}
+
+test("only commerce can ask about an Account", async () => {
+  const { ask, id, post, describe } = await shopWithAna();
+
+  expect((await ask(`accounts/${id}`, undefined, "another-key-with-32-characters-x")).status).toBe(
+    401,
+  );
+  expect((await post(`operators/accounts/${id}/close`, {})).status).toBe(401);
+  expect((await ask("accounts/nobody")).status).toBe(404);
+  // The strict schema refuses a token of a session and an address on the internet.
+  expect(await describe()).toMatchObject({ email: "ana@example.com", ways: [], move: null });
+});
+
+test("commerce closes one device, and then all of them", async () => {
+  const { ask, id, describe, enterWith } = await shopWithAna();
+  await enterWith("ana@example.com");
+  await enterWith("ana@example.com");
+  const [first] = (await describe()).devices;
+  expect(first).toMatchObject({ browser: null, system: null, is_phone: false });
+
+  await ask(`accounts/${id}/close`, { device: first?.id ?? "" });
+  expect((await describe()).devices).toHaveLength(2);
+
+  await ask(`accounts/${id}/close`, {});
+  expect((await describe()).devices).toEqual([]);
+});
+
+test("an Account moves after three days, if the new mailbox confirms", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ask, id, describe, finish, inbox, press, enterWith } = await shopWithAna();
+    const started = await ask(`accounts/${id}/move`, { email: " Ana.Perez@example.com" });
+    expect(started.status).toBe(200);
+    const [warning, question] = inbox.slice(-2);
+    expect(warning).toMatchObject({ to: "ana@example.com" });
+    expect(warning?.text).not.toContain("ana.perez");
+    expect(question).toMatchObject({ to: "ana.perez@example.com" });
+    expect((await describe()).move).toMatchObject({ state: "asked" });
+
+    // Nobody can take the email meanwhile, and the Account still opens as before.
+    expect(await refusal(await enterWith("ana.perez@example.com"))).toBe("EMAIL_WAITS");
+    expect((await enterWith("ana@example.com")).status).toBe(200);
+
+    expect((await press(question)).status).toBe(200);
+    vi.advanceTimersByTime(3 * DAY - 1000);
+    expect(await finish()).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(await finish()).toEqual([{ id, email: "ana.perez@example.com" }]);
+    expect(await finish()).toEqual([]);
+
+    expect(await describe()).toMatchObject({
+      email: "ana.perez@example.com",
+      devices: [],
+      move: null,
+    });
+    expect(inbox.at(-1)).toMatchObject({ to: "ana.perez@example.com" });
+    const again = Entered.parse(await (await enterWith("ana.perez@example.com")).json());
+    expect(again.user.id).toBe(id);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the mailbox of before can stop a move, also after the new one confirmed", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ask, id, describe, finish, inbox, press } = await shopWithAna();
+    await ask(`accounts/${id}/move`, { email: "stranger@example.com" });
+    const [warning, question] = inbox.slice(-2);
+    await press(question);
+    expect((await press(warning)).status).toBe(200);
+    expect(await refusal(await press(question))).toBe("MOVE_IS_OVER");
+
+    vi.advanceTimersByTime(3 * DAY);
+    expect(await finish()).toEqual([]);
+    expect(await describe()).toMatchObject({
+      email: "ana@example.com",
+      move: { state: "stopped" },
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a move without an answer ends, and an Operator can take one back", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ask, id, describe, finish } = await shopWithAna();
+    await ask(`accounts/${id}/move`, { email: "ana.perez@example.com" });
+    vi.advanceTimersByTime(7 * DAY + 1000);
+    expect(await finish()).toEqual([]);
+    expect((await describe()).move).toBeNull();
+
+    await ask(`accounts/${id}/move`, { email: "ana.perez@example.com" });
+    await ask(`accounts/${id}/move/cancel`, {});
+    expect((await describe()).move).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an Account cannot move to the email of another one", async () => {
+  const { ask, id, enterWith, inbox } = await shopWithAna();
+  await enterWith("luis@example.com");
+  const sent = inbox.length;
+
+  expect(await refusal(await ask(`accounts/${id}/move`, { email: "luis@example.com" }))).toBe(
+    "EMAIL_TAKEN",
+  );
+  expect(inbox).toHaveLength(sent);
+  expect((await ask(`accounts/${id}/move`, { email: "no email" })).status).toBe(400);
 });

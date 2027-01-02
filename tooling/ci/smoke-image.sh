@@ -52,6 +52,7 @@ case "$image_name" in
     refuse_without EMAIL_FROM
     refuse_without MEDUSA_URL
     refuse_without ACCOUNT_SERVICE_URL
+    refuse_without ACCOUNT_SERVICE_KEY
     refuse_without S3_BUCKET
     refuse_without POCKET_ID_URL
     refuse_without POCKET_ID_SCIM_TOKEN
@@ -71,6 +72,7 @@ case "$image_name" in
       --env "ODOO_API_KEY=ci-placeholder-api-key"
       --env "ODOO_SIGNAL_SECRET=ci-placeholder-signal-secret"
       --env "ACCOUNT_SERVICE_URL=http://127.0.0.1:3001"
+      --env "ACCOUNT_SERVICE_KEY=ci-account-service-key-of-32-characters"
       --env "STRIPE_API_KEY=sk_test_ci"
       --env "STRIPE_WEBHOOK_SECRET=whsec_ci"
       --env "RESEND_API_KEY=re_ci"
@@ -97,9 +99,11 @@ case "$image_name" in
     ;;
   storefront)
     refuse_without BETTER_AUTH_SECRET
+    refuse_without ACCOUNT_SERVICE_KEY
 
     docker run --detach --name "$container_name" --network host \
       --env "BETTER_AUTH_SECRET=ci-storefront-auth-secret-32-characters" \
+      --env "ACCOUNT_SERVICE_KEY=ci-account-service-key-of-32-characters" \
       --env "BETTER_AUTH_URL=http://127.0.0.1:3001" \
       --env "CORS_ORIGIN=http://127.0.0.1:3001" \
       --env "DB_HOST=127.0.0.1" \

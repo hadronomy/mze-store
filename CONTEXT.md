@@ -75,6 +75,10 @@ Binding an Account to the Customer it will act as. Finds its Customer or creates
 Moving the Guest Orders of a mailbox to the Customer of the Account that proved it. Not a separate feature from Provisioning; it runs in the same act, at each Token Exchange.
 _Avoid_: merge, link, migration
 
+**Move**:
+An Account on its way to another email, asked for by an Operator because its person lost the mailbox of before. The new mailbox confirms, the one of before can stop it, and it takes three days.
+_Avoid_: email change (the person does that one alone), transfer, migration
+
 **Token Exchange**:
 Trading proof of an Account's identity for a token that can act as its Customer. The Account proves; commerce alone signs.
 _Avoid_: token swap, minting, login, handoff
