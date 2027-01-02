@@ -51,6 +51,7 @@ case "$image_name" in
     refuse_without RESEND_API_KEY
     refuse_without EMAIL_FROM
     refuse_without MEDUSA_URL
+    refuse_without S3_BUCKET
 
     medusa_environment=(
       --env "DB_HOST=127.0.0.1"
@@ -71,6 +72,11 @@ case "$image_name" in
       --env "RESEND_API_KEY=re_ci"
       --env "EMAIL_FROM=ci@example.com"
       --env "MEDUSA_URL=https://medusa.example.com"
+      --env "S3_ENDPOINT=https://account.r2.example.com"
+      --env "S3_BUCKET=ci"
+      --env "S3_PUBLIC_URL=https://pictures.example.com"
+      --env "S3_ACCESS_KEY_ID=ci-pictures-key"
+      --env "S3_SECRET_ACCESS_KEY=ci-pictures-secret"
     )
 
     docker run --rm --network host "${medusa_environment[@]}" \
