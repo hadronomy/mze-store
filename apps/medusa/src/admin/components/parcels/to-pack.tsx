@@ -1,6 +1,7 @@
 import { clx, Container, Heading, Text } from "@medusajs/ui";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { titleOf } from "../../../parcels/known";
 import type { OrderToPack } from "../../../parcels/types";
 import type { Box } from "../../lib/box";
 import { daysAgo } from "../../lib/days";
@@ -69,7 +70,12 @@ export const ToPack = ({ orders, openIds, now, onOpen }: ToPackProps): ReactNode
                   leading="compact"
                   className="text-ui-fg-subtle mt-1 block truncate tabular-nums"
                 >
-                  {order.order_number} · {order.receiver.city} · {plural(itemsIn(order), "item")}
+                  {[
+                    order.order_number,
+                    order.receiver.city,
+                    plural(itemsIn(order), "item"),
+                    ...(order.proposal ? [titleOf(order.proposal.carrier)] : []),
+                  ].join(" · ")}
                 </Text>
               </span>
               <Age since={order.placed_at} now={now} />

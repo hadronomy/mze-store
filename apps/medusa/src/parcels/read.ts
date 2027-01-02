@@ -3,6 +3,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { Offer } from "@mze-store/catalog";
 import { Array } from "effect";
+import { readProposals } from "~/carriers/rules";
+import type { Propose } from "~/carriers/rules";
 import { AddressSchema, addressLines } from "~/checkout/shop";
 import { Known } from "./known";
 import { parcelIdOf, PartOfSchema } from "./parts";
@@ -123,12 +125,15 @@ export async function readToPack(
   container: MedusaContainer,
   orderIds: ReadonlyArray<string> | null = null,
 ): Promise<ReadonlyArray<OrderToPack>> {
-  const ids = await idsOf(
-    container,
-    `select id from "order"
-     where ${TO_PACK} and (cast(:ids as text[]) is null or id = any(:ids))`,
-    orderIds,
-  );
+  const [propose, ids] = await Promise.all([
+    readProposals(container),
+    idsOf(
+      container,
+      `select id from "order"
+       where ${TO_PACK} and (cast(:ids as text[]) is null or id = any(:ids))`,
+      orderIds,
+    ),
+  ]);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
     fields: [
@@ -155,6 +160,7 @@ export async function readToPack(
       email: order.email?.toLowerCase() ?? null,
       is_shipping_paid: order.shipping_total > 0,
       receiver: receiverOf(order.shipping_address),
+      proposal: propose(order.shipping_address?.postal_code ?? ""),
       is_rest: items.some(({ detail }) => detail.fulfilled_quantity > 0),
       lines: items.flatMap(({ detail, ...item }) => {
         const quantity = item.quantity - detail.fulfilled_quantity - detail.written_off_quantity;
@@ -192,6 +198,7 @@ const lastOf = (moments: ReadonlyArray<Date | null | undefined>): string | null 
 };
 
 const parcelOf = (
+  propose: Propose,
   id: string,
   [first, ...others]: Array.NonEmptyReadonlyArray<z.infer<typeof Stored>>,
 ): ParcelToSend => {
@@ -207,6 +214,7 @@ const parcelOf = (
     orders: [orderOf(first), ...others.map(orderOf)],
     email: first.order.email?.toLowerCase() ?? null,
     receiver: receiverOf(first.delivery_address),
+    proposal: propose(first.delivery_address?.postal_code ?? ""),
     label: labelOf(first.labels),
     packed_at: first.created_at.toISOString(),
     taken_at: lastOf(parts.map((part) => part.shipped_at)),
@@ -220,6 +228,7 @@ export async function readParcels(
   which: keyof typeof WHICH,
   orderIds: ReadonlyArray<string> | null = null,
 ): Promise<ReadonlyArray<ParcelToSend>> {
+  const propose = await readProposals(container);
   const ids = await idsOf(
     container,
     `select whole.id from fulfillment as whole
@@ -257,7 +266,7 @@ export async function readParcels(
     ({ id, metadata }) => metadata?.parcel_id ?? id,
   );
 
-  return Object.entries(parcels).map(([id, parts]) => parcelOf(id, parts));
+  return Object.entries(parcels).map(([id, parts]) => parcelOf(propose, id, parts));
 }
 
 const IsThere = z.object({ rows: z.tuple([z.object({ is_there: z.boolean() })]) });

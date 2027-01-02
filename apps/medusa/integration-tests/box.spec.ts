@@ -14,6 +14,7 @@ const orderWith = (order_id: string, order: Partial<OrderToPack> = {}): OrderToP
     postal_code: "35600",
     phone: null,
   },
+  proposal: null,
   lines: [],
   is_rest: false,
   ...order,

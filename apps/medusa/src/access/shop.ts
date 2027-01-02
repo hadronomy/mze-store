@@ -207,7 +207,12 @@ const ruleImport = Ability.make("import.rules", {
 const seeCheckout = Ability.make("checkout.see", {
   title: "See prices and hours",
   did: "looked at the checkout",
-  opens: ["GET /admin/checkout/*", "GET /admin/fulfillment-sets/*", "GET /admin/carriers/accounts"],
+  opens: [
+    "GET /admin/checkout/*",
+    "GET /admin/fulfillment-sets/*",
+    "GET /admin/carriers/accounts",
+    "GET /admin/carriers/rules",
+  ],
 });
 
 const pauseCheckout = Ability.make("checkout.pause", {
@@ -218,10 +223,11 @@ const pauseCheckout = Ability.make("checkout.pause", {
 });
 
 const changeCheckout = Ability.make("checkout.change", {
-  title: "Change prices and hours",
+  title: "Change prices, hours and who brings it",
   did: "changed the checkout",
   opens: [
     "POST /admin/checkout",
+    "POST /admin/carriers/rules/*",
     "POST /admin/fulfillment-sets/*",
     "DELETE /admin/fulfillment-sets/*",
     "POST /admin/shipping-options/*",
@@ -240,7 +246,7 @@ const changeCheckout = Ability.make("checkout.change", {
 const connectCarriers = Ability.make("checkout.carriers", {
   title: "Connect Carriers",
   did: "changed the account with a Carrier",
-  opens: ["POST /admin/carriers/*", "DELETE /admin/carriers/*"],
+  opens: ["POST /admin/carriers/accounts/*", "DELETE /admin/carriers/accounts/*"],
   needs: [seeCheckout],
   proof: "15 minutes",
 });

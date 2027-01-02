@@ -20,8 +20,9 @@ export function LabelField({ draft, ref }: LabelFieldProps): ReactNode {
   const id = useId();
   const [openFor, setOpenFor] = useState<string>();
   const { text, reading, found } = draft;
-  const canBeAnother = reading.found.length > (reading._tag === "Sure" ? 1 : 0);
-  const isOpen = reading._tag === "Open" || (canBeAnother && openFor === text);
+  const isSettled = reading._tag === "Sure" || draft.because === "proposal";
+  const canBeAnother = reading.found.length > (isSettled ? 1 : 0);
+  const isOpen = (reading._tag === "Open" && !isSettled) || (canBeAnother && openFor === text);
   const note = noteOf(draft);
 
   return (
@@ -95,7 +96,15 @@ interface Note {
   readonly text: string;
 }
 
-const noteOf = ({ text, reading, found, isChosen, isElsewhere, goesTo }: LabelDraft): Note => {
+const noteOf = ({
+  text,
+  reading,
+  found,
+  because,
+  proposal,
+  isElsewhere,
+  goesTo,
+}: LabelDraft): Note => {
   if (goesTo === undefined) {
     return { tone: "plain", text: "First choose where the Parcel goes." };
   }
@@ -114,7 +123,13 @@ const noteOf = ({ text, reading, found, isChosen, isElsewhere, goesTo }: LabelDr
       text: `Parcel ${spaced(found.number)}, box ${Number(found.box)}, to ${found.to}.`,
     };
   }
-  if (found && !isChosen && reading._tag === "Sure" && reading.because === "habit") {
+  if (found && proposal && because === "proposal") {
+    return {
+      tone: "plain",
+      text: `${titleOf(found.carrier)}, because the shop sends with it to ${proposal.zone}.`,
+    };
+  }
+  if (found && because === "habit") {
     return {
       tone: "plain",
       text: `${titleOf(found.carrier)}, because the shop sends most of its Parcels with it.`,

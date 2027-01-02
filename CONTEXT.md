@@ -168,6 +168,10 @@ _Avoid_: credentials, integration, connection
 One way in which a Carrier brings a Parcel, with the name that the Carrier uses, such as Canarias Marítimo. The contract of the shop has some of them. Never a Shipping Option, which is what a Shopper chooses.
 _Avoid_: shipping method, product
 
+**Carrier Rule**:
+The Carrier Service that Medusa proposes for the Parcels to one delivery zone. An Operator chooses it, and can still send a Parcel with another Carrier: the sticker on the box decides.
+_Avoid_: default carrier, routing, assignment
+
 **Parcel Number**:
 The number that a Carrier gives to one Parcel. It is on the label, and it opens the page of the Carrier. Never the Order number.
 _Avoid_: tracking number (outside code that talks to Medusa), reference

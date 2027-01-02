@@ -3,28 +3,34 @@ import { useState } from "react";
 import { Known } from "../../parcels/known";
 import type { CarrierId } from "../../parcels/known";
 import type { SaidLabel } from "../../parcels/schema";
+import type { OrderToPack } from "../../parcels/types";
 import { carriers } from "./parcels";
+import { whoOf } from "./who";
+
+/** Where the Parcel goes, and who the shop proposes for that place. */
+type Goal = Pick<OrderToPack, "receiver" | "proposal">;
 
 /**
  * What an Operator typed or scanned, and the Carrier that they chose when the number does not say it.
- * `goesTo` is the postal code of the address, to find the sticker of another box. There is none while
- * an Operator has to choose the address.
+ * There is no goal while an Operator has to choose the address.
  */
-export function useLabelDraft(goesTo: string | undefined) {
+export function useLabelDraft(goal: Goal | undefined) {
   const { data } = useQuery(carriers);
   const [{ text, choice }, setDraft] = useState<{ text: string; choice?: CarrierId }>({ text: "" });
   const reading = Known.recognise(text, data?.used);
-  const found =
-    reading.found.find(({ carrier }) => carrier === choice) ??
-    (reading._tag === "Sure" ? reading.found[0] : undefined);
+  const goesTo = goal?.receiver.postal_code;
+  const proposal = goal?.proposal ?? undefined;
+  const { found, because } = whoOf(reading, choice, proposal?.carrier);
 
   return {
     text,
     reading,
+    proposal,
     /** The Carrier and the number that the draft means. Nothing while that is open. */
     found,
+    because,
     label: found && ({ carrier: found.carrier, number: found.number } satisfies SaidLabel),
-    isChosen: found !== undefined && found.carrier === choice,
+    /** The postal code of the address, to find the sticker of another box. */
     goesTo,
     /** The sticker is for a box that goes to another place. */
     isElsewhere: found?.to !== undefined && goesTo !== undefined && found.to !== goesTo,

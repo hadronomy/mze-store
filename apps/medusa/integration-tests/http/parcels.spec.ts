@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { CarrierRulesResponse, ChosenService } from "~/carriers/types";
 import type { Pack } from "~/parcels/schema";
 import type { CarriersResponse, OrderParcelsResponse, ParcelsResponse } from "~/parcels/types";
 import { openShop } from "../utils/open-shop";
@@ -112,6 +113,52 @@ medusaIntegrationTestRunner({
         is_delivery: true,
         parcels: [{ id: ids[0], delivered_at: expect.any(String) }],
       });
+    });
+
+    it("proposes the service that the shop chose for the place", async () => {
+      const order = await shop.buy("proposal@example.com", IN_TENERIFE, HOME, 1);
+      const rules = "/admin/carriers/rules";
+      const { zones }: CarrierRulesResponse = (await api.get(rules, operator)).data;
+      const zone = zones.find(({ name }) => name === "Canarias");
+      const choice = { carrier: "correos-express", service: "69" };
+      const choose = async (next: ChosenService | null): Promise<CarrierRulesResponse> =>
+        (await api.post(`${rules}/${zone?.id}`, { choice: next }, operator)).data;
+      const turnOn = (...services: ReadonlyArray<string>) =>
+        api.post(
+          "/admin/carriers/accounts/correos-express",
+          {
+            fields: { user: "w001", password: "secret", customer: "12345", sender: "123456789" },
+            services,
+          },
+          operator,
+        );
+      const proposal = async () => (await waiting(order))?.proposal;
+
+      expect(zone?.choice).toBeNull();
+      expect(await proposal()).toBeNull();
+      // The shop has no account yet, and then it has one without this service.
+      await expect(choose(choice)).rejects.toMatchObject(refusal("does not have this service"));
+      await turnOn("63");
+      await expect(choose(choice)).rejects.toMatchObject(refusal("does not have this service"));
+
+      await turnOn("63", "69");
+      expect((await choose(choice)).zones).toContainEqual({ ...zone, choice });
+      expect(await proposal()).toEqual({
+        carrier: "correos-express",
+        service: "Canarias Marítimo",
+        zone: "Canarias",
+      });
+
+      // The choice stays, so that the page can say what is missing.
+      await turnOn("63");
+      expect(await proposal()).toBeNull();
+      const { data }: { data: CarrierRulesResponse } = await api.get(rules, operator);
+      expect(data.zones).toContainEqual({ ...zone, choice });
+
+      expect((await choose(null)).zones).toContainEqual({ ...zone, choice: null });
+      await expect(api.post(`${rules}/nowhere`, { choice: null }, operator)).rejects.toMatchObject(
+        refusal("does not deliver to this place", 404),
+      );
     });
 
     it("packs what is left after a part, and only once", async () => {
