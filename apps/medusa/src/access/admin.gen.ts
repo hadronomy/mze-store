@@ -352,6 +352,7 @@ export const parcels = Route.group("/admin/parcels", [
   "POST /",
   "DELETE /:id",
   "POST /:id",
+  "POST /:id/label",
   "POST /arrived",
   "POST /taken",
 ]);

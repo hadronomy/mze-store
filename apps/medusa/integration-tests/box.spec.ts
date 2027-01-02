@@ -9,6 +9,7 @@ const orderWith = (order_id: string, order: Partial<OrderToPack> = {}): OrderToP
   is_shipping_paid: false,
   receiver: {
     name: "Iván Ruiz",
+    street: "Camino del Sol 3",
     address: ["Camino del Sol 3", "35600 Puerto del Rosario"],
     city: "Puerto del Rosario",
     postal_code: "35600",
@@ -16,6 +17,7 @@ const orderWith = (order_id: string, order: Partial<OrderToPack> = {}): OrderToP
   },
   proposal: null,
   lines: [],
+  weight: null,
   is_rest: false,
   ...order,
 });

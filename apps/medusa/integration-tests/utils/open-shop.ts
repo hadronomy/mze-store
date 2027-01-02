@@ -28,6 +28,7 @@ export async function openShop(container: MedusaContainer, baseUrl: string) {
         city: "La Laguna",
         postal_code: "38201",
         country_code: "es",
+        phone: "922 00 00 00",
       },
     },
   );

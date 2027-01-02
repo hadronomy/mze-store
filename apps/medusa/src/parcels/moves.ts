@@ -5,7 +5,11 @@ import {
   createOrderShipmentWorkflow,
   markOrderFulfillmentAsDeliveredWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { readParts } from "./parts";
+import { Result } from "effect";
+import { cancelLabel } from "~/carriers/labels";
+import { madeOf, readParts } from "./parts";
+import type { Part } from "./parts";
+import type { No } from "./types";
 
 /**
  * Records that the Carrier took these Parcels. Each Shopper gets the email that says so.
@@ -47,8 +51,26 @@ export async function arriveParcels(
   }
 }
 
+/**
+ * Makes the Carrier forget the label of a Parcel that is still in the shop. It answers why, when the
+ * Carrier keeps it: nobody should be stuck with a box because a company does not answer.
+ */
+export async function forgetLabel(
+  container: MedusaContainer,
+  part: Part | undefined,
+): Promise<No | null> {
+  const made = part && !part.shipped_at ? madeOf(part) : null;
+
+  return made
+    ? Result.match(await cancelLabel(container, made.carrier, made.sent), {
+        onFailure: (no) => no,
+        onSuccess: () => null,
+      })
+    : null;
+}
+
 /** Takes a Parcel apart. Each Order in it waits on the shelf again. */
-export async function unpackParcel(container: MedusaContainer, id: string): Promise<void> {
+export async function unpackParcel(container: MedusaContainer, id: string): Promise<No | null> {
   const parts = await readParts(container, [id]);
   if (parts.some((part) => part.shipped_at)) {
     throw new MedusaError(
@@ -61,4 +83,6 @@ export async function unpackParcel(container: MedusaContainer, id: string): Prom
       input: { order_id: part.order.id, fulfillment_id: part.id, no_notification: true },
     });
   }
+
+  return forgetLabel(container, parts[0]);
 }

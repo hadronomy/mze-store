@@ -1,15 +1,34 @@
+import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { CarrierRulesResponse, ChosenService } from "~/carriers/types";
-import type { Pack } from "~/parcels/schema";
-import type { CarriersResponse, OrderParcelsResponse, ParcelsResponse } from "~/parcels/types";
+import { close } from "~/carriers/vault";
+import { CARRIERS_MODULE } from "~/modules/carriers";
+import type { CarriersModuleService } from "~/modules/carriers";
+import type { NewLabel, Pack, Sheet } from "~/parcels/schema";
+import type {
+  CarriersResponse,
+  OrderParcelsResponse,
+  PackedResponse,
+  ParcelsResponse,
+  UnpackedResponse,
+} from "~/parcels/types";
 import { openShop } from "../utils/open-shop";
 import { signInAsOperator } from "../utils/operator";
-import { IN_TENERIFE } from "../utils/shopper";
+import { IN_MADRID, IN_TENERIFE } from "../utils/shopper";
 
 jest.setTimeout(120 * 1000);
 
 const HOME = "Envío a domicilio";
 const NUMBER = "3230000082990800";
+const CORREOS_ACCOUNT = {
+  identityId: "client",
+  identitySecret: "secret",
+  developerId: "developer",
+  developerSecret: "secret",
+  contract: "12345678",
+  customer: "12345678",
+  labeller: "XXXX",
+};
 
 medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
@@ -38,7 +57,7 @@ medusaIntegrationTestRunner({
     const pack = async (
       orders: { readonly id: string } | ReadonlyArray<{ readonly id: string }>,
       label: Pack["label"] = null,
-    ): Promise<ParcelsResponse> =>
+    ): Promise<PackedResponse> =>
       (
         await api.post(
           "/admin/parcels",
@@ -146,6 +165,7 @@ medusaIntegrationTestRunner({
       expect(await proposal()).toEqual({
         carrier: "correos-express",
         service: "Canarias Marítimo",
+        code: "69",
         zone: "Canarias",
       });
 
@@ -226,7 +246,7 @@ medusaIntegrationTestRunner({
       const order = await shop.buy("barcode@example.com", IN_TENERIFE, HOME);
       const used = async (): Promise<CarriersResponse> =>
         (await api.get("/admin/carriers", operator)).data;
-      expect(await used()).toEqual({ used: {} });
+      expect(await used()).toMatchObject({ used: {} });
 
       // Box 01 of the same Parcel, for the postal code 28010.
       const { packed } = await pack(order, {
@@ -234,7 +254,7 @@ medusaIntegrationTestRunner({
         number: "63300020012389801280107",
       });
       expect(packed).toMatchObject([{ label: { number: "6330002001238987" } }]);
-      expect(await used()).toEqual({ used: { "correos-express": 1 } });
+      expect(await used()).toMatchObject({ used: { "correos-express": 1 } });
     });
 
     describe("with two Orders of one person", () => {
@@ -328,6 +348,153 @@ medusaIntegrationTestRunner({
           refusal("Nothing of this Order is left"),
         );
         expect(await waiting(mine)).toBeDefined();
+      });
+    });
+
+    describe("a label that the Carrier makes", () => {
+      const CEX: NewLabel = { carrier: "correos-express", service: "69", boxes: [1400] };
+      const CORREOS: NewLabel = { carrier: "correos", service: "PAFXB", boxes: [1400, 800] };
+
+      const connect = (
+        carrier: string,
+        services: ReadonlyArray<string>,
+        fields: Record<string, string>,
+      ) => api.post(`/admin/carriers/accounts/${carrier}`, { fields, services }, operator);
+      const print = (id: string | null, sheet: Sheet) =>
+        api.post(`/admin/parcels/${id}/label`, sheet, { ...operator, responseType: "arraybuffer" });
+      const relabel = async (id: string | null, label: Pack["label"]): Promise<PackedResponse> =>
+        (await api.post(`/admin/parcels/${id}`, { label }, operator)).data;
+      const at = (street: string) => ({ ...IN_TENERIFE, address_1: street });
+
+      beforeEach(async () => {
+        await connect("correos-express", ["69"], {
+          user: "w001",
+          password: "secret",
+          customer: "12345",
+          sender: "123456789",
+        });
+        await connect("correos", ["PAFXB"], CORREOS_ACCOUNT);
+      });
+
+      it("packs the Parcel with its number, and prints on the paper of the computer", async () => {
+        const order = await shop.buy("label@example.com", IN_TENERIFE, HOME, 1);
+        const { data }: { data: CarriersResponse } = await api.get("/admin/carriers", operator);
+        expect(data.makers).toEqual([
+          { carrier: "correos-express", services: ["69"] },
+          { carrier: "correos", services: ["PAFXB"] },
+        ]);
+        expect(data.sends_from).toBe("38201");
+
+        const packed = await pack(order, CEX);
+        expect(packed).toMatchObject({
+          no: null,
+          to_pack: [],
+          packed: [
+            {
+              id: packed.parcel_id,
+              label: {
+                carrier: "correos-express",
+                number: expect.stringMatching(/^\d{16}$/u),
+                page: expect.stringContaining("https://s.correosexpress.com/"),
+                made: { service: "Canarias Marítimo", boxes: [1400] },
+              },
+            },
+          ],
+        });
+
+        for (const paper of ["label", "a4", "a4-of-2"] as const) {
+          const { data: pdf, headers } = await print(packed.parcel_id, { paper, place: 0 });
+          expect(headers["content-type"]).toContain("application/pdf");
+          expect(headers["cache-control"]).toContain("no-store");
+          expect(Buffer.from(pdf).subarray(0, 5).toString()).toBe("%PDF-");
+        }
+      });
+
+      it("packs nothing when the Carrier says no, and keeps what it said", async () => {
+        const order = await shop.buy("nowhere@example.com", at("Calle Nowhere 1"), HOME, 1);
+
+        const answer = await pack(order, CEX);
+        expect(answer).toMatchObject({
+          parcel_id: null,
+          no: { _tag: "Declined", said: expect.any(String), about: ["to.postalCode"] },
+          packed: [],
+        });
+        expect(answer.to_pack).toHaveLength(1);
+        // The sticker of a person still works.
+        expect(
+          (await pack(order, { carrier: "correos-express", number: NUMBER })).packed,
+        ).toMatchObject([{ label: { number: NUMBER, made: null } }]);
+      });
+
+      it("makes one label for two presses at the same time", async () => {
+        const order = await shop.buy("twice-label@example.com", IN_TENERIFE, HOME, 1);
+
+        const answers = await Promise.allSettled([pack(order, CEX), pack(order, CEX)]);
+        expect(answers.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+        expect((await board()).packed).toHaveLength(1);
+      });
+
+      it("gives a new label, and cancels the old one where the company can", async () => {
+        const order = await shop.buy("again@example.com", IN_TENERIFE, HOME, 1);
+        const first = await pack(order, CORREOS);
+        const old = first.packed[0]?.label;
+        expect(old?.made?.boxes).toEqual([1400, 800]);
+
+        const second = await relabel(first.parcel_id, { ...CORREOS, boxes: [2000] });
+        expect(second).toMatchObject({ no: null, kept: null });
+        expect(second.packed[0]?.label).toMatchObject({ made: { boxes: [2000] } });
+        expect(second.packed[0]?.label?.number).not.toBe(old?.number);
+
+        // A sticker of a person takes its place, and then there is nothing to print.
+        const third = await relabel(first.parcel_id, {
+          carrier: "correos-express",
+          number: NUMBER,
+        });
+        expect(third.packed[0]?.label).toMatchObject({ number: NUMBER, made: null });
+        await expect(print(first.parcel_id, { paper: "label", place: 0 })).rejects.toMatchObject({
+          response: { status: 404 },
+        });
+      });
+
+      it("unpacks also when the Carrier keeps the label, and says so", async () => {
+        const order = await shop.buy("kept@example.com", IN_TENERIFE, HOME, 1);
+        const { parcel_id: id } = await pack(order, CORREOS);
+        await getContainer()
+          .resolve<CarriersModuleService>(CARRIERS_MODULE)
+          .updateCarrierAccounts({
+            id: "correos",
+            sealed: await close({ ...CORREOS_ACCOUNT, identitySecret: "wrong" }),
+          });
+
+        const { data }: { data: UnpackedResponse } = await unpack(id ?? undefined);
+        expect(data).toMatchObject({ kept: { _tag: "Refused" }, packed: [] });
+        expect(data.to_pack).toHaveLength(1);
+      });
+
+      it("sends nobody to a place that needs customs papers", async () => {
+        const order = await shop.buy("papers@example.com", IN_TENERIFE, HOME, 1);
+        const orders = getContainer().resolve(Modules.ORDER);
+        const { shipping_address: address } = await orders.retrieveOrder(order.id, {
+          relations: ["shipping_address"],
+        });
+        await orders.updateOrderAddresses({
+          id: address?.id ?? "",
+          postal_code: IN_MADRID.postal_code,
+        });
+
+        await expect(pack(order, CEX)).rejects.toMatchObject(refusal("needs customs papers"));
+      });
+
+      it("adds up the weight, and says nothing when one Product has none", async () => {
+        const order = await shop.buy("weight@example.com", IN_TENERIFE, HOME, 3);
+        expect((await waiting(order))?.weight).toBeNull();
+
+        const products = getContainer().resolve(Modules.PRODUCT);
+        const [variant] = await products.listProductVariants({}, { relations: ["product"] });
+        await products.updateProducts(variant?.product_id ?? "", { weight: 120 });
+        expect((await waiting(order))?.weight).toBe(360);
+        await products.updateProductVariants(variant?.id ?? "", { weight: 150 });
+        expect((await waiting(order))?.weight).toBe(450);
       });
     });
 
