@@ -451,3 +451,17 @@ test("an Account cannot move to the email of another one", async () => {
   expect(inbox).toHaveLength(sent);
   expect((await ask(`accounts/${id}/move`, { email: "no email" })).status).toBe(400);
 });
+
+test("commerce removes an Account, and the same email can open a new one", async () => {
+  const { ask, id, askFor, enterWith } = await shopWithAna();
+  const erase = async () => (await ask(`accounts/${id}/erase`, {})).json();
+  await enterWith("mariana@example.com");
+  await askFor("ana@example.com");
+
+  expect(await erase()).toEqual({ erased: true });
+  expect((await ask(`accounts/${id}`)).status).toBe(404);
+  expect(await erase()).toEqual({ erased: false });
+
+  const again = Entered.parse(await (await enterWith("ana@example.com")).json());
+  expect(again.user.id).not.toBe(id);
+});

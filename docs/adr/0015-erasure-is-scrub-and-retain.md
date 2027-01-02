@@ -1,5 +1,8 @@
 # Erasure scrubs the profile, deletes the credentials, keeps the ledger
 
+> [ADR-0057](0057-an-erasure-empties-every-place-and-seals-one-copy.md) replaces the details here: how
+> each place forgets, the Sealed Copy, and the times.
+
 "Delete my account" is not a deletion. It is three different operations on three things with three different legal statuses, tracked as a first-class Erasure Request.
 
 ## The trap

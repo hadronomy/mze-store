@@ -233,17 +233,30 @@ _Avoid_: integration user, bot user, system user
 ### Erasure
 
 **Erasure**:
-Removing a Shopper's personal data on request. Not a deletion — the Account goes, the Customer is scrubbed to a tombstone, and Orders remain as financial records.
+Forgetting a Shopper in every place of the shop, because they asked. Not a deletion — the Account goes, the Customer becomes a Tombstone, and the Orders stay without their buyer. What the law keeps goes into a Sealed Copy first.
 _Avoid_: deletion, removal, GDPR delete, purge
 
 **Erasure Request**:
-A tracked, durable record that an Erasure was asked for and how far it got. Exists because Erasure crosses two systems under a legal deadline, so it needs a retry anchor and an audit trail — not merely an event.
+A durable record that somebody asked for an Erasure, and how far it got. It waits three days, and the person can stop it in that time. Nothing deletes it, because it is the proof.
+_Avoid_: deletion ticket, GDPR request
+
+**Place**:
+One part of the shop that knows people, such as the Parcels or the emails. It can say what it has about a person, and forget it. An Erasure is all of them, one after the other.
+_Avoid_: data source, eraser, handler
+
+**Trace**:
+Where one person is in the shop: their Customers, Orders, Carts and email. An Erasure Request keeps it only while it works.
+_Avoid_: footprint, profile
+
+**Sealed Copy**:
+What a Place knew before an Erasure, in one file that Medusa can close and cannot open. The shop has the other key offline, for a judge. It is destroyed five years after the last Order.
+_Avoid_: backup, archive, blocked data, envelope
 
 **Tombstone**:
-A Customer whose personal fields have been scrubbed but whose row survives, so Orders that reference it stay intact.
+A Customer whose personal fields are empty but whose row survives, so Orders that reference it stay intact.
 
 **Retention Window**:
-The period past which an Order's personal data may no longer be kept. Set by accounting and invoicing law, not by preference.
+How long an Order knows its buyer: three years after its last Parcel, as long as the legal guarantee. After that the Order stays and the buyer goes, also if nobody asked.
 
 ### Stock
 

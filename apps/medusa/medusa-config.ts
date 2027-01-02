@@ -181,6 +181,9 @@ export default defineConfig({
       resolve: "./src/modules/access",
     },
     {
+      resolve: "./src/modules/erasure",
+    },
+    {
       resolve: "./src/modules/catalog",
     },
     {

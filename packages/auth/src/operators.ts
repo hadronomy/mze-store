@@ -157,6 +157,33 @@ export const operators = ({ key, send }: { readonly key: string; readonly send: 
           return ctx.json(await describeAccount(ctx.context, id));
         },
       ),
+      /**
+       * Removes an Account with all that it has. The ways in, the devices and a move go with it.
+       *
+       * A second ask finds nothing, and that is a good answer too.
+       */
+      eraseAccount: createAuthEndpoint(
+        "/operators/accounts/:id/erase",
+        { method: "POST", use },
+        async (ctx) => {
+          const { adapter, internalAdapter } = ctx.context;
+          const { id } = ctx.params;
+          const user = await internalAdapter.findUserById(id);
+          if (user !== null) {
+            // A code that still waits names the mailbox, and no user owns it.
+            await adapter.deleteMany({
+              model: "verification",
+              where: [{ field: "identifier", operator: "ends_with", value: `-otp-${user.email}` }],
+            });
+            for (const model of ["move", "passkey"]) {
+              await adapter.deleteMany({ model, where: [{ field: "userId", value: id }] });
+            }
+            await internalAdapter.deleteUser(id);
+          }
+
+          return ctx.json({ erased: user !== null });
+        },
+      ),
       /** Commerce has the clock. It asks again and again, and a second ask does no harm. */
       finishMoves: createAuthEndpoint(
         "/operators/moves/finish",

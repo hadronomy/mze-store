@@ -37,6 +37,7 @@
     "@mze-store/territory": "workspace:*",
     "@resvg/resvg-js": "catalog:",
     "@tanstack/react-query": "5.107.1",
+    "age-encryption": "0.4.0",
     "effect": "catalog:",
     "fast-json-stable-stringify": "^2.1.0",
     "jose": "catalog:",
