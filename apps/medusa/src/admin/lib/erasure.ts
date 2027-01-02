@@ -1,6 +1,7 @@
 import { toast } from "@medusajs/ui";
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ErasuresResponse, PersonalDataResponse } from "../../erasure/types";
+import type { AskErasure } from "../../api/admin/customers/[id]/erasure/schema";
 import { sdk } from "./client";
 
 export const PAGE_SIZE = 20;
@@ -24,21 +25,27 @@ export const erasures = (offset: number) =>
     placeholderData: keepPreviousData,
   });
 
+type Change = ({ readonly does: "ask" } & AskErasure) | { readonly does: "stop" };
+
 /** Asks for a person, or stops it. */
 export function useErasure(customerId: string) {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: (does: "ask" | "stop") =>
-      sdk.client.fetch<PersonalDataResponse>(pathOf(customerId), {
-        method: does === "ask" ? "POST" : "DELETE",
-      }),
-    onSuccess: async (data, does) => {
+    mutationFn: (change: Change) =>
+      sdk.client.fetch<PersonalDataResponse>(
+        pathOf(customerId),
+        change.does === "ask"
+          ? { method: "POST", body: { email: change.email } satisfies AskErasure }
+          : { method: "DELETE" },
+      ),
+    onSuccess: async (data, { does }) => {
       client.setQueryData(personalDataOf(customerId).queryKey, data);
       toast.success(does === "ask" ? "The three days start now." : "The person stays.");
       await client.invalidateQueries({ queryKey: ["erasures"] });
     },
-    onError: ({ message }) => toast.error(message),
+    // The dialog stays open and says it there.
+    onError: ({ message }, { does }) => does === "stop" && toast.error(message),
   });
 }
 

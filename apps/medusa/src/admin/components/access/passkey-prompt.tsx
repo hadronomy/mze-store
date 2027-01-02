@@ -18,7 +18,7 @@ export function PasskeyPrompt({ waiting: { ability, answer } }: { waiting: Waiti
   }, [answer]);
 
   return (
-    <Prompt open variant="confirmation">
+    <Prompt open variant="confirmation" onOpenChange={(isOpen) => !isOpen && answer(false)}>
       <Prompt.Content>
         <Prompt.Header>
           <Prompt.Title>Use your passkey again</Prompt.Title>
@@ -27,7 +27,7 @@ export function PasskeyPrompt({ waiting: { ability, answer } }: { waiting: Waiti
           </Prompt.Description>
         </Prompt.Header>
         <Prompt.Footer>
-          <Prompt.Cancel onClick={() => answer(false)}>Cancel</Prompt.Cancel>
+          <Prompt.Cancel>Cancel</Prompt.Cancel>
           <Button
             size="small"
             onClick={() => window.open(PROOF, "mze-passkey", "popup,width=460,height=640")}

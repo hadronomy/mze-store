@@ -1,19 +1,13 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import { ArrowDownTray, EllipsisHorizontal } from "@medusajs/icons";
 import type { AdminCustomer, DetailWidgetProps } from "@medusajs/framework/types";
-import {
-  Button,
-  Container,
-  DropdownMenu,
-  Heading,
-  IconButton,
-  Text,
-  usePrompt,
-} from "@medusajs/ui";
+import { Button, Container, DropdownMenu, Heading, IconButton, Text } from "@medusajs/ui";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { PersonalDataResponse } from "../../erasure/types";
 import { Line } from "../components/account/line";
+import { AskErasure } from "../components/erasure/ask";
 import { Only } from "../components/only";
 import { personalDataOf, useDownload, useErasure } from "../lib/erasure";
 import { ordersIn, summaryOf, waitOf } from "../lib/erasure-words";
@@ -57,7 +51,7 @@ function CustomerPersonalDataWidget({
         )}
       </div>
       {data && summary ? (
-        <Person customerId={customer.id} data={data} summary={summary} />
+        <Person customer={customer} data={data} summary={summary} />
       ) : (
         <Text size="small" className="text-ui-fg-subtle text-pretty px-6 py-4">
           {data ? "The shop forgot this person." : (error?.message ?? "Loading…")}
@@ -68,26 +62,15 @@ function CustomerPersonalDataWidget({
 }
 
 interface PersonProps {
-  readonly customerId: string;
+  readonly customer: AdminCustomer;
   readonly data: PersonalDataResponse;
   readonly summary: string;
 }
 
-function Person({ customerId, data, summary }: PersonProps): ReactNode {
+function Person({ customer, data, summary }: PersonProps): ReactNode {
   const { erasure, open_orders: openOrders } = data;
-  const change = useErasure(customerId);
-  const prompt = usePrompt();
-  const ask = async () => {
-    const isSure = await prompt({
-      title: "Forget this person?",
-      description:
-        "They get a letter now, and have three days to stop it. Then the Account, the name, the addresses and the emails go for good. The Orders stay without them.",
-      confirmText: "Erase in three days",
-    });
-    if (isSure) {
-      change.mutate("ask");
-    }
-  };
+  const change = useErasure(customer.id);
+  const [isAsking, setIsAsking] = useState(false);
 
   return (
     <div className="flex flex-col gap-4 px-6 py-4">
@@ -104,8 +87,10 @@ function Person({ customerId, data, summary }: PersonProps): ReactNode {
               <Button
                 size="small"
                 variant="secondary"
-                isLoading={change.isPending}
-                onClick={() => void ask()}
+                onClick={() => {
+                  change.reset();
+                  setIsAsking(true);
+                }}
               >
                 Erase
               </Button>
@@ -124,13 +109,24 @@ function Person({ customerId, data, summary }: PersonProps): ReactNode {
                   size="small"
                   variant="secondary"
                   isLoading={change.isPending}
-                  onClick={() => change.mutate("stop")}
+                  onClick={() => change.mutate({ does: "stop" })}
                 >
                   Stop
                 </Button>
               </Only>
             )
           }
+        />
+      )}
+      {isAsking && (
+        <AskErasure
+          person={
+            [customer.first_name, customer.last_name].filter(Boolean).join(" ") || "this person"
+          }
+          email={customer.email}
+          data={data}
+          change={change}
+          onClose={() => setIsAsking(false)}
         />
       )}
     </div>

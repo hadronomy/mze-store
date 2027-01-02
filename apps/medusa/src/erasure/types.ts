@@ -16,6 +16,8 @@ export interface PersonalDataResponse {
   >;
   /** The Orders that an Erasure would wait for, by number. */
   readonly open_orders: ReadonlyArray<number>;
+  /** When an Erasure that starts now would go, if no Order holds it up. */
+  readonly would_go_at: string;
   readonly erasure: OpenErasure | null;
 }
 

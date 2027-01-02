@@ -18,13 +18,17 @@ import type { ErasureModuleService } from "~/modules/erasure";
 
 interface AskErasure {
   readonly customerId: string;
-  /** Only when somebody asks for the person. */
-  readonly operatorId?: string;
+  /** Only when an Operator asks for the person. */
+  readonly operator?: {
+    readonly id: string;
+    /** Who the Operator thinks it is, so that the wrong page erases nobody. */
+    readonly email: string;
+  };
 }
 
 const askStep = createStep(
   "ask-erasure",
-  async ({ customerId, operatorId }: AskErasure, { container }) => {
+  async ({ customerId, operator }: AskErasure, { container }) => {
     const trace = await traceOf(container, customerId);
     if (await openRequestOf(container, trace.customers)) {
       throw new MedusaError(
@@ -36,13 +40,19 @@ const askStep = createStep(
     if (person.every(({ found }) => found.length === 0)) {
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "The shop forgot this person already.");
     }
+    if (operator && !trace.emails.includes(operator.email)) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `${operator.email} is another person. Find the right Customer first.`,
+      );
+    }
     const secret = makeSecret();
     const askedAt = new Date();
     const request = await container
       .resolve<ErasureModuleService>(ERASURE_MODULE)
       .createErasureRequests({
         customer_id: customerId,
-        operator_id: operatorId ?? null,
+        operator_id: operator?.id ?? null,
         asked_at: askedAt,
         due_at: dueAfter(askedAt),
         stop_hash: hashOf(secret),
