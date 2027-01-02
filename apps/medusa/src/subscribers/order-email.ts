@@ -1,5 +1,6 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import { FulfillmentWorkflowEvents, OrderWorkflowEvents } from "@medusajs/framework/utils";
+import { findParcelId } from "~/parcels/parts";
 import { sendOrderEmailWorkflow } from "~/workflows/send-order-email";
 
 interface Data {
@@ -23,7 +24,11 @@ export default async function tellShopper({
       about:
         name === OrderWorkflowEvents.PLACED
           ? { type: "order", id: data.id }
-          : { type: "fulfillment", id: data.fulfillment_id ?? data.id },
+          : {
+              type: "fulfillment",
+              // Each Order of a joined Parcel leaves on its own, and the Shopper hears it once.
+              id: await findParcelId(container, data.fulfillment_id ?? data.id),
+            },
       again: false,
     },
   });

@@ -2,6 +2,7 @@ import { Button, Drawer, Text } from "@medusajs/ui";
 import { useRef } from "react";
 import type { ReactNode } from "react";
 import type { ParcelToSend } from "../../../parcels/types";
+import { ordersIn } from "../../lib/format";
 import { useLabelDraft } from "../../lib/label-draft";
 import { useParcelChange } from "../../lib/parcels";
 import { PRESS } from "../catalog/motion";
@@ -27,7 +28,7 @@ export function LabelDrawer({ parcel, isOpen, onClose }: LabelDrawerProps): Reac
 
   const save = () => {
     if (label && !change.isPending) {
-      change.mutate({ does: "label", parcelId: parcel.id, label }, { onSuccess: close });
+      change.mutate({ does: "label", id: parcel.id, label }, { onSuccess: close });
     }
   };
 
@@ -55,7 +56,7 @@ export function LabelDrawer({ parcel, isOpen, onClose }: LabelDrawerProps): Reac
           <Drawer.Header>
             <Drawer.Title>{parcel.label ? "Change the number" : "Add the number"}</Drawer.Title>
             <Drawer.Description>
-              Order {parcel.order_number}, {parcel.receiver.name}
+              {ordersIn(parcel.orders.map((order) => order.order_number))}, {parcel.receiver.name}
             </Drawer.Description>
           </Drawer.Header>
           <Drawer.Body className="flex flex-col gap-y-6">

@@ -5,6 +5,7 @@ import { z } from "@medusajs/framework/zod";
 import { MAIL_KINDS, MAIL_STATE, MAIL_SUBJECT, newsOf, sentAbout } from "~/email/mail";
 import type { MailKind } from "~/email/mail";
 import { readShop } from "~/checkout/shop";
+import { PartOfSchema } from "~/parcels/parts";
 import { ODOO_MODULE } from "~/modules/odoo";
 import type { OdooModuleService } from "~/modules/odoo";
 import { followOrdersWorkflow } from "~/workflows/follow-orders";
@@ -18,6 +19,7 @@ const Parcels = z.object({
   fulfillments: z.array(
     z.object({
       id: z.string(),
+      metadata: PartOfSchema,
       created_at: z.coerce.date(),
       shipped_at: Moment,
       canceled_at: Moment,
@@ -56,8 +58,9 @@ const emailsOf = async (
   const parcels = await Promise.all(
     Parcels.parse(stored)
       .fulfillments.toSorted((one, other) => one.created_at.getTime() - other.created_at.getTime())
-      .map(async (parcel) => ({
+      .map(async ({ metadata, ...parcel }) => ({
         ...parcel,
+        id: metadata?.parcel_id ?? parcel.id,
         isPickup: (await readShop(container, parcel.shipping_option_id)) !== undefined,
       })),
   );

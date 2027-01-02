@@ -8,9 +8,12 @@ export const SaidLabelSchema = z.strictObject({
 });
 export type SaidLabel = z.infer<typeof SaidLabelSchema>;
 
-/** Everything of the Order that is still in the shop goes in one Parcel. */
+/**
+ * Everything of these Orders that is still in the shop goes in one Parcel. It goes to the address of
+ * the first one.
+ */
 export const PackSchema = z.strictObject({
-  order_id: z.string(),
+  order_ids: z.array(z.string()).min(1),
   label: SaidLabelSchema.nullable(),
 });
 export type Pack = z.infer<typeof PackSchema>;
@@ -18,6 +21,6 @@ export type Pack = z.infer<typeof PackSchema>;
 export const ChangeLabelSchema = z.strictObject({ label: SaidLabelSchema });
 export type ChangeLabel = z.infer<typeof ChangeLabelSchema>;
 
-/** The Parcels that the Carrier took from the shop. */
-export const TakenSchema = z.strictObject({ ids: z.array(z.string()).min(1) });
-export type Taken = z.infer<typeof TakenSchema>;
+/** Some Parcels that the Carrier took, or that arrived. */
+export const ParcelIdsSchema = z.strictObject({ ids: z.array(z.string()).min(1) });
+export type ParcelIds = z.infer<typeof ParcelIdsSchema>;

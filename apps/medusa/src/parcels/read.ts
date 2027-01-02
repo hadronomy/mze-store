@@ -2,8 +2,10 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { Offer } from "@mze-store/catalog";
+import { Array } from "effect";
 import { AddressSchema, addressLines } from "~/checkout/shop";
 import { Known } from "./known";
+import { parcelIdOf, PartOfSchema } from "./parts";
 import type { Label, OrderToPack, ParcelsResponse, ParcelToSend, Receiver } from "./types";
 
 const Ids = z.object({ rows: z.array(z.object({ id: z.string() })) });
@@ -41,9 +43,15 @@ const TO_PACK = `
       and payment.status not in ('completed', 'canceled')
   )`;
 
-const idsOf = async (container: MedusaContainer, sql: string, orderId: string | null) =>
+const idsOf = async (
+  container: MedusaContainer,
+  sql: string,
+  ids: ReadonlyArray<string> | null = null,
+) =>
   Ids.parse(
-    await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(sql, { orderId }),
+    await container
+      .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+      .raw(sql, { ids: ids && [...ids] }),
   ).rows.map(({ id }) => id);
 
 const Count = z.coerce.number();
@@ -56,7 +64,9 @@ const Address = AddressSchema.extend({
 const Order = z.object({
   id: z.string(),
   display_id: Count,
+  email: z.string().nullish(),
   created_at: z.coerce.date(),
+  shipping_total: Count,
   shipping_address: Address.nullish(),
   items: z.array(
     z.object({
@@ -78,8 +88,9 @@ const Stored = z.object({
   created_at: z.coerce.date(),
   shipped_at: Moment,
   delivered_at: Moment,
+  metadata: PartOfSchema,
   delivery_address: Address.nullish(),
-  order: z.object({ id: z.string(), display_id: Count }),
+  order: z.object({ id: z.string(), display_id: Count, email: z.string().nullish() }),
   items: z.array(z.object({ line_item_id: z.string(), quantity: Count })),
   labels: z.array(z.object({ tracking_number: z.string(), tracking_url: z.string() })),
 });
@@ -107,20 +118,29 @@ const labelOf = ([label]: z.infer<typeof Stored>["labels"]): Label | null => {
   return { number, page, carrier: (page && Known.recognise(page).found[0]?.carrier) || null };
 };
 
-/** The Orders that an Operator can pack now: all of them, or only this one. The oldest comes first. */
+/** The Orders that an Operator can pack now: all of them, or only these. The oldest comes first. */
 export async function readToPack(
   container: MedusaContainer,
-  orderId: string | null = null,
+  orderIds: ReadonlyArray<string> | null = null,
 ): Promise<ReadonlyArray<OrderToPack>> {
   const ids = await idsOf(
     container,
     `select id from "order"
-     where ${TO_PACK} and id = coalesce(cast(:orderId as text), id)`,
-    orderId,
+     where ${TO_PACK} and (cast(:ids as text[]) is null or id = any(:ids))`,
+    orderIds,
   );
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
-    fields: ["id", "display_id", "created_at", "shipping_address.*", "items.*", "items.detail.*"],
+    fields: [
+      "id",
+      "display_id",
+      "email",
+      "created_at",
+      "shipping_total",
+      "shipping_address.*",
+      "items.*",
+      "items.detail.*",
+    ],
     filters: { id: ids },
     pagination: { order: { created_at: "ASC" } },
   });
@@ -132,6 +152,8 @@ export async function readToPack(
       order_id: order.id,
       order_number: order.display_id,
       placed_at: order.created_at.toISOString(),
+      email: order.email?.toLowerCase() ?? null,
+      is_shipping_paid: order.shipping_total > 0,
       receiver: receiverOf(order.shipping_address),
       is_rest: items.some(({ detail }) => detail.fulfilled_quantity > 0),
       lines: items.flatMap(({ detail, ...item }) => {
@@ -156,26 +178,59 @@ export async function readToPack(
 }
 
 const WHICH = {
-  /** In a box, and still in the shop. */
-  packed: "parcel.shipped_at is null and parcel.delivered_at is null",
-  on_the_way: "parcel.shipped_at is not null and parcel.delivered_at is null",
-  all: "true",
+  /** In the shop, or on the way. */
+  open: "part.delivered_at is null",
+  /** With something of these Orders in it. */
+  of_order: "link.order_id = any(:ids)",
 } as const;
+
+/** The moment when the last of them happened. Nothing while one of them still waits. */
+const lastOf = (moments: ReadonlyArray<Date | null | undefined>): string | null => {
+  const happened = moments.flatMap((moment) => (moment ? [moment.getTime()] : []));
+
+  return happened.length === moments.length ? new Date(Math.max(...happened)).toISOString() : null;
+};
+
+const parcelOf = (
+  id: string,
+  [first, ...others]: Array.NonEmptyReadonlyArray<z.infer<typeof Stored>>,
+): ParcelToSend => {
+  const orderOf = ({ order, items }: typeof first) => ({
+    order_id: order.id,
+    order_number: order.display_id,
+    things: items.reduce((sum, { quantity }) => sum + quantity, 0),
+  });
+  const parts = [first, ...others];
+
+  return {
+    id,
+    orders: [orderOf(first), ...others.map(orderOf)],
+    email: first.order.email?.toLowerCase() ?? null,
+    receiver: receiverOf(first.delivery_address),
+    label: labelOf(first.labels),
+    packed_at: first.created_at.toISOString(),
+    taken_at: lastOf(parts.map((part) => part.shipped_at)),
+    delivered_at: lastOf(parts.map((part) => part.delivered_at)),
+  };
+};
 
 /** The Parcels for a Carrier. Nobody cancelled them. The oldest comes first. */
 export async function readParcels(
   container: MedusaContainer,
   which: keyof typeof WHICH,
-  orderId: string | null = null,
+  orderIds: ReadonlyArray<string> | null = null,
 ): Promise<ReadonlyArray<ParcelToSend>> {
   const ids = await idsOf(
     container,
-    `select parcel.id from fulfillment as parcel
-     join order_fulfillment as link on link.fulfillment_id = parcel.id and link.deleted_at is null
-     where parcel.canceled_at is null and parcel.deleted_at is null and ${WHICH[which]}
-       and ${isDelivery("parcel.shipping_option_id")}
-       and link.order_id = coalesce(cast(:orderId as text), link.order_id)`,
-    orderId,
+    `select whole.id from fulfillment as whole
+     where whole.canceled_at is null and whole.deleted_at is null
+       and ${parcelIdOf("whole")} in (
+         select ${parcelIdOf("part")} from fulfillment as part
+         join order_fulfillment as link on link.fulfillment_id = part.id and link.deleted_at is null
+         where part.canceled_at is null and part.deleted_at is null and ${WHICH[which]}
+           and ${isDelivery("part.shipping_option_id")}
+       )`,
+    orderIds,
   );
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "fulfillment",
@@ -184,9 +239,11 @@ export async function readParcels(
       "created_at",
       "shipped_at",
       "delivered_at",
+      "metadata",
       "delivery_address.*",
       "order.id",
       "order.display_id",
+      "order.email",
       "items.line_item_id",
       "items.quantity",
       "labels.tracking_number",
@@ -195,21 +252,12 @@ export async function readParcels(
     filters: { id: ids },
     pagination: { order: { created_at: "ASC" } },
   });
+  const parcels = Array.groupBy(
+    z.array(Stored).parse(data),
+    ({ id, metadata }) => metadata?.parcel_id ?? id,
+  );
 
-  return z
-    .array(Stored)
-    .parse(data)
-    .map(({ order, ...parcel }) => ({
-      id: parcel.id,
-      order_id: order.id,
-      order_number: order.display_id,
-      receiver: receiverOf(parcel.delivery_address),
-      things: parcel.items.reduce((sum, { quantity }) => sum + quantity, 0),
-      label: labelOf(parcel.labels),
-      packed_at: parcel.created_at.toISOString(),
-      taken_at: parcel.shipped_at?.toISOString() ?? null,
-      delivered_at: parcel.delivered_at?.toISOString() ?? null,
-    }));
+  return Object.entries(parcels).map(([id, parts]) => parcelOf(id, parts));
 }
 
 const IsThere = z.object({ rows: z.tuple([z.object({ is_there: z.boolean() })]) });
@@ -227,11 +275,11 @@ export const isForCarrier = async (container: MedusaContainer, orderId: string):
 
 /** Everything that waits for an Operator or a Carrier. */
 export async function readBoard(container: MedusaContainer): Promise<ParcelsResponse> {
-  const [toPack, packed, onTheWay] = await Promise.all([
-    readToPack(container),
-    readParcels(container, "packed"),
-    readParcels(container, "on_the_way"),
-  ]);
+  const [toPack, open] = await Promise.all([readToPack(container), readParcels(container, "open")]);
 
-  return { to_pack: toPack, packed, on_the_way: onTheWay };
+  return {
+    to_pack: toPack,
+    packed: open.filter((parcel) => parcel.taken_at === null),
+    on_the_way: open.filter((parcel) => parcel.taken_at !== null),
+  };
 }

@@ -32,11 +32,20 @@ medusaIntegrationTestRunner({
       (await api.get("/admin/parcels", operator)).data;
     const ofOrder = async ({ id }: { readonly id: string }): Promise<OrderParcelsResponse> =>
       (await api.get(`/admin/orders/${id}/parcels`, operator)).data;
+    const waiting = async ({ id }: { readonly id: string }) =>
+      (await board()).to_pack.find((order) => order.order_id === id);
     const pack = async (
-      { id }: { readonly id: string },
+      orders: { readonly id: string } | ReadonlyArray<{ readonly id: string }>,
       label: Pack["label"] = null,
     ): Promise<ParcelsResponse> =>
-      (await api.post("/admin/parcels", { order_id: id, label } satisfies Pack, operator)).data;
+      (
+        await api.post(
+          "/admin/parcels",
+          { order_ids: [orders].flat().map(({ id }) => id), label } satisfies Pack,
+          operator,
+        )
+      ).data;
+    const unpack = (id: string | undefined) => api.delete(`/admin/parcels/${id}`, operator);
     const take = async (ids: ReadonlyArray<string>): Promise<ParcelsResponse> =>
       (await api.post("/admin/parcels/taken", { ids }, operator)).data;
     const refusal = (message: string, status = 400) => ({
@@ -46,8 +55,8 @@ medusaIntegrationTestRunner({
     it("leads an Order from the shelf to the Shopper", async () => {
       const order = await shop.buy("whole@example.com", IN_TENERIFE, HOME, 2);
 
-      const { to_pack: waiting } = await board();
-      expect(waiting).toMatchObject([
+      const { to_pack: toPack } = await board();
+      expect(toPack).toMatchObject([
         {
           order_id: order.id,
           order_number: order.display_id,
@@ -71,8 +80,7 @@ medusaIntegrationTestRunner({
         to_pack: [],
         packed: [
           {
-            order_id: order.id,
-            things: 2,
+            orders: [{ order_id: order.id, things: 2 }],
             label: { carrier: "correos-express", number: NUMBER, page },
             taken_at: null,
           },
@@ -98,11 +106,10 @@ medusaIntegrationTestRunner({
         ),
       ).toHaveLength(1);
 
-      await api.post(`/admin/handovers/${ids[0]}`, {}, operator);
+      await api.post("/admin/parcels/arrived", { ids }, operator);
       expect((await board()).on_the_way).toEqual([]);
       expect(await ofOrder(order)).toMatchObject({
         is_delivery: true,
-        to_pack: null,
         parcels: [{ id: ids[0], delivered_at: expect.any(String) }],
       });
     });
@@ -114,7 +121,7 @@ medusaIntegrationTestRunner({
         { items: [{ id: order.items?.[0]?.id, quantity: 1 }] },
         operator,
       );
-      expect((await ofOrder(order)).to_pack).toMatchObject({
+      expect(await waiting(order)).toMatchObject({
         is_rest: true,
         lines: [{ quantity: 2 }],
       });
@@ -122,8 +129,8 @@ medusaIntegrationTestRunner({
       await pack(order);
       await expect(pack(order)).rejects.toMatchObject(refusal("Nothing of this Order is left"));
       expect((await ofOrder(order)).parcels).toMatchObject([
-        { things: 1, label: null },
-        { things: 2, label: null },
+        { orders: [{ things: 1 }], label: null },
+        { orders: [{ things: 2 }], label: null },
       ]);
     });
 
@@ -145,7 +152,7 @@ medusaIntegrationTestRunner({
         pack(second, { carrier: "correos-express", number: NUMBER }),
       ).rejects.toMatchObject(refusal(`The Parcel of Order ${first.display_id} has this number`));
       // A refusal leaves the Order on the shelf.
-      expect((await ofOrder(second)).to_pack).not.toBeNull();
+      expect(await waiting(second)).toBeDefined();
 
       const {
         parcels: [parcel],
@@ -183,22 +190,112 @@ medusaIntegrationTestRunner({
       expect(await used()).toEqual({ used: { "correos-express": 1 } });
     });
 
+    describe("with two Orders of one person", () => {
+      const ON_THE_SHORE = { ...IN_TENERIFE, address_1: "Calle del Mar 7", postal_code: "38002" };
+      const label = { carrier: "correos-express", number: NUMBER } as const;
+      const comingTo = async (address: string) =>
+        (await shop.inboxOf(address)).filter(({ subject }) => subject.includes("de camino"));
+
+      it("sends one Parcel, with one number and one email", async () => {
+        const first = await shop.buy("both@example.com", IN_TENERIFE, HOME, 2);
+        const second = await shop.buy("both@example.com", ON_THE_SHORE, HOME);
+        expect(await waiting(second)).toMatchObject({
+          email: "both@example.com",
+          is_shipping_paid: true,
+        });
+
+        // The first one gives the address.
+        const { to_pack: left, packed } = await pack([second, first], label);
+        expect(left).toEqual([]);
+        expect(packed).toMatchObject([
+          {
+            orders: [
+              { order_id: second.id, things: 1 },
+              { order_id: first.id, things: 2 },
+            ],
+            receiver: { address: ["Calle del Mar 7", "38002 Santa Cruz de Tenerife"] },
+            label: { number: NUMBER },
+          },
+        ]);
+        const ids = packed.map(({ id }) => id);
+        expect((await ofOrder(first)).parcels).toEqual(packed);
+
+        const other = "9330007598430074";
+        await api.post(
+          `/admin/parcels/${ids[0]}`,
+          { label: { ...label, number: other } },
+          operator,
+        );
+        expect(await take(ids)).toMatchObject({
+          packed: [],
+          on_the_way: [{ id: ids[0], orders: [{}, {}], label: { number: other } }],
+        });
+        const { subject, text } = await shop.emailAbout("both@example.com", "de camino");
+        expect(subject).toBe(
+          `Tus pedidos ${second.display_id} y ${first.display_id} van de camino`,
+        );
+        expect(text).toContain("juntos en un solo paquete");
+        expect(text).toContain("Calle del Mar 7");
+        expect(await comingTo("both@example.com")).toHaveLength(1);
+        // Each of the two Orders shows the same email.
+        for (const { id } of [first, second]) {
+          const { data } = await api.get(`/admin/orders/${id}/emails`, operator);
+          expect(data.emails).toContainEqual(
+            expect.objectContaining({ kind: "on-its-way", about: ids[0], state: "sent" }),
+          );
+        }
+
+        await expect(unpack(ids[0])).rejects.toMatchObject(refusal("nobody can unpack it"));
+        await api.post("/admin/parcels/arrived", { ids }, operator);
+        for (const order of [first, second]) {
+          expect((await ofOrder(order)).parcels).toMatchObject([
+            { id: ids[0], delivered_at: expect.any(String) },
+          ]);
+        }
+      });
+
+      it("puts both back on the shelf", async () => {
+        const first = await shop.buy("back@example.com", IN_TENERIFE, HOME);
+        const second = await shop.buy("back@example.com", IN_TENERIFE, HOME);
+        const {
+          packed: [parcel],
+        } = await pack([first, second], label);
+        await unpack(parcel?.id);
+
+        expect(await board()).toMatchObject({
+          to_pack: [{ order_id: first.id }, { order_id: second.id }],
+          packed: [],
+        });
+        // The number is free again.
+        expect((await pack([first, second], label)).packed).toHaveLength(1);
+      });
+
+      it("does not join two people, nor an Order that somebody packed", async () => {
+        const mine = await shop.buy("mine@example.com", IN_TENERIFE, HOME);
+        const yours = await shop.buy("yours@example.com", IN_TENERIFE, HOME);
+        await expect(pack([mine, yours])).rejects.toMatchObject(refusal("different people"));
+
+        const more = await shop.buy("mine@example.com", IN_TENERIFE, HOME);
+        await pack(more);
+        await expect(pack([mine, more])).rejects.toMatchObject(
+          refusal("Nothing of this Order is left"),
+        );
+        expect(await waiting(mine)).toBeDefined();
+      });
+    });
+
     it("takes a Parcel apart again, and leaves pickups and cancelled Orders out", async () => {
       const order = await shop.buy("apart@example.com", IN_TENERIFE, HOME);
       const pickup = await shop.buy("pickup@example.com", IN_TENERIFE, "Recogida en la tienda");
       const cancelled = await shop.buy("cancelled@example.com", IN_TENERIFE, HOME);
       await api.post(`/admin/orders/${cancelled.id}/cancel`, {}, operator);
       expect((await board()).to_pack.map(({ order_id: id }) => id)).toEqual([order.id]);
-      expect(await ofOrder(pickup)).toEqual({ is_delivery: false, to_pack: null, parcels: [] });
+      expect(await ofOrder(pickup)).toEqual({ is_delivery: false, parcels: [] });
 
       const {
         packed: [parcel],
       } = await pack(order);
-      await api.post(
-        `/admin/orders/${order.id}/fulfillments/${parcel?.id}/cancel`,
-        { no_notification: true },
-        operator,
-      );
+      await unpack(parcel?.id);
       expect(await board()).toMatchObject({ to_pack: [{ order_id: order.id }], packed: [] });
       await expect(
         api.post(

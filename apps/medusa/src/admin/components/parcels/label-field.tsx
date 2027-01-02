@@ -4,6 +4,7 @@ import type { Ref, ReactNode } from "react";
 import { titleOf } from "../../../parcels/known";
 import type { LabelDraft } from "../../lib/label-draft";
 import { CarrierLogo } from "./carrier-logo";
+import { Choice } from "./choice";
 import { spaced } from "./parcel-number";
 
 interface LabelFieldProps {
@@ -46,23 +47,16 @@ export function LabelField({ draft, ref }: LabelFieldProps): ReactNode {
       {isOpen && (
         <div role="radiogroup" aria-label="Who brings it" className="mt-2 flex flex-wrap gap-2">
           {reading.found.map(({ carrier }) => (
-            <label
+            <Choice
               key={carrier}
-              className={clx(
-                "shadow-borders-base flex h-9 cursor-pointer items-center rounded-md px-3 transition-shadow duration-150",
-                "has-[:checked]:shadow-borders-interactive-with-active has-[:focus-visible]:shadow-borders-focus",
-              )}
+              name={`${id}-carrier`}
+              label={titleOf(carrier)}
+              isChosen={carrier === found?.carrier}
+              onChoose={() => draft.choose(carrier)}
+              className="h-9 items-center px-3"
             >
-              <input
-                type="radio"
-                name={`${id}-carrier`}
-                aria-label={titleOf(carrier)}
-                checked={carrier === found?.carrier}
-                onChange={() => draft.choose(carrier)}
-                className="sr-only"
-              />
               <CarrierLogo carrier={carrier} />
-            </label>
+            </Choice>
           ))}
         </div>
       )}
@@ -102,13 +96,16 @@ interface Note {
 }
 
 const noteOf = ({ text, reading, found, isChosen, isElsewhere, goesTo }: LabelDraft): Note => {
+  if (goesTo === undefined) {
+    return { tone: "plain", text: "First choose where the Parcel goes." };
+  }
   if (text.trim() === "") {
     return { tone: "plain", text: "Without a number, the Shopper cannot follow the Parcel." };
   }
   if (found?.to && isElsewhere) {
     return {
       tone: "careful",
-      text: `This sticker goes to ${found.to}, and this Order goes to ${goesTo}. Is it the right box?`,
+      text: `This sticker goes to ${found.to}, and this Parcel goes to ${goesTo}. Is it the right box?`,
     };
   }
   if (found?.box) {
