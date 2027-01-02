@@ -20,6 +20,7 @@ export const payers = place("payers", {
         { customers },
       ),
     ).rows.map(({ email }) => ({ email })),
+  tell: ({ email }) => [["Correo electrónico", email]],
   empty: async (container, { customers }) => {
     const sql = databaseOf(container);
     const { rows } = Holders.parse(

@@ -2,7 +2,8 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
 import { accountOf } from "~/account/customer";
 import { eraseAccount, readAccount } from "~/account/service";
-import { place } from "~/erasure/place";
+import { dayOf, place } from "~/erasure/place";
+import type { Line } from "~/erasure/place";
 
 const accountsOf = async (container: MedusaContainer, customers: ReadonlyArray<string>) =>
   (await Promise.all(customers.map((id) => accountOf(container, id)))).filter(
@@ -25,6 +26,19 @@ const readIfThere = async (id: string) => {
 export const account = place("account", {
   find: async (container, { customers }) =>
     (await Promise.all((await accountsOf(container, customers)).map(readIfThere))).flat(),
+  tell: ({ email, since, ways, devices, move }) => [
+    ["Correo electrónico", email],
+    ["Desde", dayOf(new Date(since))],
+    ...ways.map(({ kind, name }): Line => [
+      kind === "passkey" ? "Llave de acceso" : "Entras con",
+      name ?? "Sin nombre",
+    ]),
+    ...devices.map(({ browser, system }): Line => [
+      "Dispositivo abierto",
+      [browser, system].filter(Boolean).join(", ") || "Desconocido",
+    ]),
+    ["Cambio de correo a", move?.email],
+  ],
   empty: async (container, { customers }) => {
     for (const id of await accountsOf(container, customers)) {
       await eraseAccount(id);

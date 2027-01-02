@@ -1,6 +1,6 @@
 import { z } from "@medusajs/framework/zod";
 import { databaseOf, FORGET_ADDRESS, isAddressOfSomebody } from "~/erasure/database";
-import { place } from "~/erasure/place";
+import { dayOf, place } from "~/erasure/place";
 
 const Carts = z.object({
   rows: z.array(z.object({ started: z.coerce.date(), email: z.string().nullable() })),
@@ -23,6 +23,10 @@ export const carts = place("carts", {
         { ids },
       ),
     ).rows,
+  tell: ({ started, email }) => [
+    ["Empezado", dayOf(started)],
+    ["Correo electrónico", email],
+  ],
   empty: (container, { carts: ids }) =>
     databaseOf(container).transaction(async (sql) => {
       await sql.raw(`update cart_address set ${FORGET_ADDRESS} where id in (${ADDRESSES})`, {

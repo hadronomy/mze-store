@@ -71,9 +71,12 @@ export const newsOf = ({
   return isShipped ? "on-its-way" : undefined;
 };
 
-const Addressee = z.object({ email: z.string() });
+const Addressee = z.object({ email: z.string().nullish() });
 
-async function writeInvoiceMail(container: MedusaContainer, syncId: string): Promise<Mail> {
+async function writeInvoiceMail(
+  container: MedusaContainer,
+  syncId: string,
+): Promise<Mail | undefined> {
   const { orderId, invoice } = await readInvoice(container, syncId);
   const {
     data: [order],
@@ -84,9 +87,15 @@ async function writeInvoiceMail(container: MedusaContainer, syncId: string): Pro
       { throwIfKeyNotFound: true },
     );
 
+  const { email: to } = Addressee.parse(order);
+  // The shop forgot the buyer, and an Operator gave money back after that.
+  if (!to) {
+    return undefined;
+  }
+
   return {
     kind: invoice.kind === "invoice" ? "invoice" : "credit-note",
-    to: Addressee.parse(order).email,
+    to,
     ...(await writeInvoice(invoice)),
   };
 }

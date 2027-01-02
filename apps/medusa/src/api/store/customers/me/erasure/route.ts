@@ -1,7 +1,7 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { readOpenErasure } from "~/erasure/requests";
-import type { OpenErasure } from "~/erasure/requests";
+import type { OpenErasure } from "~/erasure/types";
 import { askErasureWorkflow } from "~/workflows/ask-erasure";
 import { stopErasureWorkflow } from "~/workflows/stop-erasure";
 

@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod";
 import { databaseOf, FORGET_ADDRESS, isAddressOfSomebody } from "~/erasure/database";
-import { place } from "~/erasure/place";
+import { dayOf, place } from "~/erasure/place";
+import type { Line } from "~/erasure/place";
 
 const Parcels = z.object({
   rows: z.array(z.object({ packed: z.coerce.date(), tracking: z.array(z.string()) })),
@@ -24,6 +25,10 @@ export const parcels = place("parcels", {
         { ids },
       ),
     ).rows,
+  tell: ({ packed, tracking }) => [
+    ["Preparado", dayOf(packed)],
+    ...tracking.map((number): Line => ["Número de seguimiento", number]),
+  ],
   empty: (container, { orders: ids }) =>
     databaseOf(container).transaction(async (sql) => {
       await sql.raw(`delete from fulfillment_label where fulfillment_id in (${IDS})`, { ids });

@@ -235,7 +235,7 @@ const changeCheckout = Ability.make("checkout.change", {
 const seeCustomers = Ability.make("customers.see", {
   title: "See Customers and their Orders",
   did: "looked at a Customer",
-  opens: ["GET /admin/customers/*", "GET /admin/customer-groups/*"],
+  opens: ["GET /admin/customers/*", "GET /admin/customer-groups/*", "GET /admin/erasures"],
   shows: ["Customer", "Order"],
 });
 
@@ -268,9 +268,31 @@ const moveAccounts = Ability.make("customers.email", {
 });
 
 const exportCustomers = Ability.make("customers.export", {
-  title: "Export the list",
+  title: "Export private data",
   did: "exported private data",
-  opens: ["POST /admin/customers/export", "POST /admin/orders/export"],
+  opens: [
+    "POST /admin/customers/export",
+    "POST /admin/orders/export",
+    "POST /admin/customers/:id/data",
+  ],
+  needs: [seeCustomers],
+  proof: "15 minutes",
+});
+
+/** It waits three days, and a letter can stop it. Nothing else brings a person back. */
+const erasePeople = Ability.make("customers.erase", {
+  title: "Forget a person",
+  did: "asked to forget a person, or stopped it",
+  opens: ["POST /admin/customers/:id/erasure", "DELETE /admin/customers/:id/erasure"],
+  needs: [seeCustomers],
+  proof: "15 minutes",
+});
+
+/** The file is closed, and the key is offline. It still leaves the shop with a whole person inside. */
+const takeCopies = Ability.make("customers.sealed", {
+  title: "Take a Sealed Copy, for a judge",
+  did: "took a Sealed Copy",
+  opens: ["POST /admin/erasures/:id/copy"],
   needs: [seeCustomers],
   proof: "15 minutes",
 });
@@ -357,7 +379,15 @@ export const Shop = Access.make({
   Products: [seeProducts, writeProducts, publishProducts, makeProducts],
   "Import from Odoo": [seeImport, runImport, ruleImport],
   "Shipping & checkout": [seeCheckout, pauseCheckout, changeCheckout],
-  Customers: [seeCustomers, correctCustomers, helpAccounts, moveAccounts, exportCustomers],
+  Customers: [
+    seeCustomers,
+    correctCustomers,
+    helpAccounts,
+    moveAccounts,
+    exportCustomers,
+    erasePeople,
+    takeCopies,
+  ],
   Promotions: [seePromotions, changePromotions],
   Odoo: [seeOdoo, controlOdoo],
   Settings: [changeShop, changeAccess],

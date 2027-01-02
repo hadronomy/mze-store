@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod";
 import { databaseOf } from "~/erasure/database";
-import { place } from "~/erasure/place";
+import { dayOf, place } from "~/erasure/place";
+import type { Line } from "~/erasure/place";
 
 const Customers = z.object({
   rows: z.array(
@@ -26,8 +27,8 @@ export const customers = place("customers", {
     Customers.parse(
       await databaseOf(container).raw(
         `select c.email, c.first_name, c.last_name, c.company_name, c.phone, c.created_at as since,
-           array(select concat_ws(', ', a.first_name, a.last_name, a.company, a.address_1, a.address_2,
-             a.postal_code, a.city, a.phone) from customer_address a where a.customer_id = c.id) as addresses
+           array(select concat_ws(', ', nullif(concat_ws(' ', a.first_name, a.last_name), ''), a.company,
+             a.address_1, a.address_2, concat_ws(' ', a.postal_code, a.city), a.phone) from customer_address a where a.customer_id = c.id) as addresses
          from customer c
          where c.id = any(:ids) and (
            coalesce(c.email, c.first_name, c.last_name, c.company_name, c.phone, c.metadata::text) is not null
@@ -36,6 +37,14 @@ export const customers = place("customers", {
         { ids },
       ),
     ).rows,
+  tell: ({ email, first_name: first, last_name: last, company_name: company, phone, ...rest }) => [
+    ["Nombre", [first, last].filter(Boolean).join(" ")],
+    ["Empresa", company],
+    ["Correo electrónico", email],
+    ["Teléfono", phone],
+    ["Desde", dayOf(rest.since)],
+    ...rest.addresses.map((address): Line => ["Dirección", address]),
+  ],
   empty: (container, { customers: ids }) =>
     databaseOf(container).transaction(async (sql) => {
       await sql.raw("delete from customer_address where customer_id = any(:ids)", { ids });
