@@ -164,6 +164,19 @@
         "typescript": "catalog:",
       },
     },
+    "packages/carriers": {
+      "name": "@mze-store/carriers",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@mze-store/config": "workspace:*",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "packages/catalog": {
       "name": "@mze-store/catalog",
       "version": "0.0.0",
@@ -1058,6 +1071,8 @@
     "@mze-store/access": ["@mze-store/access@workspace:packages/access"],
 
     "@mze-store/auth": ["@mze-store/auth@workspace:packages/auth"],
+
+    "@mze-store/carriers": ["@mze-store/carriers@workspace:packages/carriers"],
 
     "@mze-store/catalog": ["@mze-store/catalog@workspace:packages/catalog"],
 

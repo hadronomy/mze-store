@@ -20,6 +20,7 @@ mze-store/
 │   ├── odoo-bridge/           reads the Odoo catalog through one contract
 │   ├── catalog/               decides what an import changes in the shop
 │   ├── access/                decides what an Operator can do
+│   ├── carriers/              knows the companies that bring Parcels, and their pages
 │   ├── ui/                    shadcn primitives
 │   ├── env/                   validated environment
 │   └── config/                shared tsconfig base
