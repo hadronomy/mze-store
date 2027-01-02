@@ -1,6 +1,6 @@
 import { createEmulator } from "emulate";
 import type { Emulator } from "emulate";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import type { Mail } from "./email/mail";
@@ -172,6 +172,24 @@ describe("sign-in with Google", () => {
     const later = browser(auth);
     expect(await later.throughGoogle("sign-in/social", people.outside)).toBe("/account");
     expect(await later.session()).toMatchObject({ id: user?.id });
+  });
+
+  test("a browser that the Account did not know sends one email, and only the first time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const home = browser(auth);
+    await home.throughGoogle("sign-in/social", people.gmail);
+    vi.advanceTimersByTime(5 * 60 * 1000);
+
+    const elsewhere = browser(auth);
+    await elsewhere.throughGoogle("sign-in/social", people.gmail);
+    expect(inbox).toMatchObject([
+      { to: people.gmail, subject: "Nueva entrada en tu cuenta de MIZONA ECOLÓGICA" },
+    ]);
+
+    await elsewhere.throughGoogle("sign-in/social", people.gmail);
+    await home.throughGoogle("sign-in/social", people.gmail);
+    vi.useRealTimers();
+    expect(inbox).toHaveLength(1);
   });
 
   test("a person in one Account cannot add the Google of another mailbox", async () => {

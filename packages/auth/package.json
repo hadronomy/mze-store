@@ -34,6 +34,7 @@
     "@mze-store/design-tokens": "workspace:*",
     "@simplewebauthn/server": "catalog:",
     "better-auth": "catalog:",
+    "bowser": "catalog:",
     "ioredis": "catalog:",
     "jose": "catalog:",
     "react": "catalog:",

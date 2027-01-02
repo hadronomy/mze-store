@@ -1,7 +1,8 @@
-import { createLocalJWKSet, jwtVerify } from "jose";
+import { createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
+import { nameDevice } from "./devices";
 import type { Mail } from "./email/mail";
 import { createAuth } from "./index";
 
@@ -178,12 +179,12 @@ test("a passkey is for the person who is in, and carries the brand and the email
   });
 });
 
-test("a day after the sign-in, a session cannot add a passkey", async () => {
+test("an hour after the sign-in, a session cannot add a passkey", async () => {
   vi.useFakeTimers();
   const { auth, askFor, enter, lastCode } = shop();
   await askFor("ana@example.com");
   const cookie = cookiesOf(await enter("ana@example.com", lastCode()));
-  vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+  vi.advanceTimersByTime(61 * 60 * 1000);
 
   const response = await auth.handler(
     new Request(`${baseURL}/api/auth/passkey/generate-register-options`, { headers: { cookie } }),
@@ -212,4 +213,48 @@ test("the proof for commerce lives one minute, and a browser cannot ask for it",
   expect(asked.status).toBe(404);
   const session = await auth.handler(new Request(`${baseURL}/api/auth/get-session`, { headers }));
   expect(session.headers.has("set-auth-jwt")).toBe(false);
+});
+
+test("an Account moves to a new email with a code from each mailbox", async () => {
+  const { auth, askFor, enter, lastCode, inbox } = shop();
+  await askFor("ana@example.com");
+  const cookie = cookiesOf(await enter("ana@example.com", lastCode()));
+  const act = (path: string, body: Readonly<Record<string, string>>) =>
+    auth.handler(
+      new Request(`${baseURL}/api/auth/email-otp/${path}`, {
+        method: "POST",
+        headers: { cookie, origin: baseURL, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  const newEmail = "ana.perez@example.com";
+
+  // Without the mailbox of now, nobody can even ask.
+  expect((await act("request-email-change", { newEmail })).ok).toBe(false);
+  await act("send-verification-otp", { email: "ana@example.com", type: "email-verification" });
+  expect(inbox.at(-1)).toMatchObject({ to: "ana@example.com" });
+  expect(inbox.at(-1)?.text).toContain("cambiar de correo");
+
+  expect((await act("request-email-change", { newEmail, otp: lastCode() })).status).toBe(200);
+  expect(inbox.at(-1)).toMatchObject({ to: newEmail });
+  const changed = await act("change-email", { newEmail, otp: lastCode() });
+  expect(changed.status).toBe(200);
+
+  const headers = new Headers({ cookie: cookiesOf(changed) });
+  const { token } = await auth.api.getToken({ headers });
+  expect(decodeJwt(token)).toMatchObject({ email: newEmail, email_verified: true });
+});
+
+test.each([
+  [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 19_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
+    "Safari en iOS",
+  ],
+  [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "Chrome en Windows",
+  ],
+  ["", "un navegador que no conocemos"],
+])("names a device in words: %s", (userAgent, name) => {
+  expect(nameDevice(userAgent)).toBe(name);
 });

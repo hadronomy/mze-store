@@ -24,8 +24,19 @@ export const byComputer = (count: Count): BetterAuthRateLimitStorage => ({
   },
 });
 
-const SEND_CODE = "/email-otp/send-verification-otp";
-const SendCode = z.looseObject({ email: z.string(), type: z.literal("sign-in") });
+/** Each request that sends a code, and the mailbox that gets it. */
+const CODE_REQUESTS = new Map<string, z.ZodType<string>>([
+  [
+    "/email-otp/send-verification-otp",
+    z
+      .looseObject({ email: z.string(), type: z.enum(["sign-in", "email-verification"]) })
+      .transform(({ email }) => email),
+  ],
+  [
+    "/email-otp/request-email-change",
+    z.looseObject({ newEmail: z.string() }).transform(({ newEmail }) => newEmail),
+  ],
+]);
 
 /** The counter holds no address that a person can read. */
 const keyOf = (email: string) =>
@@ -34,14 +45,14 @@ const keyOf = (email: string) =>
 /** Runs before Better Auth writes a new code, so a refused request leaves the last code alive. */
 export const byMailbox = (count: Count) =>
   createAuthMiddleware(async ({ path, body }) => {
-    if (path !== SEND_CODE) {
+    const mailbox = CODE_REQUESTS.get(path)?.safeParse(body);
+    if (mailbox === undefined) {
       return;
     }
-    const request = SendCode.safeParse(body);
-    if (!request.success) {
+    if (!mailbox.success) {
       throw new APIError("BAD_REQUEST", { code: "INVALID_CODE_REQUEST" });
     }
-    if ((await count(keyOf(request.data.email), CODES.window)) > CODES.max) {
+    if ((await count(keyOf(mailbox.data), CODES.window)) > CODES.max) {
       throw new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_CODES" });
     }
   });

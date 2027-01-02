@@ -15,7 +15,7 @@ that only just after a sign-in with a saved password. An Account has no password
 
 - **A passkey needs the finger, the face or the PIN.** It is the only proof at that moment, so an
   open computer on a desk must not be enough.
-- **The sign-in must be less than one day old.** A stolen session of last week cannot add a way in
+- **The sign-in must be less than one hour old.** A stolen session of yesterday cannot add a way in
   that stays after the person signs out.
 - **The name comes from where the passkey lives**, such as “iCloud Keychain”. The list of passkeys
   can then tell two of them apart.
