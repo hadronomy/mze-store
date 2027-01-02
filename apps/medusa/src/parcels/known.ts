@@ -13,3 +13,7 @@ export const titleOf = (id: CarrierId): string =>
 export const serviceTitleOf = (id: CarrierId, code: string): string =>
   Known.list.find((carrier) => carrier.id === id)?.services.find((each) => each.code === code)
     ?.title ?? code;
+
+/** Whether the company can forget a label that the shop asked for. */
+export const canCancel = (id: CarrierId): boolean =>
+  Known.list.find((carrier) => carrier.id === id)?.labels?.cancels ?? false;

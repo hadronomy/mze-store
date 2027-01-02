@@ -66,6 +66,13 @@ export function boxOf(
   };
 }
 
+/** The weight of everything in the box. Nothing when one of the Orders does not know its own. */
+export const weightOf = (orders: ReadonlyArray<OrderToPack>): number | null =>
+  orders.reduce<number | null>(
+    (sum, { weight }) => (sum === null || weight === null ? null : sum + weight),
+    0,
+  );
+
 export type Box = ReturnType<typeof useBox>;
 
 /** The box on the packing table, and how an Operator fills it. */

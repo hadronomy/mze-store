@@ -1,17 +1,19 @@
 import {
   ArrowUpRightOnBox,
   ArrowUturnLeft,
+  DocumentText,
   EllipsisHorizontal,
   PencilSquare,
 } from "@medusajs/icons";
 import { DropdownMenu, IconButton } from "@medusajs/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ParcelToSend } from "../../../parcels/types";
 import { ordersIn } from "../../lib/format";
 import { useCan } from "../../lib/me";
-import { useParcelChange } from "../../lib/parcels";
+import { printLabel } from "../../lib/print";
+import { useUnpack } from "../../lib/unpack";
 import { LabelDrawer } from "./label-drawer";
 
 interface ParcelMenuProps {
@@ -22,10 +24,11 @@ interface ParcelMenuProps {
 
 /** What an Operator does to a Parcel now and then. */
 export function ParcelMenu({ parcel, onOrder }: ParcelMenuProps): ReactNode {
+  const opensDrawer = useRef(false);
   const [isLabelOpen, setIsLabelOpen] = useState(false);
   const canPrepare = useCan("orders.prepare");
-  const change = useParcelChange();
-  const page = parcel.label?.page;
+  const { unpack, isPending } = useUnpack();
+  const { page, made, carrier } = parcel.label ?? {};
 
   return (
     <>
@@ -39,7 +42,16 @@ export function ParcelMenu({ parcel, onOrder }: ParcelMenuProps): ReactNode {
             <EllipsisHorizontal />
           </IconButton>
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="end">
+        <DropdownMenu.Content
+          align="end"
+          // The cursor goes to the field of the drawer, and not back to this button.
+          onCloseAutoFocus={(event) => {
+            if (opensDrawer.current) {
+              event.preventDefault();
+              opensDrawer.current = false;
+            }
+          }}
+        >
           {page && (
             <DropdownMenu.Item asChild className="gap-x-2">
               <a href={page} target="_blank" rel="noreferrer">
@@ -58,21 +70,36 @@ export function ParcelMenu({ parcel, onOrder }: ParcelMenuProps): ReactNode {
                 </Link>
               </DropdownMenu.Item>
             ))}
+          {made && carrier && !parcel.taken_at && (
+            <DropdownMenu.Item
+              className="gap-x-2"
+              disabled={!canPrepare}
+              onSelect={() =>
+                void printLabel({ parcelId: parcel.id, carrier, boxes: made.boxes.length })
+              }
+            >
+              <DocumentText className="text-ui-fg-subtle" />
+              {made.boxes.length === 1 ? "Print the label again" : "Print the labels again"}
+            </DropdownMenu.Item>
+          )}
           {!parcel.delivered_at && (
             <DropdownMenu.Item
               className="gap-x-2"
               disabled={!canPrepare}
-              onSelect={() => setIsLabelOpen(true)}
+              onSelect={() => {
+                opensDrawer.current = true;
+                setIsLabelOpen(true);
+              }}
             >
               <PencilSquare className="text-ui-fg-subtle" />
-              {parcel.label ? "Change the number" : "Add the number"}
+              {parcel.label ? "Change the label" : "Add a label"}
             </DropdownMenu.Item>
           )}
           {!parcel.taken_at && !parcel.delivered_at && (
             <DropdownMenu.Item
               className="gap-x-2"
-              disabled={!canPrepare || change.isPending}
-              onSelect={() => change.mutate({ does: "unpack", id: parcel.id })}
+              disabled={!canPrepare || isPending}
+              onSelect={() => void unpack(parcel)}
             >
               <ArrowUturnLeft className="text-ui-fg-subtle" />
               Unpack

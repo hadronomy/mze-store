@@ -74,7 +74,7 @@ const pdf = async (size: readonly [number, number]): Promise<string> => {
 
 describe("a Parcel", () => {
   it.effect.each([
-    [{ to: { ...marta, phone: "" } }, ["to.phone"], "It has no Spanish telephone."],
+    [{ to: { ...marta, phone: "" } }, ["to.phone"], "It is not a Spanish number of nine digits."],
     [{ to: { ...marta, name: "  " } }, ["to.name"], "It is empty."],
     [{ from: { ...shop, postalCode: "356" } }, ["from.postalCode"], undefined],
     [{ boxes: [0] as const }, ["boxes"], "It weighs up to 100 kg."],

@@ -132,6 +132,7 @@ const labelOf = (part: z.infer<typeof Stored>): Label | null => {
     carrier: made?.carrier ?? ((page && Known.recognise(page).found[0]?.carrier) || null),
     made: made && {
       service: serviceTitleOf(made.carrier, made.service),
+      code: made.service,
       boxes: made.grams,
     },
   };

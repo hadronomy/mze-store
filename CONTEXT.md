@@ -176,6 +176,10 @@ _Avoid_: default carrier, routing, assignment
 The number that a Carrier gives to one Parcel. It is on the label, and it opens the page of the Carrier. Never the Order number.
 _Avoid_: tracking number (outside code that talks to Medusa), reference
 
+**Label**:
+What the box has on it for the Carrier: the address, the Parcel Number and its barcode. The Carrier makes it when Medusa asks, and every box of a Parcel has one. A Carrier that Medusa cannot ask has a sticker, which a person brings with its number.
+_Avoid_: shipping document, waybill, AWB
+
 **Pause**:
 A time when the shop takes no new Orders, such as a holiday. It ends on a day that an Operator chose, or when they end it. A Shopper still sees the shop, and a payment that already started can still end in an Order.
 _Avoid_: closed, maintenance, vacation mode

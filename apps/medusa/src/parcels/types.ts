@@ -60,6 +60,8 @@ export interface Label {
   /** When the shop asked the Carrier for it, and so can print it. Nothing for a sticker of a person. */
   readonly made: {
     readonly service: string;
+    /** The code of that service. */
+    readonly code: string;
     /** The grams of each box. */
     readonly boxes: ReadonlyArray<number>;
   } | null;

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { OrderToPack, Receiver } from "../../../parcels/types";
 import type { Box } from "../../lib/box";
 import { ordersIn, plural } from "../../lib/format";
-import { useParcelChange } from "../../lib/parcels";
+import { useUnpack } from "../../lib/unpack";
 import { PRESS } from "../catalog/motion";
 import { Only } from "../only";
 import { Choice } from "./choice";
@@ -44,7 +44,7 @@ const Offer = ({ note, action, isLoading = false, onPress }: OfferProps): ReactN
 
 /** What else the shop has for the same person. Nothing goes in the box without an Operator. */
 export function Company({ box }: { box: Box }): ReactNode {
-  const change = useParcelChange();
+  const { unpack, isPending } = useUnpack();
   const { offers, byTheDoor } = box;
   if (offers.length === 0 && byTheDoor.length === 0) {
     return null;
@@ -74,13 +74,13 @@ export function Company({ box }: { box: Box }): ReactNode {
             {has} {byTheDoor.length === 1 ? "a Parcel" : `${byTheDoor.length} Parcels`} by the door
           </Text>
         )}
-        {byTheDoor.map(({ id, orders }) => (
+        {byTheDoor.map((parcel) => (
           <Offer
-            key={id}
-            note={`With ${ordersIn(orders.map((order) => order.order_number))}. Unpack it to send everything together.`}
+            key={parcel.id}
+            note={`With ${ordersIn(parcel.orders.map((order) => order.order_number))}. Unpack it to send everything together.`}
             action="Unpack it"
-            isLoading={change.isPending}
-            onPress={() => change.mutate({ does: "unpack", id })}
+            isLoading={isPending}
+            onPress={() => void unpack(parcel)}
           />
         ))}
       </Only>

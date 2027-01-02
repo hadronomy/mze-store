@@ -9,6 +9,7 @@ import { plural } from "../../lib/format";
 import { Thumbnail } from "../catalog/thumbnail";
 import { Company, Destination, itemsIn } from "./company";
 import { PackForm } from "./pack-form";
+import { QuietButton } from "./quiet-button";
 
 /** How long a Shopper waits for the box. After a day it asks for attention. */
 function Age({ since, now }: { since: string; now: number }): ReactNode {
@@ -130,27 +131,14 @@ export const JoinedOrder = ({
       <Link to={`/orders/${order.order_id}`} className={clx(LINK, "tabular-nums")}>
         Order {order.order_number}
       </Link>
-      {onTakeOut && (
-        <button
-          type="button"
-          className="txt-compact-small-plus text-ui-fg-subtle hover:text-ui-fg-base focus-visible:shadow-borders-focus rounded outline-none"
-          onClick={onTakeOut}
-        >
-          Take it out
-        </button>
-      )}
+      {onTakeOut && <QuietButton onPress={onTakeOut}>Take it out</QuietButton>}
     </div>
     <Lines order={order} />
   </section>
 );
 
-interface OpenBoxProps {
-  readonly box: Box;
-  readonly onPacked: () => void;
-}
-
 /** The box on the packing table: what goes in it, where it goes, and the sticker. */
-export function OpenBox({ box, onPacked }: OpenBoxProps): ReactNode {
+export function OpenBox({ box }: { box: Box }): ReactNode {
   const [order, ...joined] = box.orders;
 
   return (
@@ -193,7 +181,7 @@ export function OpenBox({ box, onPacked }: OpenBoxProps): ReactNode {
       <Company box={box} />
       <Destination box={box} />
       <div className="px-6 py-4">
-        <PackForm box={box} isReady onPacked={onPacked}>
+        <PackForm box={box} isReady>
           {joined.length === 0 && (
             <Link
               to={`/orders/${order.order_id}/fulfillment?requires_shipping=true`}
