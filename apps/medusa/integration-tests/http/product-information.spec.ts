@@ -1,0 +1,143 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { z } from "@medusajs/framework/zod";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { setTimeout as sleep } from "node:timers/promises";
+import { seedTerritory } from "~/territory/seed";
+import { SPAIN_DECLARATION } from "~/territory/spain";
+import { odooItem, startOdoo } from "../utils/odoo";
+import { signInAsOperator } from "../utils/operator";
+
+jest.setTimeout(120 * 1000);
+
+const Latest = z.object({
+  catalog_import: z.object({
+    id: z.string(),
+    state: z.enum(["running", "done", "failed"]),
+    updated: z.number(),
+    unchanged: z.number(),
+    problems: z.array(z.object({ reason: z.string() })),
+  }),
+});
+
+const FLORSOL = "00000000-0000-4000-a000-000000000001";
+const LUNA = "00000000-0000-4000-a000-000000000002";
+
+medusaIntegrationTestRunner({
+  testSuite: ({ api, getContainer }) => {
+    let odoo: ReturnType<typeof startOdoo>;
+    let operator: { headers: Record<string, string> };
+
+    beforeEach(async () => {
+      await seedTerritory(getContainer(), SPAIN_DECLARATION);
+      odoo = startOdoo();
+      odoo.supplierBrands = [
+        { integration_key: FLORSOL, name: "Florsol" },
+        { integration_key: LUNA, name: "Luna" },
+      ];
+      operator = await signInAsOperator(getContainer(), api, {
+        email: "operator@mze.store",
+        password: "supersecret",
+      });
+    });
+
+    afterEach(() => {
+      odoo.stop();
+    });
+
+    const finished = async () => {
+      for (;;) {
+        const { data } = await api.get("/admin/catalog/imports/latest", operator);
+        const { catalog_import: latest } = Latest.parse(data);
+        if (latest.state !== "running") {
+          return latest;
+        }
+        await sleep(50);
+      }
+    };
+    /** Imports one Product of which Odoo says this. */
+    const importFrom = async (name: string, description: string | null, brand: string | null) => {
+      odoo.items = [odooItem(701, { name, description, supplier_brand: brand })];
+      await api.post("/admin/catalog/imports", {}, operator);
+
+      return finished();
+    };
+    const product = async () => {
+      const { data } = await getContainer()
+        .resolve(ContainerRegistrationKeys.QUERY)
+        .graph({
+          entity: "product",
+          fields: ["id", "title", "description", "product_information.supplier_brand.name"],
+        });
+      const [found] = z
+        .array(
+          z.object({
+            id: z.string(),
+            title: z.string(),
+            description: z.string().nullable(),
+            product_information: z.object({
+              supplier_brand: z.object({ name: z.string() }).nullable(),
+            }),
+          }),
+        )
+        .parse(data);
+      if (!found) {
+        throw new Error("The shop has no Product.");
+      }
+
+      return { ...found, brand: found.product_information.supplier_brand?.name };
+    };
+
+    it("brings the title, the text and the Supplier Brand, and takes them back", async () => {
+      await importFrom("Aloe", "Soft.", FLORSOL);
+      expect(await product()).toMatchObject({
+        title: "Aloe",
+        description: "Soft.",
+        brand: "Florsol",
+      });
+
+      const { id } = await importFrom("Aloe vera", null, LUNA);
+      expect(await product()).toMatchObject({
+        title: "Aloe vera",
+        description: null,
+        brand: "Luna",
+      });
+      const { data } = await api.get("/admin/catalog/imports", operator);
+      expect(data.catalog_imports[0].products).toMatchObject([
+        {
+          lines: [
+            { kind: "title", before: "Aloe", after: "Aloe vera" },
+            { kind: "text" },
+            { kind: "Supplier Brand", before: "Florsol", after: "Luna" },
+          ],
+        },
+      ]);
+
+      await api.post(`/admin/catalog/imports/${id}/undo`, {}, operator);
+      expect(await finished()).toMatchObject({ problems: [] });
+      expect(await product()).toMatchObject({
+        title: "Aloe",
+        description: "Soft.",
+        brand: "Florsol",
+      });
+    });
+
+    it("keeps what an Operator wrote in the form of Medusa", async () => {
+      await importFrom("Aloe", "Soft.", FLORSOL);
+      const { id } = await product();
+      await api.post(`/admin/products/${id}`, { title: "My aloe", description: "" }, operator);
+
+      // Only Odoo has other words, so nothing changed for a Shopper.
+      expect(await importFrom("Aloe vera", "Softer.", FLORSOL)).toMatchObject({
+        updated: 0,
+        unchanged: 1,
+      });
+      const own = await product();
+      expect(own).toMatchObject({ title: "My aloe", brand: "Florsol" });
+      expect(own.description ?? "").toBe("");
+
+      await importFrom("My aloe", "Softer.", LUNA);
+      await importFrom("Aloe", "Softer.", LUNA);
+      expect(await product()).toMatchObject({ title: "Aloe", brand: "Luna" });
+    });
+  },
+});

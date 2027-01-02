@@ -7,6 +7,7 @@ import type {
 } from "@mze-store/odoo-bridge";
 import { Array, Data, Effect, HashMap, Option, Result, Stream } from "effect";
 import * as History from "./history";
+import * as Information from "./information";
 import * as Lines from "./lines";
 import { Listing } from "./listing";
 import type { ListingChange, Listings, ProductId, Proposal, VariantId } from "./listing";
@@ -57,7 +58,10 @@ export const plan = Effect.fn("Import.plan")(function* ({
     { concurrency: "unbounded" },
   );
   const { items, answer } = odoo;
-  const rules = Taxes.rulesOf(shop.taxRegions, answer);
+  const book: Offer.Book = {
+    rules: Taxes.rulesOf(shop.taxRegions, answer),
+    supplierBrands: Information.brandsOf(answer),
+  };
   const onSale = items.filter((item) => Offer.soldIn(item).length > 0);
   const [parts, refused] = Array.partition(onSale, (item) => arrange(item, roles));
   const sold = yield* identify(parts.flat(), mappings, live);
@@ -66,7 +70,7 @@ export const plan = Effect.fn("Import.plan")(function* ({
     live,
     sold,
     refused,
-    rules,
+    book,
     ordered,
     approved: new Map(approved),
     takenOut: new Set(takenOut),
@@ -74,7 +78,8 @@ export const plan = Effect.fn("Import.plan")(function* ({
   });
   const change = Listing.diff(live, wanted);
 
-  const touched = Lines.productsOf(change);
+  // Only what an Operator can see. New words of Odoo below their own ones are not news.
+  const touched = new Set(Lines.of(change).map(({ product }) => product));
   const created = HashMap.toValues(change.Product).filter(({ _tag }) => _tag === "Added").length;
   const failed = new Set(problems.map(({ odooId }) => odooId));
   const inShop = new Map([...imported].filter(([id]) => HashMap.has(live.Product, id)));
@@ -85,7 +90,11 @@ export const plan = Effect.fn("Import.plan")(function* ({
     wanted,
     change,
     sold,
-    rules,
+    common: {
+      delivery: book.rules.delivery,
+      untaxed: book.rules.untaxed,
+      supplierBrands: [...book.supplierBrands.values()],
+    } satisfies Shop.Common,
     seen: onSale.map((item): History.Seen => ({
       odooKey: item.template.integrationKey,
       odooId: item.template.id,
@@ -106,10 +115,10 @@ export const plan = Effect.fn("Import.plan")(function* ({
 
 /** Brings the shop in line with Odoo. After a stop there is nothing to clean: the next import finishes the work. */
 export const run = Effect.fn("Import.run")(function* (options: Options = {}) {
-  const { live, wanted, change, sold, rules, seen, report } = yield* plan(options);
+  const { live, wanted, change, sold, common, seen, report } = yield* plan(options);
   const { history, shop } = yield* Effect.all({ history: History.Service, shop: Shop.Service });
   yield* history.remember(seen);
-  yield* shop.follow(rules);
+  yield* shop.follow(common);
 
   return yield* apply({
     live,
@@ -219,6 +228,7 @@ const readOdoo = Effect.fn("Import.readOdoo")(function* (currency: string) {
     answer: {
       fiscalPositions: latest?.fiscalPositions ?? [],
       deliveryTaxes: latest?.deliveryTaxes ?? [],
+      supplierBrands: latest?.supplierBrands ?? [],
     },
   };
 });

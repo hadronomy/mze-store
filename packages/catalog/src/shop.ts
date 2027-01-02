@@ -1,5 +1,6 @@
 import { Context, Data } from "effect";
 import type { Effect, HashSet } from "effect";
+import type { SupplierBrand } from "./information";
 import type { Listing, ProductId, SalesChannelId, VariantId } from "./listing";
 import type * as Relation from "./relation";
 import type { Region, Rules } from "./tax";
@@ -13,6 +14,16 @@ export interface Refused {
   readonly reason: string;
 }
 
+/** What Odoo decides, and no single Product has. */
+export interface Common {
+  /** The tax of a delivery. */
+  readonly delivery: Rules["delivery"];
+  /** Where nobody can send an Order, because Odoo has no tax for it. */
+  readonly untaxed: Rules["untaxed"];
+  /** The whole list, also those without a Product. */
+  readonly supplierBrands: ReadonlyArray<SupplierBrand>;
+}
+
 export interface Interface extends Relation.Store<
   typeof Listing.models,
   ReadonlyArray<Refused>,
@@ -22,11 +33,8 @@ export interface Interface extends Relation.Store<
   /** Lowercase ISO 4217. */
   readonly currency: string;
   readonly taxRegions: ReadonlyArray<Region>;
-  /**
-   * Gives a delivery the tax that Odoo has for it, and stops the sales to the
-   * Provinces that Odoo has no tax for. It does nothing when nothing changed.
-   */
-  readonly follow: (rules: Pick<Rules, "delivery" | "untaxed">) => Effect.Effect<void, ShopFailed>;
+  /** Brings what Odoo says about the whole shop. It does nothing when nothing changed. */
+  readonly follow: (odoo: Common) => Effect.Effect<void, ShopFailed>;
   /** The Variants in open Orders. They must stay until somebody ships them. */
   readonly ordered: Effect.Effect<HashSet.HashSet<VariantId>, ShopFailed>;
   readonly nextProductId: Effect.Effect<ProductId>;

@@ -1,5 +1,6 @@
 export * as History from "./history";
 export * as Import from "./import";
+export * as Information from "./information";
 export * as Lines from "./lines";
 export * from "./listing";
 export * as Offer from "./offer";

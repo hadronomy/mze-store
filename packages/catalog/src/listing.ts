@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { Information } from "./information";
 import * as Relation from "./relation";
 import { TaxClass } from "./tax";
 
@@ -31,8 +32,7 @@ export type Choice = typeof Choice.Type;
 
 export const Product = Schema.Struct({
   id: Relation.Key(ProductId),
-  /** Taken from Odoo once. From then on it is the Operator's. */
-  title: Schema.String,
+  ...Information.fields,
   /** The Operator's. */
   status: Schema.Literals(["draft", "proposed", "published", "rejected"]),
   /** Absent when Odoo does not sell the Product. */
