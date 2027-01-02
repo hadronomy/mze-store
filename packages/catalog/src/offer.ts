@@ -41,6 +41,18 @@ export interface Shown {
   readonly variants: ReadonlyArray<Pictured & { readonly id: VariantId }>;
 }
 
+/**
+ * The images of a whole Product, without those of its Variants. Medusa has an
+ * image once: of some Variants, or of the whole Product. So a Variant takes it.
+ */
+export const shared = (
+  images: ReadonlyArray<ImageId> | undefined,
+  variants: ReadonlyArray<Pick<Pictured, "images">>,
+) => {
+  const taken = new Set(variants.flatMap(({ images: own = [] }) => own));
+  return imagesOf((images ?? []).filter((image) => !taken.has(image)));
+};
+
 /** `next`, with everything that is the Operator's own in `now`. */
 export const keepingOwn = (now: Shown, next: Offer): Offer => {
   const shown = new Map(now.variants.map((variant) => [variant.id, variant]));
@@ -50,15 +62,13 @@ export const keepingOwn = (now: Shown, next: Offer): Offer => {
       ? { ...Struct.omit(variant, ["images"]), ...followImages(before, variant.odoo) }
       : variant;
   });
-  // Medusa has an image once: of some Variants, or of the whole Product. So a Variant takes it.
-  const taken = new Set(variants.flatMap(({ images = [] }) => images));
   const information = follow(now.product, next.product.odoo);
 
   return {
     product: {
       ...Struct.omit(next.product, fields),
       ...Struct.omit(information, ["images"]),
-      ...imagesOf((information.images ?? []).filter((image) => !taken.has(image))),
+      ...shared(information.images, variants),
     },
     variants,
   };

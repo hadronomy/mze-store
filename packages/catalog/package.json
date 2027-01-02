@@ -14,6 +14,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./content": {
+      "import": {
+        "types": "./dist/content.d.mts",
+        "default": "./dist/content.mjs"
+      },
+      "require": {
+        "types": "./dist/content.d.cts",
+        "default": "./dist/content.cjs"
+      }
+    },
     "./roles": {
       "import": {
         "types": "./dist/roles.d.mts",

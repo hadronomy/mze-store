@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { EditInformation } from "~/api/admin/catalog/information/schema";
 import { seedTerritory } from "~/territory/seed";
 import { SPAIN_DECLARATION } from "~/territory/spain";
 import { odooAttribute, odooItem, odooVariant, startOdoo } from "../utils/odoo";
@@ -160,6 +161,78 @@ medusaIntegrationTestRunner({
       expect(await product()).toMatchObject({ title: "Aloe", brand: "Luna" });
     });
 
+    const informationOf = async (id: string) =>
+      (await api.get(`/admin/catalog/products/${id}`, operator)).data.information;
+    const edit = (id: string, changes: Omit<EditInformation["products"][number], "id">) =>
+      api.post("/admin/catalog/information", { products: [{ id, ...changes }] }, operator);
+
+    it("says which values are an Operator's own, and follows Odoo again", async () => {
+      await importFrom("Aloe", "Soft.", FLORSOL);
+      const { id } = await product();
+      expect(await informationOf(id)).toMatchObject({ own: [], news: [] });
+
+      await api.post(`/admin/products/${id}`, { title: "My aloe", description: "Mine." }, operator);
+      await edit(id, { supplier_brand_id: `sbrand_${LUNA}` });
+      await importFrom("Aloe vera", "Soft.", FLORSOL);
+      expect(await informationOf(id)).toMatchObject({
+        supplier_brand: { name: "Luna" },
+        odoo: { title: "Aloe vera", text: "Soft.", supplier_brand: { name: "Florsol" } },
+        own: ["title", "text", "supplierBrand"],
+        news: ["title"],
+      });
+
+      await edit(id, { keep_own: ["title"] });
+      expect(await informationOf(id)).toMatchObject({
+        own: ["title", "text", "supplierBrand"],
+        news: [],
+      });
+
+      await edit(id, { use_odoo: ["title", "text", "supplierBrand"] });
+      expect(await product()).toMatchObject({
+        title: "Aloe vera",
+        description: "Soft.",
+        brand: "Florsol",
+      });
+      expect(await informationOf(id)).toMatchObject({ own: [], news: [] });
+    });
+
+    it("keeps the facts that only an Operator gives, through an import", async () => {
+      await importFrom("Aloe", "Soft.", FLORSOL);
+      const { id } = await product();
+      const facts = {
+        kind: "cosmetic",
+        latin_name: "Aloe vera",
+        content: { amount: 100, unit: "ml" },
+      } as const;
+      await edit(id, facts);
+      await importFrom("Aloe", "Softer.", FLORSOL);
+      expect(await informationOf(id)).toMatchObject(facts);
+
+      await edit(id, { latin_name: "", content: null });
+      expect(await informationOf(id)).toMatchObject({
+        kind: "cosmetic",
+        latin_name: null,
+        content: null,
+      });
+      await expect(edit(id, { supplier_brand_id: "sbrand_none" })).rejects.toMatchObject({
+        response: { status: 400 },
+      });
+    });
+
+    it("keeps who answers for a Supplier Brand when Odoo gives it a new name", async () => {
+      await importFrom("Aloe", null, FLORSOL);
+      const maker = { maker: "Florsol SL", maker_address: "Calle 1\nMadrid" };
+      await api.post(`/admin/supplier-brands/sbrand_${FLORSOL}`, maker, operator);
+      odoo.supplierBrands = [{ integration_key: FLORSOL, name: "Florsol Bio" }];
+      await importFrom("Aloe", null, FLORSOL);
+
+      const { data } = await api.get("/admin/supplier-brands", operator);
+      expect(data.supplier_brands).toMatchObject([
+        { name: "Florsol Bio", ...maker, product_count: 1 },
+        { name: "Luna", maker: null, product_count: 0 },
+      ]);
+    });
+
     describe("images", () => {
       const MINE = "https://example.com/mine.jpg";
 
@@ -242,6 +315,12 @@ medusaIntegrationTestRunner({
         await importPictures("bag", ["red", "pink"]);
         expect((await gallery()).toSorted()).toEqual(["mine", "pink SKU-8012", "red SKU-8011"]);
         expect((await pictured()).thumbnail).toBe(MINE);
+        expect(await informationOf(id)).toMatchObject({ own: ["images"], news: ["images"] });
+
+        await edit(id, { use_odoo: ["images"] });
+        expect((await gallery()).toSorted()).toEqual(["bag", "pink SKU-8012", "red SKU-8011"]);
+        expect((await pictured()).thumbnail).toMatch(/bag\.png$/u);
+        expect(await informationOf(id)).toMatchObject({ own: [], news: [] });
       });
 
       it("refuses a Product with an image that a browser cannot be trusted with", async () => {

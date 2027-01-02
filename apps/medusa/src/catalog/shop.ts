@@ -36,7 +36,7 @@ import {
   saveProductInformationWorkflow,
 } from "~/workflows/save-product-information";
 import { INFORMATION_FIELDS, readInformation, readKnown, recordOf } from "./information";
-import type { Known } from "./information";
+import type { Known, ReadInformation } from "./information";
 import { hangImages, imagesInput } from "./images";
 import { allowIncomplete } from "./publishing";
 import { bringClasses, followPlaces, readTaxBook, regionsOf, taxesOf } from "./taxes";
@@ -113,7 +113,13 @@ export const layer = (container: MedusaContainer) =>
           );
           const typeOf = ({ taxes }: Product) => (taxes && types.get(Taxes.titleOf(taxes))) ?? null;
           const known = yield* attempt(() => readKnown(container));
-          const existing = yield* attempt(() => readExisting(container, known, offers));
+          const existing = yield* attempt(() =>
+            readExisting(
+              container,
+              known,
+              offers.map(({ product }) => product.id),
+            ),
+          );
           const added = offers.filter(({ product }) => !existing.has(product.id));
           const handles = yield* attempt(() => freeHandles(container, added));
 
@@ -131,10 +137,10 @@ export const layer = (container: MedusaContainer) =>
                 } else {
                   await createProduct(container, settings, known, offer, typeId, handles.get(id));
                 }
-                await hangImages(container, known, offer);
+                await hangImages(container, known, id, offer);
                 await updateStock(container, offer.variants);
 
-                return recordOf(offer);
+                return recordOf(offer, stored?.shown);
               }).pipe(
                 Effect.mapError(({ message }): Shop.Refused => ({ product: id, reason: message })),
               );
@@ -316,7 +322,7 @@ const isBasePrice = (price: StoredPrice, currency: string) =>
   (price.min_quantity ?? null) === null;
 
 interface Existing extends FoundProduct {
-  readonly shown: Offer.Shown;
+  readonly shown: ReadInformation;
 }
 type FoundProduct = Awaited<ReturnType<typeof findExisting>>[number];
 
@@ -340,15 +346,12 @@ const findExisting = async (container: MedusaContainer, ids: ReadonlyArray<Produ
   return data;
 };
 
-const readExisting = async (
+export const readExisting = async (
   container: MedusaContainer,
   known: Known,
-  offers: ReadonlyArray<Offer.Offer>,
+  ids: ReadonlyArray<ProductId>,
 ) => {
-  const products = await findExisting(
-    container,
-    offers.map(({ product }) => product.id),
-  );
+  const products = await findExisting(container, ids);
 
   return new Map<ProductId, Existing>(
     products.map((product) => [

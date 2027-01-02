@@ -29,6 +29,11 @@ in a CSV file.
   import loads only new images, and Undo needs no file from Odoo.
 - **An image belongs to some Variants, or to the whole Product.** Medusa has one list, and a
   link to the Variants. When both have the same image, the Variant takes it.
+- **The Kind, the Latin name and the Content are only in Medusa.** Odoo has no fields for them,
+  and the person at the till does not need them.
+- **The Maker is a part of the Supplier Brand, in Medusa.** One address serves all its Products.
+- **The Product page tells an Operator when Odoo changes below their own value.** “Keep mine”
+  and “Use Odoo” both end the note. Nothing waits for the answer.
 - **Medusa is written first, and what Odoo said last.** After a stop between the two, the shop
   shows the value of Odoo, and the next import finds both sides equal.
 

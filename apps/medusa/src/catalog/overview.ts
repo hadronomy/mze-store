@@ -12,6 +12,7 @@ import type { CatalogModuleService } from "~/modules/catalog";
 import { readDivision } from "./division";
 import { isAboutImports } from "./filter";
 import type { Filter } from "./filter";
+import { describeInformation } from "./information";
 import { findNeeds } from "./publishing";
 import { findSettings, readRecords } from "./shop";
 import { readShopperPrices } from "./shopper-prices";
@@ -80,17 +81,19 @@ export async function readCatalogProduct(
   id: string,
 ): Promise<CatalogProductResponse | null> {
   const settings = await findSettings(container);
-  const [records, [needs]] = await Promise.all([
+  const [records, [needs], information] = await Promise.all([
     readRecords(container, settings, [id]),
     findNeeds(container, { id: [id] }),
+    describeInformation(container, id),
   ]);
-  if (!needs) {
+  if (!needs || !information) {
     return null;
   }
 
   return {
     currency_code: settings.currency,
     is_in_odoo: needs.isInOdoo,
+    information,
     missing: needs.missing,
     waiting: await describeWaiting(container, records),
     waits_to_leave: records.Product.some(({ proposal }) => proposal === "leave"),

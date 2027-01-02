@@ -2,11 +2,11 @@ import type { WorkflowData } from "@medusajs/framework/workflows-sdk";
 import { createStep, createWorkflow, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { INFORMATION_MODULE } from "~/modules/information";
 import type { InformationModuleService } from "~/modules/information";
-import type { StoredBrand, StoredInformation } from "~/modules/information/service";
+import type { BrandMaker, InformationEdit, StoredBrand } from "~/modules/information/service";
 
 const saveInformationStep = createStep(
   "save-product-information",
-  async (records: ReadonlyArray<StoredInformation>, { container }) => {
+  async (records: ReadonlyArray<InformationEdit>, { container }) => {
     const information = container.resolve<InformationModuleService>(INFORMATION_MODULE);
     const products = records.map(({ product_id }) => product_id);
     const before = await information.listProductInformations({ product_id: products });
@@ -33,7 +33,7 @@ const saveInformationStep = createStep(
 /** Saves what the shop knows about Products, and Medusa has no field for. */
 export const saveProductInformationWorkflow = createWorkflow(
   "save-product-information",
-  (records: WorkflowData<ReadonlyArray<StoredInformation>>) => {
+  (records: WorkflowData<ReadonlyArray<InformationEdit>>) => {
     saveInformationStep(records);
   },
 );
@@ -52,5 +52,32 @@ export const bringSupplierBrandsWorkflow = createWorkflow(
   "bring-supplier-brands",
   (brands: WorkflowData<ReadonlyArray<StoredBrand>>) => {
     bringBrandsStep(brands);
+  },
+);
+
+const saveMakerStep = createStep(
+  "save-supplier-brand-maker",
+  async ({ id, ...maker }: { readonly id: string } & Partial<BrandMaker>, { container }) => {
+    const information = container.resolve<InformationModuleService>(INFORMATION_MODULE);
+    const before = await information.retrieveSupplierBrand(id);
+    await information.updateSupplierBrands({ id, ...maker });
+
+    return new StepResponse(undefined, before);
+  },
+  async (before, { container }) => {
+    if (before) {
+      const { products: _products, ...brand } = before;
+      await container
+        .resolve<InformationModuleService>(INFORMATION_MODULE)
+        .updateSupplierBrands(brand);
+    }
+  },
+);
+
+/** Saves who answers for the Products of a Supplier Brand. */
+export const saveMakerWorkflow = createWorkflow(
+  "save-supplier-brand-maker",
+  (brand: WorkflowData<{ readonly id: string } & Partial<BrandMaker>>) => {
+    saveMakerStep(brand);
   },
 );

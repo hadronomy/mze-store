@@ -8,7 +8,8 @@ const PRODUCT_PAGE = "product.details";
  * `widget:`, and a card that is absent here has the order 0.
  */
 const WIDGETS = {
-  "core:ProductGeneralSection": { order: -2 },
+  "core:ProductGeneralSection": { order: -3 },
+  "widget:mze:product-information": { order: -2 },
   "widget:mze:attribute-roles": { order: -1 },
   "widget:mze:catalog-product": { order: -1 },
 };

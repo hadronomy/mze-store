@@ -1,4 +1,4 @@
-import type { Import, Lines, Roles } from "@mze-store/catalog";
+import type { Content, Import, Information, Lines, Roles } from "@mze-store/catalog";
 
 /*
  * What the catalog routes answer, for the routes and for the admin pages that
@@ -146,9 +146,35 @@ export interface Division extends OdooProductRoles {
   readonly sharing: ReadonlyArray<OdooProductRoles>;
 }
 
+export interface SupplierBrandName {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** What the shop knows about a Product beside Medusa's own fields, and what Odoo says. */
+export interface ProductInformation {
+  readonly supplier_brand: SupplierBrandName | null;
+  readonly kind: Content.Kind | null;
+  readonly latin_name: string | null;
+  readonly content: Content.Content | null;
+  /** What Odoo said last. `null` when no import saw the Product. */
+  readonly odoo: {
+    readonly title: string;
+    readonly text: string | null;
+    readonly supplier_brand: SupplierBrandName | null;
+    /** The addresses of the files. */
+    readonly images: ReadonlyArray<string>;
+  } | null;
+  /** The fields that an import leaves alone, because an Operator changed them. */
+  readonly own: ReadonlyArray<Information.Field>;
+  /** Those of them for which Odoo has a new value that nobody looked at. */
+  readonly news: ReadonlyArray<Information.Field>;
+}
+
 export interface CatalogProductResponse {
   readonly currency_code: string;
   readonly is_in_odoo: boolean;
+  readonly information: ProductInformation;
   /** What it needs before it can be published, such as “an image”. */
   readonly missing: ReadonlyArray<string>;
   readonly waiting: ReadonlyArray<WaitingPrice>;
@@ -157,4 +183,19 @@ export interface CatalogProductResponse {
   readonly division: Division | null;
   /** Nothing while no Variant has a price. */
   readonly shopper_prices: ReadonlyArray<ShopperPrice>;
+}
+
+/** A Supplier Brand, with who answers for its Products. */
+export interface SupplierBrandDetails extends SupplierBrandName {
+  readonly maker: string | null;
+  readonly maker_address: string | null;
+  readonly maker_contact: string | null;
+  readonly responsible: string | null;
+  readonly responsible_address: string | null;
+  readonly responsible_contact: string | null;
+  readonly product_count: number;
+}
+
+export interface SupplierBrandsResponse {
+  readonly supplier_brands: ReadonlyArray<SupplierBrandDetails>;
 }
