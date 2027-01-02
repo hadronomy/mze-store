@@ -190,7 +190,10 @@ export function usePublish() {
 
   return useMutation({
     mutationFn: (ids: ReadonlyArray<string>) =>
-      sdk.admin.product.batch({ update: ids.map((id) => ({ id, status: "published" })) }),
+      sdk.client.fetch("/admin/catalog/publishing", {
+        method: "POST",
+        body: { product_ids: ids },
+      }),
     onSuccess: (_, ids) => {
       toast.success(
         ids.length === 1 ? "1 Product is published" : `${ids.length} Products are published`,

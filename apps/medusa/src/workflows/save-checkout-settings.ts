@@ -25,12 +25,12 @@ import {
   storedPrices,
   storeRules,
 } from "~/checkout/delivery-option";
-import { readPause } from "~/checkout/pause";
 import { readCheckout } from "~/checkout/read-settings";
 import type { StoredCheckout } from "~/checkout/read-settings";
 import { problemsOf, zoneTax } from "~/checkout/settings";
-import type { Pause, Pickup, Zone } from "~/checkout/settings";
+import type { Pickup, Zone } from "~/checkout/settings";
 import { findShippingProfile } from "~/territory/queries";
+import { savePauseStep } from "~/workflows/save-pause";
 
 const LOCK = "checkout-settings";
 
@@ -263,29 +263,6 @@ const saveShopStep = createStep(
         : { address_id: null }),
       metadata: metadata ?? {},
     });
-  },
-);
-
-const savePauseStep = createStep(
-  "save-pause",
-  async (change: { readonly is: Pause | null } | undefined, { container }) => {
-    if (!change) {
-      return new StepResponse(undefined);
-    }
-    const { storeId, metadata = null } = await readPause(container);
-    // Medusa replaces all of the metadata, so the rest of it comes along.
-    await container
-      .resolve(Modules.STORE)
-      .updateStores(storeId, { metadata: { ...metadata, pause: change.is } });
-
-    return new StepResponse(undefined, { storeId, metadata });
-  },
-  async (done, { container }) => {
-    if (done) {
-      await container
-        .resolve(Modules.STORE)
-        .updateStores(done.storeId, { metadata: done.metadata });
-    }
   },
 );
 
