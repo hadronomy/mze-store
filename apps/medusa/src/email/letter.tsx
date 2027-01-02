@@ -272,7 +272,7 @@ export interface Note {
 /** The same in every email: a reply reaches a person. */
 export const HELP: Note = {
   title: "¿Necesitas ayuda?",
-  lines: ["Responde a este correo.", "Lo lee una persona de la tienda."],
+  lines: ["Responde a este correo.", "Te atenderemos lo antes posible."],
 };
 
 /** Two notes side by side, and one above the other on a phone. */
