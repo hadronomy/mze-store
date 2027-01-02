@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import { Known } from "./known";
 
 /**
  * The Parcel that a fulfillment is a part of, in SQL. Medusa makes one fulfillment for each Order, so
@@ -9,8 +10,39 @@ import { z } from "@medusajs/framework/zod";
 export const parcelIdOf = (fulfillment: string) =>
   `coalesce(${fulfillment}.metadata->>'parcel_id', ${fulfillment}.id)`;
 
-/** What a fulfillment remembers when it goes in the box of another one. */
-export const PartOfSchema = z.object({ parcel_id: z.string().optional() }).nullish();
+/** A label that a Carrier made for the shop, and everything that it needs to print or cancel it. */
+export const MadeSchema = z.object({
+  carrier: z.enum(Known.list.map(({ id }) => id)),
+  /** The code of the Carrier Service. */
+  service: z.string(),
+  /** The grams of each box. */
+  grams: z.array(z.number()),
+  sent: z.object({
+    number: z.string(),
+    whole: z.string(),
+    boxes: z.tuple([z.string()], z.string()),
+  }),
+});
+export type Made = z.infer<typeof MadeSchema>;
+
+/** What a fulfillment remembers of its Parcel. */
+export const PartOfSchema = z
+  .object({
+    /** The Parcel, when another fulfillment is the first in the box. */
+    parcel_id: z.string().optional(),
+    made: MadeSchema.optional(),
+  })
+  .nullish();
+
+/** The label that the Carrier made, until somebody gives the Parcel another number. */
+export const madeOf = ({
+  metadata,
+  labels,
+}: {
+  readonly metadata?: z.infer<typeof PartOfSchema>;
+  readonly labels: ReadonlyArray<{ readonly tracking_number: string }>;
+}): Made | null =>
+  metadata?.made && metadata.made.sent.number === labels[0]?.tracking_number ? metadata.made : null;
 
 const Ids = z.object({ rows: z.array(z.object({ id: z.string() })) });
 
@@ -51,7 +83,7 @@ const Parts = z.array(
     id: z.string(),
     shipped_at: Moment,
     delivered_at: Moment,
-    delivery_address: z.object({ postal_code: z.string().nullish() }).nullish(),
+    metadata: PartOfSchema,
     order: z.object({ id: z.string() }),
     labels: z.array(
       z.object({ tracking_number: z.string(), tracking_url: z.string(), label_url: z.string() }),
@@ -67,14 +99,7 @@ export async function readParts(
 ): Promise<ReadonlyArray<Part>> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "fulfillment",
-    fields: [
-      "id",
-      "shipped_at",
-      "delivered_at",
-      "delivery_address.postal_code",
-      "order.id",
-      "labels.*",
-    ],
+    fields: ["id", "shipped_at", "delivered_at", "metadata", "order.id", "labels.*"],
     filters: { id: [...(await partIdsOf(container, parcelIds))], canceled_at: null },
     pagination: { order: { created_at: "ASC" } },
   });

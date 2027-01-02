@@ -9,7 +9,7 @@ const Parcels = z.object({
 
 const IDS = "select fulfillment_id from order_fulfillment where order_id = any(:ids)";
 
-/** A Parcel has its own copy of the address, and a tracking number that leads to it at the carrier. */
+/** A Parcel has its own copy of the address, and the numbers that lead to it at the carrier. */
 export const parcels = place("parcels", {
   find: async (container, { orders: ids }) =>
     Parcels.parse(
@@ -32,6 +32,11 @@ export const parcels = place("parcels", {
   empty: (container, { orders: ids }) =>
     databaseOf(container).transaction(async (sql) => {
       await sql.raw(`delete from fulfillment_label where fulfillment_id in (${IDS})`, { ids });
+      await sql.raw(
+        `update fulfillment set metadata = metadata - 'made'
+         where id in (${IDS}) and metadata->'made' is not null`,
+        { ids },
+      );
       await sql.raw(
         `update fulfillment_address set ${FORGET_ADDRESS}
          where id in (select delivery_address_id from fulfillment where id in (${IDS}))`,

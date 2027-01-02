@@ -15,7 +15,8 @@ const network = Layer.unwrap(
     : Effect.succeed(FetchHttpClient.layer),
 );
 
-const companies = layer.pipe(Layer.provide(network));
+/** The code of every company, with a way to reach it. */
+export const companies = layer.pipe(Layer.provide(network));
 
 /** Asks a Carrier if it accepts an account. */
 export const ask = (id: string, account: Readonly<Record<string, string>>): Promise<Answer> =>

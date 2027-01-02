@@ -52,7 +52,7 @@ export async function readProposals(container: MedusaContainer): Promise<Propose
       const service = declared?.services.find((each) => each.code === code);
 
       return declared && service && services.get(carrier)?.includes(code)
-        ? [[id, { carrier: declared.id, service: service.title }] as const]
+        ? [[id, { carrier: declared.id, service: service.title, code }] as const]
         : [];
     }),
   );

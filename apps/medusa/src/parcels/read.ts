@@ -5,9 +5,9 @@ import { Offer } from "@mze-store/catalog";
 import { Array } from "effect";
 import { readProposals } from "~/carriers/rules";
 import type { Propose } from "~/carriers/rules";
-import { AddressSchema, addressLines } from "~/checkout/shop";
-import { Known } from "./known";
-import { parcelIdOf, PartOfSchema } from "./parts";
+import { AddressSchema, addressLines, streetOf } from "~/checkout/shop";
+import { Known, serviceTitleOf } from "./known";
+import { madeOf, parcelIdOf, PartOfSchema } from "./parts";
 import type { Label, OrderToPack, ParcelsResponse, ParcelToSend, Receiver } from "./types";
 
 const Ids = z.object({ rows: z.array(z.object({ id: z.string() })) });
@@ -63,6 +63,8 @@ const Address = AddressSchema.extend({
   phone: z.string().nullish(),
 });
 
+const Weight = z.number().nullish();
+
 const Order = z.object({
   id: z.string(),
   display_id: Count,
@@ -79,6 +81,10 @@ const Order = z.object({
       thumbnail: z.string().nullish(),
       requires_shipping: z.boolean(),
       quantity: Count,
+      // A Product can go away after somebody bought it.
+      variant: z
+        .object({ weight: Weight, product: z.object({ weight: Weight }).nullish() })
+        .nullish(),
       detail: z.object({ fulfilled_quantity: Count, written_off_quantity: Count }),
     }),
   ),
@@ -102,6 +108,7 @@ const receiverOf = (address: z.infer<typeof Address> | null | undefined): Receiv
 
   return {
     name,
+    street: streetOf(address),
     address: addressLines("", address),
     city: address?.city ?? "",
     postal_code: address?.postal_code ?? "",
@@ -110,15 +117,35 @@ const receiverOf = (address: z.infer<typeof Address> | null | undefined): Receiv
 };
 
 /** The form of Medusa stores "#" when there is no page. */
-const labelOf = ([label]: z.infer<typeof Stored>["labels"]): Label | null => {
+const labelOf = (part: z.infer<typeof Stored>): Label | null => {
+  const [label] = part.labels;
   if (!label) {
     return null;
   }
+  const made = madeOf(part);
   const { tracking_number: number, tracking_url: url } = label;
   const page = z.httpUrl().safeParse(url).data ?? null;
 
-  return { number, page, carrier: (page && Known.recognise(page).found[0]?.carrier) || null };
+  return {
+    number,
+    page,
+    carrier: made?.carrier ?? ((page && Known.recognise(page).found[0]?.carrier) || null),
+    made: made && {
+      service: serviceTitleOf(made.carrier, made.service),
+      boxes: made.grams,
+    },
+  };
 };
+
+/** The sum, when everything has a weight. A sum without one of them would be a wrong number. */
+const weightOf = (
+  lines: ReadonlyArray<{ readonly grams: number | null; readonly quantity: number }>,
+): number | null =>
+  lines.reduce<number | null>(
+    (sum, { grams, quantity }) =>
+      sum === null || grams === null ? null : sum + Math.round(grams * quantity),
+    0,
+  );
 
 /** The Orders that an Operator can pack now: all of them, or only these. The oldest comes first. */
 export async function readToPack(
@@ -145,6 +172,8 @@ export async function readToPack(
       "shipping_address.*",
       "items.*",
       "items.detail.*",
+      "items.variant.weight",
+      "items.variant.product.weight",
     ],
     filters: { id: ids },
     pagination: { order: { created_at: "ASC" } },
@@ -153,34 +182,44 @@ export async function readToPack(
   return z
     .array(Order)
     .parse(data)
-    .map(({ items, ...order }) => ({
-      order_id: order.id,
-      order_number: order.display_id,
-      placed_at: order.created_at.toISOString(),
-      email: order.email?.toLowerCase() ?? null,
-      is_shipping_paid: order.shipping_total > 0,
-      receiver: receiverOf(order.shipping_address),
-      proposal: propose(order.shipping_address?.postal_code ?? ""),
-      is_rest: items.some(({ detail }) => detail.fulfilled_quantity > 0),
-      lines: items.flatMap(({ detail, ...item }) => {
+    .map(({ items, ...order }) => {
+      const left = items.flatMap(({ detail, ...item }) => {
         const quantity = item.quantity - detail.fulfilled_quantity - detail.written_off_quantity;
 
         return item.requires_shipping && quantity > 0
           ? [
               {
-                id: item.id,
-                name: item.product_title ?? item.title,
-                variant:
-                  !item.variant_title || Offer.isOnlyForm(item.variant_title)
-                    ? null
-                    : item.variant_title,
-                picture: item.thumbnail ?? null,
+                line: {
+                  id: item.id,
+                  name: item.product_title ?? item.title,
+                  variant:
+                    !item.variant_title || Offer.isOnlyForm(item.variant_title)
+                      ? null
+                      : item.variant_title,
+                  picture: item.thumbnail ?? null,
+                  quantity,
+                },
                 quantity,
+                // People write 0 in a form that wants a number.
+                grams: item.variant?.weight || item.variant?.product?.weight || null,
               },
             ]
           : [];
-      }),
-    }));
+      });
+
+      return {
+        order_id: order.id,
+        order_number: order.display_id,
+        placed_at: order.created_at.toISOString(),
+        email: order.email?.toLowerCase() ?? null,
+        is_shipping_paid: order.shipping_total > 0,
+        receiver: receiverOf(order.shipping_address),
+        proposal: propose(order.shipping_address?.postal_code ?? ""),
+        is_rest: items.some(({ detail }) => detail.fulfilled_quantity > 0),
+        lines: left.map(({ line }) => line),
+        weight: weightOf(left),
+      };
+    });
 }
 
 const WHICH = {
@@ -215,7 +254,7 @@ const parcelOf = (
     email: first.order.email?.toLowerCase() ?? null,
     receiver: receiverOf(first.delivery_address),
     proposal: propose(first.delivery_address?.postal_code ?? ""),
-    label: labelOf(first.labels),
+    label: labelOf(first),
     packed_at: first.created_at.toISOString(),
     taken_at: lastOf(parts.map((part) => part.shipped_at)),
     delivered_at: lastOf(parts.map((part) => part.delivered_at)),

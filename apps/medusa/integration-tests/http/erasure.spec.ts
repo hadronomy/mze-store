@@ -1,6 +1,6 @@
 import Medusa from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { KnownAccount } from "~/api/admin/customers/[id]/account/types";
 import forget from "~/jobs/forget";
@@ -116,7 +116,14 @@ medusaIntegrationTestRunner({
         { items: lines },
         operator,
       );
-      const parcel = `/admin/orders/${id}/fulfillments/${data.order.fulfillments.at(-1).id}`;
+      const parcelId: string = data.order.fulfillments.at(-1).id;
+      const parcel = `/admin/orders/${id}/fulfillments/${parcelId}`;
+      // What the shop keeps of a label that the Carrier made.
+      const sent = { number: "TRACK-MARCADOR", whole: "MARCADOR-1", boxes: ["MARCADOR-2"] };
+      const made = { carrier: "correos", service: "PAFXB", grams: [500], sent };
+      await getContainer()
+        .resolve(Modules.FULFILLMENT)
+        .updateFulfillment(parcelId, { metadata: { made } });
       const label = { tracking_number: "TRACK-MARCADOR", tracking_url: "#", label_url: "#" };
       await api.post(`${parcel}/shipments`, { items: lines, labels: [label] }, operator);
 

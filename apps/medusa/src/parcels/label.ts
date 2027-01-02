@@ -2,9 +2,14 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { Option, Result } from "effect";
-import type { SaidLabel } from "./schema";
-import { Known } from "./known";
+import type { GivenParcel } from "~/carriers/labels";
+import { readSender, streetOf } from "~/checkout/shop";
+import { needsPapers } from "./customs";
+import { Known, titleOf } from "./known";
 import { parcelIdOf } from "./parts";
+import type { Made } from "./parts";
+import type { NewLabel, SaidLabel } from "./schema";
+import type { Receiver } from "./types";
 
 /** A label as Medusa stores it. */
 export interface StoredLabel {
@@ -64,4 +69,52 @@ export async function checkLabel(
   }
 
   return label;
+}
+
+/** The label that a Carrier made, as Medusa stores it. Its number is right, whatever it looks like. */
+export const storedLabelOf = ({ carrier, sent }: Made, postalCode: string): StoredLabel => ({
+  tracking_number: sent.number,
+  tracking_url: Known.find(carrier).pipe(
+    Option.flatMap(({ link }) => link({ number: sent.number, postalCode })),
+    Option.getOrElse(() => "#"),
+  ),
+  label_url: "#",
+});
+
+/** Says to a Carrier what is in the box, where it is, and where it goes. */
+export async function describeParcel(
+  container: MedusaContainer,
+  { carrier, service, boxes }: NewLabel,
+  to: Receiver,
+  orders: ReadonlyArray<number>,
+): Promise<GivenParcel> {
+  const shop = await readSender(container);
+  const postalCode = shop?.postal_code ?? "";
+  if (needsPapers(postalCode, to.postal_code)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `This Parcel needs customs papers, and the shop cannot make them yet. Make the label on the page of ${titleOf(carrier)}.`,
+    );
+  }
+  const [first = 0, ...others] = boxes;
+
+  return {
+    service,
+    reference: orders.join(" ").slice(0, 30),
+    from: {
+      name: "MIZONA ECOLÓGICA",
+      address: streetOf(shop),
+      city: shop?.city ?? "",
+      postalCode,
+      phone: shop?.phone ?? "",
+    },
+    to: {
+      name: to.name,
+      address: to.street,
+      city: to.city,
+      postalCode: to.postal_code,
+      phone: to.phone ?? "",
+    },
+    boxes: [first, ...others],
+  };
 }

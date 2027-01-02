@@ -25,16 +25,32 @@ const Origin = z.object({
 const joined = (parts: ReadonlyArray<string | null | undefined>, separator: string) =>
   parts.filter(Boolean).join(separator);
 
+/** The street and everything else until the door. */
+export const streetOf = (address: z.infer<typeof AddressSchema> | null | undefined): string =>
+  joined([address?.address_1, address?.address_2], ", ");
+
 /** An address as people write it, one entry for each line. */
 export const addressLines = (
   name: string,
   address: z.infer<typeof AddressSchema> | null | undefined,
-) =>
-  [
-    name,
-    joined([address?.address_1, address?.address_2], ", "),
-    joined([address?.postal_code, address?.city], " "),
-  ].filter(Boolean);
+) => [name, streetOf(address), joined([address?.postal_code, address?.city], " ")].filter(Boolean);
+
+const Sender = z.object({
+  location: z.object({ address: AddressSchema.extend({ phone: Text }).nullish() }),
+});
+
+/** Where the Parcels of the shop leave from, with its telephone. */
+export async function readSender(container: MedusaContainer) {
+  const {
+    data: [set],
+  } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "fulfillment_set",
+    fields: ["location.address.*"],
+    filters: { type: "shipping" },
+  });
+
+  return Sender.parse(set).location.address;
+}
 
 /** Where the shop is and when it is open, when a Shipping Option is a pickup. Nothing for a delivery. */
 export async function readShop(
