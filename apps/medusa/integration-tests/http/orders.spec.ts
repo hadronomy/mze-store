@@ -165,8 +165,6 @@ medusaIntegrationTestRunner({
               city: "Santa Cruz de Tenerife",
               province: "TF",
               country: "ES",
-              phone: "+34 600 00 00 00",
-              email: "carmen@example.com",
               tax_id: null,
             },
             deliver_to: expect.objectContaining({ name: "Carmen Pérez" }),

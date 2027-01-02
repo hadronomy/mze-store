@@ -17,14 +17,17 @@ export const DaySchema = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 const OptionalText = Schema.NullOr(Schema.NonEmptyString);
 
-/** Who buys, or who gets the Parcel. */
+/**
+ * Who buys, or who gets the Parcel.
+ *
+ * Only what an Invoice prints. Odoo never needs an email or a phone, so an Erasure has nothing to
+ * forget there.
+ */
 export const ContactSchema = Schema.Struct({
   city: Schema.NonEmptyString,
   /** ISO 3166-1, such as `ES`. */
   country: Schema.NonEmptyString,
-  email: OptionalText,
   name: Schema.NonEmptyString,
-  phone: OptionalText,
   /** The part of ISO 3166-2 after the country, such as `TF`. */
   province: OptionalText,
   street: Schema.NonEmptyString,

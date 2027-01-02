@@ -252,9 +252,7 @@ const stock = {
 const shopper = {
   city: "Santa Cruz de Tenerife",
   country: "ES",
-  email: "carmen@example.com",
   name: "Carmen Pérez",
-  phone: null,
   province: "TF",
   street: "Calle Ejemplo 12",
   street2: null,
