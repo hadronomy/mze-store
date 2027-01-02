@@ -1,14 +1,13 @@
 import { clx, Input, Label, Text } from "@medusajs/ui";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Ref, ReactNode } from "react";
-import { Known, titleOf } from "../../../parcels/known";
-import { choose, draftOf, labelOf } from "../../lib/label-draft";
-import type { Draft } from "../../lib/label-draft";
+import { titleOf } from "../../../parcels/known";
+import type { LabelDraft } from "../../lib/label-draft";
 import { CarrierLogo } from "./carrier-logo";
+import { spaced } from "./parcel-number";
 
 interface LabelFieldProps {
-  readonly draft: Draft;
-  readonly onChange: (draft: Draft) => void;
+  readonly draft: LabelDraft;
   readonly ref?: Ref<HTMLInputElement>;
 }
 
@@ -16,11 +15,13 @@ interface LabelFieldProps {
  * The number of the sticker. It takes what a hand scanner types and the link of the page, and the
  * logo shows who brings the Parcel before anybody presses a button.
  */
-export function LabelField({ draft, onChange, ref }: LabelFieldProps): ReactNode {
+export function LabelField({ draft, ref }: LabelFieldProps): ReactNode {
   const id = useId();
-  const found = Known.recognise(draft.text);
-  const label = labelOf(draft);
-  const isUnknown = draft.text.trim() !== "" && found.length === 0;
+  const [openFor, setOpenFor] = useState<string>();
+  const { text, reading, found } = draft;
+  const canBeAnother = reading.found.length > (reading._tag === "Sure" ? 1 : 0);
+  const isOpen = reading._tag === "Open" || (canBeAnother && openFor === text);
+  const note = noteOf(draft);
 
   return (
     <div>
@@ -28,7 +29,7 @@ export function LabelField({ draft, onChange, ref }: LabelFieldProps): ReactNode
         <Label htmlFor={id} size="small" weight="plus">
           Number on the sticker
         </Label>
-        {label && found.length === 1 && <CarrierLogo carrier={label.carrier} />}
+        {found && !isOpen && <CarrierLogo carrier={found.carrier} />}
       </div>
       <Input
         ref={ref}
@@ -39,12 +40,12 @@ export function LabelField({ draft, onChange, ref }: LabelFieldProps): ReactNode
         placeholder="Scan it, or paste the number or the link"
         className="tabular-nums"
         aria-describedby={`${id}-note`}
-        value={draft.text}
-        onChange={({ target }) => onChange(draftOf(target.value))}
+        value={text}
+        onChange={({ target }) => draft.write(target.value)}
       />
-      {found.length > 1 && (
+      {isOpen && (
         <div role="radiogroup" aria-label="Who brings it" className="mt-2 flex flex-wrap gap-2">
-          {found.map(({ carrier, number }) => (
+          {reading.found.map(({ carrier }) => (
             <label
               key={carrier}
               className={clx(
@@ -56,8 +57,8 @@ export function LabelField({ draft, onChange, ref }: LabelFieldProps): ReactNode
                 type="radio"
                 name={`${id}-carrier`}
                 aria-label={titleOf(carrier)}
-                checked={carrier === draft.choice}
-                onChange={() => onChange(choose(draft, { carrier, number }))}
+                checked={carrier === found?.carrier}
+                onChange={() => draft.choose(carrier)}
                 className="sr-only"
               />
               <CarrierLogo carrier={carrier} />
@@ -65,30 +66,85 @@ export function LabelField({ draft, onChange, ref }: LabelFieldProps): ReactNode
           ))}
         </div>
       )}
-      <Text
-        id={`${id}-note`}
-        size="small"
-        leading="compact"
-        className={clx("mt-2 text-pretty", isUnknown ? "text-ui-fg-error" : "text-ui-fg-subtle")}
-      >
-        {noteOf(draft, found.length)}
-      </Text>
+      <div className="mt-2 flex items-start justify-between gap-x-4">
+        <Text
+          id={`${id}-note`}
+          role="status"
+          size="small"
+          leading="compact"
+          className={clx("text-pretty tabular-nums", TONES[note.tone])}
+        >
+          {note.text}
+        </Text>
+        {canBeAnother && !isOpen && (
+          <button
+            type="button"
+            className="txt-compact-small-plus text-ui-fg-subtle hover:text-ui-fg-base focus-visible:shadow-borders-focus shrink-0 rounded outline-none"
+            onClick={() => setOpenFor(text)}
+          >
+            Another Carrier
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
-const noteOf = ({ text, choice, isGuess = false }: Draft, candidates: number) => {
+const TONES = {
+  plain: "text-ui-fg-subtle",
+  careful: "text-ui-tag-orange-text",
+  wrong: "text-ui-fg-error",
+} as const;
+
+interface Note {
+  readonly tone: keyof typeof TONES;
+  readonly text: string;
+}
+
+const noteOf = ({ text, reading, found, isChosen, isElsewhere, goesTo }: LabelDraft): Note => {
   if (text.trim() === "") {
-    return "Without a number, the Shopper cannot follow the Parcel.";
+    return { tone: "plain", text: "Without a number, the Shopper cannot follow the Parcel." };
   }
-  if (candidates === 0) {
-    return "No Carrier of the shop writes a number like this.";
+  if (found?.to && isElsewhere) {
+    return {
+      tone: "careful",
+      text: `This sticker goes to ${found.to}, and this Order goes to ${goesTo}. Is it the right box?`,
+    };
   }
-  if (candidates > 1 && !choice) {
-    return "More than one Carrier counts like this. Choose the one on the sticker.";
+  if (found?.box) {
+    return {
+      tone: "plain",
+      text: `Parcel ${spaced(found.number)}, box ${Number(found.box)}, to ${found.to}.`,
+    };
+  }
+  if (found && !isChosen && reading._tag === "Sure" && reading.because === "habit") {
+    return {
+      tone: "plain",
+      text: `${titleOf(found.carrier)}, because the shop sends most of its Parcels with it.`,
+    };
+  }
+  if (found) {
+    return { tone: "plain", text: "The Shopper gets the link when the Carrier takes it." };
   }
 
-  return choice && isGuess
-    ? `${titleOf(choice)}, as the last time for a number like this.`
-    : "The Shopper gets the link when the Carrier takes it.";
+  switch (reading._tag) {
+    case "Almost":
+      return {
+        tone: "wrong",
+        text: `Almost ${titleOf(reading.carrier)}, but one digit is wrong. Scan it again.`,
+      };
+    case "Unknown":
+      return { tone: "wrong", text: "No Carrier of the shop writes a number like this." };
+    default: {
+      const [one, another] = reading.found;
+
+      return {
+        tone: "plain",
+        text:
+          one && !another
+            ? `Only ${titleOf(one.carrier)} can count like this. Choose it when it is on the sticker.`
+            : "More than one Carrier counts like this. Choose the one on the sticker.",
+      };
+    }
+  }
 };

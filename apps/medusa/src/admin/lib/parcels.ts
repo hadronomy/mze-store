@@ -1,7 +1,12 @@
 import { toast } from "@medusajs/ui";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ChangeLabel, Pack, SaidLabel, Taken } from "../../parcels/schema";
-import type { OrderParcelsResponse, ParcelsResponse, ParcelToSend } from "../../parcels/types";
+import type {
+  CarriersResponse,
+  OrderParcelsResponse,
+  ParcelsResponse,
+  ParcelToSend,
+} from "../../parcels/types";
 import { sdk } from "./client";
 
 const KEY = "parcels";
@@ -22,6 +27,12 @@ export const parcelsOf = (orderId: string) =>
       sdk.client.fetch<OrderParcelsResponse>(`/admin/orders/${orderId}/parcels`, { signal }),
     refetchInterval: EVERY_MS,
   });
+
+/** What the shop knows about its Carriers. It helps to read a number that does not say who wrote it. */
+export const carriers = queryOptions({
+  queryKey: [KEY, "carriers"],
+  queryFn: ({ signal }) => sdk.client.fetch<CarriersResponse>("/admin/carriers", { signal }),
+});
 
 type Change =
   | { readonly does: "pack"; readonly orderId: string; readonly label: SaidLabel | null }

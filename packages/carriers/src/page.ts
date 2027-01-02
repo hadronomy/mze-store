@@ -52,7 +52,7 @@ const fill = (text: string, raw: Raw): string =>
  * ```ts
  * const page = Page.make("https://s.correosexpress.com/c?n=:number", { number: Number });
  *
- * Schema.encodeSync(page)({ number }); // "https://s.correosexpress.com/c?n=3230000082990801"
+ * Schema.encodeSync(page)({ number }); // "https://s.correosexpress.com/c?n=3230000082990800"
  * ```
  */
 export const make = <const Text extends string, const Known extends Parts>(

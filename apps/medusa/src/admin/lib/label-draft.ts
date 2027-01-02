@@ -1,45 +1,35 @@
-import type { SaidLabel } from "../../parcels/schema";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Known } from "../../parcels/known";
 import type { CarrierId } from "../../parcels/known";
-
-/** What an Operator typed, and the Carrier that they chose when the number fits more than one. */
-export interface Draft {
-  readonly text: string;
-  readonly choice?: CarrierId | undefined;
-  /** The choice comes from an earlier number, and nobody said it for this one. */
-  readonly isGuess?: boolean;
-}
-
-export const EMPTY: Draft = { text: "" };
-
-/** Carriers count in the same way, but each one always with as many digits. */
-const keyOf = (number: string) => `mze-carrier-of-${number.length}`;
+import type { SaidLabel } from "../../parcels/schema";
+import { carriers } from "./parcels";
 
 /**
- * Reads what the field has now. A number that fits more than one Carrier gets the one that an
- * Operator chose last for a number of this length, so the next scan needs no hand on the mouse.
+ * What an Operator typed or scanned, and the Carrier that they chose when the number does not say it.
+ * `goesTo` is the postal code of the address, to find the sticker of another box.
  */
-export function draftOf(text: string): Draft {
-  const [first, second] = Known.recognise(text);
-  if (!first || !second) {
-    return { text };
-  }
-  const last = localStorage.getItem(keyOf(first.number));
-  const choice = Known.recognise(text).find(({ carrier }) => carrier === last)?.carrier;
+export function useLabelDraft(goesTo: string) {
+  const { data } = useQuery(carriers);
+  const [{ text, choice }, setDraft] = useState<{ text: string; choice?: CarrierId }>({ text: "" });
+  const reading = Known.recognise(text, data?.used);
+  const found =
+    reading.found.find(({ carrier }) => carrier === choice) ??
+    (reading._tag === "Sure" ? reading.found[0] : undefined);
 
-  return { text, choice, isGuess: choice !== undefined };
+  return {
+    text,
+    reading,
+    /** The Carrier and the number that the draft means. Nothing while that is open. */
+    found,
+    label: found && ({ carrier: found.carrier, number: found.number } satisfies SaidLabel),
+    isChosen: found !== undefined && found.carrier === choice,
+    goesTo,
+    /** The sticker is for a box that goes to another place. */
+    isElsewhere: found?.to !== undefined && found.to !== goesTo,
+    write: (next: string) => setDraft({ text: next }),
+    choose: (carrier: CarrierId) => setDraft({ text, choice: carrier }),
+  };
 }
 
-/** An Operator says who it is, for this number and the next ones like it. */
-export function choose(draft: Draft, { carrier, number }: SaidLabel): Draft {
-  localStorage.setItem(keyOf(number), carrier);
-
-  return { text: draft.text, choice: carrier };
-}
-
-/** The label that a draft means. Nothing when no Carrier, or more than one, can have written it. */
-export const labelOf = ({ text, choice }: Draft): SaidLabel | undefined => {
-  const found = Known.recognise(text);
-
-  return found.length === 1 ? found[0] : found.find(({ carrier }) => carrier === choice);
-};
+export type LabelDraft = ReturnType<typeof useLabelDraft>;

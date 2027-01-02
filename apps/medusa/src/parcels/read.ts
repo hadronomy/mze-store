@@ -104,7 +104,7 @@ const labelOf = ([label]: z.infer<typeof Stored>["labels"]): Label | null => {
   const { tracking_number: number, tracking_url: url } = label;
   const page = z.httpUrl().safeParse(url).data ?? null;
 
-  return { number, page, carrier: (page && Known.recognise(page)[0]?.carrier) || null };
+  return { number, page, carrier: (page && Known.recognise(page).found[0]?.carrier) || null };
 };
 
 /** The Orders that an Operator can pack now: all of them, or only this one. The oldest comes first. */

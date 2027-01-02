@@ -38,7 +38,7 @@ function OrderParcelsWidget({ data: order }: DetailWidgetProps<AdminOrder>): Rea
       ))}
       {data?.to_pack && (
         <div className="px-6 py-4">
-          <PackForm orderId={order.id} />
+          <PackForm orderId={order.id} goesTo={data.to_pack.receiver.postal_code} />
         </div>
       )}
     </Container>

@@ -141,7 +141,12 @@ export const OpenOrder = ({ order, onPacked }: OpenOrderProps): ReactNode => (
       )}
     </address>
     <div className="px-6 py-4">
-      <PackForm orderId={order.order_id} isReady onPacked={onPacked}>
+      <PackForm
+        orderId={order.order_id}
+        goesTo={order.receiver.postal_code}
+        isReady
+        onPacked={onPacked}
+      >
         <Link
           to={`/orders/${order.order_id}/fulfillment?requires_shipping=true`}
           className="txt-compact-small-plus text-ui-fg-subtle hover:text-ui-fg-base"

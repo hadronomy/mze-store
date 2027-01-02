@@ -16,6 +16,10 @@ and `RpcGroup`.
 The page is a text with names in it, such as `https://…/e/:number/:postalCode/es`. The compiler reads
 the names. The same value writes a link for the Shopper and reads a link that an Operator pasted.
 
+A number is a `Format`: named parts from left to right, as the company prints it. Each part knows how
+many texts it allows. When a number fits more than one Carrier, the one with the smallest format is the
+likely one, by Bayes' rule. The Parcels that the shop sent before decide between equals.
+
 ## Considered options
 
 - **Sendcloud for all of them.** One connection and much less code. With own contracts it costs from
@@ -27,10 +31,18 @@ the names. The same value writes a link for the Shopper and reads a link that an
 - **Path and query as two Schemas**, as in an `HttpApiEndpoint`. It can say more, and no Carrier on the
   list needs more than names in an address.
 
+- **A table of patterns with points**, as most open projects do. Each new line can change the order of
+  the others, and nothing says why a pattern has 0.85 and not 0.8.
+- **A service that detects the Carrier.** It sees every number of the shop, and it costs a call for
+  something that the sticker says.
+
 ## Consequences
 
 - Only the shop can prove a connection, because the keys belong to its contract. The tests run against
   a pretend Carrier.
-- The Carriers that do not publish the shape of their numbers have a generous one. A number alone can
-  then fit more than one Carrier, and the Operator chooses.
+- Only the post offices publish their check digit. For Correos Express we found it: the digit of GS1 fits
+  all 16 examples in its documents. If a real number ever fails, the page says that one digit is wrong,
+  and this record is where to start.
+- The formats of SEUR, GLS and CTT Express come from a few public examples, so each one also takes other
+  numbers. Then the shop's habit decides, or the Operator.
 - The prices of a Shipping Option stay with the shop.
