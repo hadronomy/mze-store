@@ -97,6 +97,12 @@ Carrier Service on the packing page. A number that fits several Carriers then go
 one, and a number that names its Carrier always wins. A rule stays when its service goes away, but it
 proposes nothing until somebody chooses again.
 
+Correos Express and Correos also make the Label. An Operator writes the weight on the packing page, and
+Medusa packs the Parcel, prints the Label and opens the next Order. Each computer remembers its own
+paper. With the pretend companies, a street with `nowhere` in it shows what a “no” looks like. The
+location of the shop needs a telephone. See
+[ADR-0063](../../docs/adr/0063-the-carrier-makes-the-label-when-the-box-is-closed.md).
+
 ### The address of the admin
 
 `MEDUSA_URL` is the address where an Operator opens the admin. The email of a pickup

@@ -8,7 +8,7 @@ import { useBox } from "../../lib/box";
 import type { OrderToPack, ParcelsResponse } from "../../../parcels/types";
 
 const LABEL = "Parcels";
-const GRID = "grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]";
+const GRID = "grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]";
 
 export const config = defineRouteConfig({ label: LABEL, nested: "/orders" });
 export const handle = { breadcrumb: () => LABEL };
@@ -36,7 +36,7 @@ function Table({ board, order, now, onOpen }: TableProps): ReactNode {
         {board.packed.length > 0 && <Packed parcels={board.packed} />}
       </div>
       <div className="max-lg:order-first lg:sticky lg:top-3">
-        <OpenBox key={order.order_id} box={box} onPacked={() => onOpen(undefined)} />
+        <OpenBox key={order.order_id} box={box} />
       </div>
     </div>
   );

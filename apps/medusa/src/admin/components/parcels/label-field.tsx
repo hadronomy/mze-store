@@ -6,6 +6,7 @@ import type { LabelDraft } from "../../lib/label-draft";
 import { CarrierLogo } from "./carrier-logo";
 import { Choice } from "./choice";
 import { spaced } from "./parcel-number";
+import { QuietButton } from "./quiet-button";
 
 interface LabelFieldProps {
   readonly draft: LabelDraft;
@@ -72,13 +73,7 @@ export function LabelField({ draft, ref }: LabelFieldProps): ReactNode {
           {note.text}
         </Text>
         {canBeAnother && !isOpen && (
-          <button
-            type="button"
-            className="txt-compact-small-plus text-ui-fg-subtle hover:text-ui-fg-base focus-visible:shadow-borders-focus shrink-0 rounded outline-none"
-            onClick={() => setOpenFor(text)}
-          >
-            Another Carrier
-          </button>
+          <QuietButton onPress={() => setOpenFor(text)}>Another Carrier</QuietButton>
         )}
       </div>
     </div>

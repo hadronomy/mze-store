@@ -1,4 +1,4 @@
-import { boxOf } from "../src/admin/lib/box";
+import { boxOf, weightOf } from "../src/admin/lib/box";
 import type { OrderToPack, ParcelsResponse } from "~/parcels/types";
 
 const orderWith = (order_id: string, order: Partial<OrderToPack> = {}): OrderToPack => ({
@@ -86,5 +86,15 @@ describe("the box on the packing table", () => {
 
   it("forgets an Order that somebody else packed meanwhile", () => {
     expect(boxOf(shelf(open), open, { joined: ["gone"] }).orderIds).toEqual(["open"]);
+  });
+});
+
+describe("the weight of a Parcel", () => {
+  it("is the sum of its Orders, and unknown when one of them is", () => {
+    const light = orderWith("one", { weight: 300 });
+    const heavy = orderWith("two", { weight: 1100 });
+
+    expect(weightOf([light, heavy])).toBe(1400);
+    expect(weightOf([light, orderWith("three")])).toBeNull();
   });
 });

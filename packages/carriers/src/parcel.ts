@@ -16,7 +16,8 @@ const national = (given: string): string =>
 
 const Phone = Schema.String.check(
   Schema.makeFilter(
-    (given) => /^[6-9]\d{8}$/u.test(national(given)) || "It has no Spanish telephone.",
+    (given) =>
+      /^[6-9]\d{8}$/u.test(national(given)) || "It is not a Spanish number of nine digits.",
   ),
 );
 
