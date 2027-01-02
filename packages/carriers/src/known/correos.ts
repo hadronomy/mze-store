@@ -1,4 +1,5 @@
 import { identity } from "effect";
+import * as Account from "~/account";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
 
@@ -27,4 +28,21 @@ export const Correos = Carrier.make("correos", {
   title: "Correos",
   number: Format.union(Postal, Format.to(Domestic, Domestic, identity), Neighbour),
   page: "https://www.correos.es/es/es/herramientas/localizador/envios/detalle?tracking-number=:number",
+  account: {
+    identityId: Account.text("CorreosID client ID"),
+    identitySecret: Account.secret("CorreosID secret"),
+    developerId: Account.text("Developers client ID"),
+    developerSecret: Account.secret("Developers secret"),
+    contract: Account.text("Contract number"),
+    customer: Account.text("Client number"),
+    labeller: Account.text("Labeller code", { exactly: 4 }),
+  },
+  from: "You make the first pair in CorreosID and the second in Correos Developers. Your commercial contact gives you the other three.",
+  services: [
+    { code: "PAFXB", title: "Paq Estándar" },
+    { code: "PADXA", title: "Paq Premium" },
+    { code: "PAGXC", title: "Paq Ligero" },
+    { code: "PAAXD", title: "Paq Azul" },
+    { code: "PAAZF", title: "Paq Today" },
+  ],
 });

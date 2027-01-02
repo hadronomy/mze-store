@@ -1,3 +1,4 @@
+import * as Account from "~/account";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
 
@@ -17,4 +18,22 @@ export const CorreosExpress = Carrier.make("correos-express", {
   number: Number,
   also: [Format.to(Box, Number, ({ serial }) => ({ serial }))],
   page: "https://s.correosexpress.com/c?n=:number",
+  account: {
+    user: Account.text("User"),
+    password: Account.secret("Password"),
+    customer: Account.text("Customer code", { exactly: 5 }),
+    sender: Account.text("Sender code", { exactly: 9 }),
+  },
+  from: "Ask for the web service. The team “Integración de Clientes” gives you these four.",
+  services: [
+    { code: "69", title: "Canarias Marítimo" },
+    { code: "68", title: "Canarias Aéreo" },
+    { code: "67", title: "Canarias Exprés" },
+    { code: "26", title: "Islas Express" },
+    { code: "66", title: "Baleares" },
+    { code: "93", title: "ePaq 24" },
+    { code: "63", title: "Paq 24" },
+    { code: "62", title: "Paq 14" },
+    { code: "61", title: "Paq 10" },
+  ],
 });
