@@ -13,7 +13,7 @@
     "seed:probe": "vp run --filter 'medusa^...' build && varlock run -- medusa exec ./src/scripts/seed-probe.ts",
     "start": "varlock run -- medusa start",
     "test": "vp run --filter 'medusa^...' build && vp run test:raw",
-    "test:raw": "NODE_OPTIONS=--experimental-vm-modules APP_ENV=test varlock run -- jest --runInBand --forceExit",
+    "test:raw": "NODE_OPTIONS=--experimental-vm-modules APP_ENV=test varlock run -- jest --forceExit",
     "operator:create": "vp run --filter 'medusa^...' build && varlock run -- medusa user"
   },
   "dependencies": {

@@ -38,5 +38,9 @@ module.exports = {
   },
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
   setupFiles: ["./integration-tests/setup.js"],
+  // One file at a time, because each one needs the whole backend. Jest never gives back the modules of
+  // a file that ended, so a worker above this limit makes place for a new one.
+  maxWorkers: 1,
+  workerIdleMemoryLimit: "1.5GB",
   testMatch: ["**/integration-tests/**/*.spec.[jt]s"],
 };
