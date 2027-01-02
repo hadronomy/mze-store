@@ -35,6 +35,7 @@ import { refuseStockByHand } from "~/api/admin/inventory-items/by-hand";
 import { KeepBackSchema, SwitchAutomaticSchema } from "~/api/admin/odoo/schema";
 import { SendOrderEmailSchema } from "~/api/admin/orders/[id]/emails/schema";
 import { TryAgainSchema } from "~/api/admin/orders/[id]/odoo/schema";
+import { ChangeLabelSchema, PackSchema, TakenSchema } from "~/parcels/schema";
 import { SaveMakerSchema } from "~/api/admin/supplier-brands/schema";
 import { leavePayment } from "~/api/store/carts/leave-payment";
 import { EnterShopSchema } from "~/api/store/auth/session/schema";
@@ -71,6 +72,17 @@ export default defineMiddlewares({
         ["/admin/access/loans", LendSchema],
         ["/admin/access/programs", MakeProgramSchema],
         ["/admin/access/programs/:id", ChangeProgramSchema],
+      ] as const
+    ).map(([matcher, schema]) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [validateAndTransformBody(schema)],
+    })),
+    ...(
+      [
+        ["/admin/parcels", PackSchema],
+        ["/admin/parcels/taken", TakenSchema],
+        ["/admin/parcels/:id", ChangeLabelSchema],
       ] as const
     ).map(([matcher, schema]) => ({
       matcher,

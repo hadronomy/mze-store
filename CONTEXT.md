@@ -152,6 +152,10 @@ The email a Shopper receives when their Cart becomes an Order, one for each Orde
 What an Operator prepared for a Shopper: a whole Order or a part of it. Medusa calls it a fulfillment. It leaves with a carrier, or waits in the shop.
 _Avoid_: fulfillment (outside code), shipment, package
 
+**Packed, Taken**:
+The two moments before a Parcel is on the way. It is Packed when an Operator closed the box, and Taken when the Carrier has it. The Shopper hears of the second one.
+_Avoid_: fulfilled, shipped (outside code that talks to Medusa)
+
 **Carrier**:
 A company that brings Parcels to Shoppers, such as Correos Express. The shop has its own contract with each one.
 _Avoid_: courier, shipping provider, transportista (outside Spanish texts)
