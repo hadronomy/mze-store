@@ -1,7 +1,11 @@
 import { defineConfig } from "vite-plus";
 import { packageBuildTask, packageTypecheckTask } from "../../tooling/vite/package-tasks";
 
-const entries = { index: "src/index.ts" };
+const entries = {
+  index: "src/index.ts",
+  server: "src/server/index.ts",
+  pretend: "src/pretend/index.ts",
+};
 
 export default defineConfig({
   resolve: {
