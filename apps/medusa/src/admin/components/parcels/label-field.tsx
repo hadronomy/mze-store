@@ -105,7 +105,7 @@ const noteOf = ({ text, reading, found, isChosen, isElsewhere, goesTo }: LabelDr
   if (found?.to && isElsewhere) {
     return {
       tone: "careful",
-      text: `This sticker goes to ${found.to}, and this Order goes to ${goesTo}. Is it the right box?`,
+      text: `This sticker goes to ${found.to}, and this Parcel goes to ${goesTo}. Is it the right box?`,
     };
   }
   if (found?.box) {
