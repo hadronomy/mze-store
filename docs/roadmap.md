@@ -61,13 +61,13 @@ Exit criterion: a real card, in test mode, produces an Order and a confirmation 
 
 Not on the critical path to revenue — guest checkout already sells.
 
-## 5b — Account admin extension · ~1d
+## 5b — Account card in the admin · built
 
-Decided in principle, sized roughly. Medusa admin cannot see or manage Accounts at all, so Operators would context-switch to a second tool for routine support.
+An Operator helps a Shopper on the page of the Customer, and never enters as them (ADR-0056).
 
-- Account panel on the Customer page: email, verification state, sessions
-- Email edits write through to better-auth and force re-verification (ADR-0008)
-- Reveals the projection as a single editable field, so Operators never see the seam
+- The ways in and the open devices, with a button to take each one away
+- A new email for a person who lost the mailbox: the new one confirms, and the old one has three days to stop it
+- Two Abilities of their own, and a line in the activity of the Access page
 
 ## 6 — Erasure · ~1d · required at launch
 
@@ -101,7 +101,7 @@ Compliance rides on Odoo core: `l10n_es_edi_verifactu` and `l10n_es_edi_verifact
 
 **Inventory.** The web follows the stock of Odoo live (ADR-0043). The Order push of phase 7 is the other half: until Odoo knows what the web sold, the shop cannot open.
 
-**Admin extensions.** Partly decided — phase 5b covers the Account panel. Still undecided: Online Allocation against true stock per Variant, sync-queue triage beyond the basic view in phase 7, manual re-sync. Widget and custom-page work on Medusa's Vite 5 bundler (ADR-0012).
+**Admin extensions.** Still undecided: Online Allocation against true stock per Variant, sync-queue triage beyond the basic view in phase 7, manual re-sync. Widget and custom-page work on Medusa's Vite 5 bundler (ADR-0012).
 
 **Revisit against evidence, not schedule:**
 

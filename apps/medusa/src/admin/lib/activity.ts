@@ -2,14 +2,12 @@ import type { AccessDetail } from "../../access/detail";
 import { Shop } from "../../access/shop";
 import type { Event } from "../../access/types";
 import { titles } from "./access";
-import { formatDate } from "./format";
+import { formatDateInside } from "./format";
 
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** An old event can name an Ability that the shop does not have any more. */
 const named = (ids: ReadonlyArray<string>) => titles(Shop.ids.filter((id) => ids.includes(id)));
-
-const until = (iso: string) => formatDate(iso).replace(/^T/u, "t");
 
 const changesIn = (changes: Extract<AccessDetail, { what: "policy" | "undone" }>["changes"]) =>
   changes
@@ -50,7 +48,7 @@ function sentenceOf(detail: AccessDetail): string {
     case "undone":
       return `put the version before back. ${changesIn(detail.changes)}`;
     case "lent":
-      return `gave ${detail.person} ${named([detail.ability])} until ${until(detail.until)}`;
+      return `gave ${detail.person} ${named([detail.ability])} until ${formatDateInside(detail.until)}`;
     case "loan-ended":
       return `ended ${named([detail.ability])} for ${detail.person}`;
     case "program-made":
@@ -59,6 +57,10 @@ function sentenceOf(detail: AccessDetail): string {
       return `changed the key of “${detail.program}”. It can ${named(detail.abilities)}`;
     case "program-ended":
       return `ended the key of “${detail.program}”`;
+    case "account-move":
+      return detail.known_by === "face"
+        ? "asked for a new email for an Account, and saw the person"
+        : "asked for a new email for an Account, for a person who named an Order";
   }
 }
 

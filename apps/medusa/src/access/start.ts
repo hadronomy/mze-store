@@ -17,7 +17,7 @@ export const START = {
     "import.run",
     "import.rules",
     "checkout.change",
-    "customers.correct",
+    "customers.email",
     "customers.export",
     "promotions.change",
     "odoo.control",

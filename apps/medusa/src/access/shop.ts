@@ -251,6 +251,22 @@ const correctCustomers = Ability.make("customers.correct", {
   needs: [seeCustomers],
 });
 
+const helpAccounts = Ability.make("customers.devices", {
+  title: "Close devices, remove ways in",
+  did: "closed a device or a way in",
+  opens: ["DELETE /admin/customers/:id/account/*"],
+  needs: [seeCustomers],
+});
+
+/** The mailbox is the key of an Account, so this can give an Account away. */
+const moveAccounts = Ability.make("customers.email", {
+  title: "Move an Account to a new email",
+  did: "asked for a new email",
+  opens: ["POST /admin/customers/:id/account/move"],
+  needs: [correctCustomers, helpAccounts],
+  proof: "15 minutes",
+});
+
 const exportCustomers = Ability.make("customers.export", {
   title: "Export the list",
   did: "exported private data",
@@ -341,7 +357,7 @@ export const Shop = Access.make({
   Products: [seeProducts, writeProducts, publishProducts, makeProducts],
   "Import from Odoo": [seeImport, runImport, ruleImport],
   "Shipping & checkout": [seeCheckout, pauseCheckout, changeCheckout],
-  Customers: [seeCustomers, correctCustomers, exportCustomers],
+  Customers: [seeCustomers, correctCustomers, helpAccounts, moveAccounts, exportCustomers],
   Promotions: [seePromotions, changePromotions],
   Odoo: [seeOdoo, controlOdoo],
   Settings: [changeShop, changeAccess],

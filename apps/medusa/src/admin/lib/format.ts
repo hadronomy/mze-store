@@ -37,6 +37,10 @@ export function formatMoment(iso: string, now = new Date()): string {
 /** “Today”, “Yesterday”, “Mar 12”. */
 export const formatDate = (iso: string): string => dayOf(new Date(iso), new Date());
 
+/** “today”, “yesterday”, “Mar 12”, for the middle of a sentence. */
+export const formatDateInside = (iso: string): string =>
+  formatDate(iso).replace(/^(?:Today|Yesterday)$/u, (day) => day.toLowerCase());
+
 /** “Since 09:12”, “Since yesterday, 18:40”, “Since Mar 12, 10:02”. */
 export function formatSince(iso: string, now = new Date()): string {
   const day = dayOf(new Date(iso), now);
