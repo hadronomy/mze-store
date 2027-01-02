@@ -1,6 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { Pack } from "~/parcels/schema";
-import type { OrderParcelsResponse, ParcelsResponse } from "~/parcels/types";
+import type { CarriersResponse, OrderParcelsResponse, ParcelsResponse } from "~/parcels/types";
 import { openShop } from "../utils/open-shop";
 import { signInAsOperator } from "../utils/operator";
 import { IN_TENERIFE } from "../utils/shopper";
@@ -8,7 +8,7 @@ import { IN_TENERIFE } from "../utils/shopper";
 jest.setTimeout(120 * 1000);
 
 const HOME = "Envío a domicilio";
-const NUMBER = "3230000082990801";
+const NUMBER = "3230000082990800";
 
 medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
@@ -64,7 +64,7 @@ medusaIntegrationTestRunner({
       // The scanner of a label writes spaces as they are printed.
       const packed = await pack(order, {
         carrier: "correos-express",
-        number: "3230 0000 8299 0801",
+        number: "3230 0000 8299 0800",
       });
       const page = `https://s.correosexpress.com/c?n=${NUMBER}`;
       expect(packed).toMatchObject({
@@ -166,6 +166,21 @@ medusaIntegrationTestRunner({
           },
         },
       ]);
+    });
+
+    it("keeps the number of a box barcode, and learns who brings the Parcels", async () => {
+      const order = await shop.buy("barcode@example.com", IN_TENERIFE, HOME);
+      const used = async (): Promise<CarriersResponse> =>
+        (await api.get("/admin/carriers", operator)).data;
+      expect(await used()).toEqual({ used: {} });
+
+      // Box 01 of the same Parcel, for the postal code 28010.
+      const { packed } = await pack(order, {
+        carrier: "correos-express",
+        number: "63300020012389801280107",
+      });
+      expect(packed).toMatchObject([{ label: { number: "6330002001238987" } }]);
+      expect(await used()).toEqual({ used: { "correos-express": 1 } });
     });
 
     it("takes a Parcel apart again, and leaves pickups and cancelled Orders out", async () => {

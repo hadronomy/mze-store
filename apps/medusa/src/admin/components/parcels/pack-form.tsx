@@ -1,8 +1,8 @@
 import { Button } from "@medusajs/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import type { SaidLabel } from "../../../parcels/schema";
-import { EMPTY, labelOf } from "../../lib/label-draft";
+import { useLabelDraft } from "../../lib/label-draft";
 import { useParcelChange } from "../../lib/parcels";
 import { PRESS } from "../catalog/motion";
 import { Only } from "../only";
@@ -10,6 +10,8 @@ import { LabelField } from "./label-field";
 
 interface PackFormProps {
   readonly orderId: string;
+  /** The postal code of the address. */
+  readonly goesTo: string;
   /** The field is ready for the scanner as soon as the form appears. */
   readonly isReady?: boolean;
   readonly onPacked?: () => void;
@@ -20,14 +22,15 @@ interface PackFormProps {
 /** Closes the box of an Order. A scanner ends with Enter, so one scan is enough. */
 export function PackForm({
   orderId,
+  goesTo,
   isReady = false,
   onPacked,
   children,
 }: PackFormProps): ReactNode {
   const field = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState(EMPTY);
+  const draft = useLabelDraft(goesTo);
   const change = useParcelChange();
-  const label = labelOf(draft);
+  const { label, isElsewhere } = draft;
   const pack = (said: SaidLabel | null) => {
     if (!change.isPending) {
       change.mutate(
@@ -51,12 +54,15 @@ export function PackForm({
           event.preventDefault();
           // Some scanners send Enter twice. The second one meets an empty field, and must not pack
           // the next Order.
-          if (label) {
+          if (label && !isElsewhere) {
             pack(label);
+          } else {
+            // The next scan takes the place of this one.
+            field.current?.select();
           }
         }}
       >
-        <LabelField ref={field} draft={draft} onChange={setDraft} />
+        <LabelField ref={field} draft={draft} />
         <div className="flex items-center justify-between gap-x-4">
           <div>{children}</div>
           {draft.text.trim() === "" ? (
@@ -69,6 +75,17 @@ export function PackForm({
               onClick={() => pack(null)}
             >
               Packed, without a number
+            </Button>
+          ) : label && isElsewhere ? (
+            <Button
+              type="button"
+              size="small"
+              variant="secondary"
+              className={PRESS}
+              isLoading={change.isPending}
+              onClick={() => pack(label)}
+            >
+              Packed, it is the right box
             </Button>
           ) : (
             <Button

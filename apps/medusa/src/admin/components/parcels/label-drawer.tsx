@@ -1,8 +1,8 @@
 import { Button, Drawer, Text } from "@medusajs/ui";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { ReactNode } from "react";
 import type { ParcelToSend } from "../../../parcels/types";
-import { EMPTY, labelOf } from "../../lib/label-draft";
+import { useLabelDraft } from "../../lib/label-draft";
 import { useParcelChange } from "../../lib/parcels";
 import { PRESS } from "../catalog/motion";
 import { LabelField } from "./label-field";
@@ -16,13 +16,19 @@ interface LabelDrawerProps {
 
 /** Gives a Parcel its number, or a better one. */
 export function LabelDrawer({ parcel, isOpen, onClose }: LabelDrawerProps): ReactNode {
-  const [draft, setDraft] = useState(EMPTY);
+  const draft = useLabelDraft(parcel.receiver.postal_code);
   const field = useRef<HTMLInputElement>(null);
   const change = useParcelChange();
-  const label = labelOf(draft);
+  const { label, isElsewhere } = draft;
   const close = () => {
-    setDraft(EMPTY);
+    draft.write("");
     onClose();
+  };
+
+  const save = () => {
+    if (label && !change.isPending) {
+      change.mutate({ does: "label", parcelId: parcel.id, label }, { onSuccess: close });
+    }
   };
 
   return (
@@ -38,8 +44,11 @@ export function LabelDrawer({ parcel, isOpen, onClose }: LabelDrawerProps): Reac
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            if (label && !change.isPending) {
-              change.mutate({ does: "label", parcelId: parcel.id, label }, { onSuccess: close });
+            if (label && !isElsewhere) {
+              save();
+            } else {
+              // The next scan takes the place of this one.
+              field.current?.select();
             }
           }}
         >
@@ -55,7 +64,7 @@ export function LabelDrawer({ parcel, isOpen, onClose }: LabelDrawerProps): Reac
                 <LabelLine label={parcel.label} />
               </div>
             )}
-            <LabelField ref={field} draft={draft} onChange={setDraft} />
+            <LabelField ref={field} draft={draft} />
             {parcel.taken_at && (
               <Text size="small" className="text-ui-fg-subtle text-pretty">
                 The Shopper has the email already. To give them the new link, send it again from the
@@ -67,15 +76,28 @@ export function LabelDrawer({ parcel, isOpen, onClose }: LabelDrawerProps): Reac
             <Button type="button" size="small" variant="secondary" onClick={close}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              size="small"
-              className={PRESS}
-              disabled={!label}
-              isLoading={change.isPending}
-            >
-              Save
-            </Button>
+            {isElsewhere ? (
+              <Button
+                type="button"
+                size="small"
+                variant="secondary"
+                className={PRESS}
+                isLoading={change.isPending}
+                onClick={save}
+              >
+                Save, it is the right box
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                size="small"
+                className={PRESS}
+                disabled={!label}
+                isLoading={change.isPending}
+              >
+                Save
+              </Button>
+            )}
           </Drawer.Footer>
         </form>
       </Drawer.Content>

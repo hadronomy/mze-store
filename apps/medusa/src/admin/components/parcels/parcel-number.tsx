@@ -6,7 +6,7 @@ import "./parcel-number.css";
 const SHOWN_MS = 1600;
 
 /** In fours, as the sticker prints it. A short one stays whole. */
-const spaced = (number: string) =>
+export const spaced = (number: string) =>
   number.length < 12 ? number : (number.match(/.{1,4}/gu) ?? []).join(" ");
 
 /** The number of a Parcel. A press copies it without the spaces. */

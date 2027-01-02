@@ -1,3 +1,4 @@
+import type { Carriers } from "@mze-store/carriers";
 import type { CarrierId } from "./known";
 
 /** Where a Parcel goes. An old Order can have forgotten its buyer, so nothing here is sure. */
@@ -63,4 +64,11 @@ export interface OrderParcelsResponse {
   readonly is_delivery: boolean;
   readonly to_pack: OrderToPack | null;
   readonly parcels: ReadonlyArray<ParcelToSend>;
+}
+
+/** How many of the last Parcels each Carrier brought. */
+export type UsedCarriers = Carriers.Used<CarrierId>;
+
+export interface CarriersResponse {
+  readonly used: UsedCarriers;
 }

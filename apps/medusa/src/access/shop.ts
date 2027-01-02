@@ -51,6 +51,7 @@ const seeOrders = Ability.make("orders.see", {
     "GET /admin/payments/*",
     "GET /admin/handovers/*",
     "GET /admin/parcels",
+    "GET /admin/carriers",
   ],
   shows: ["Order", "Customer", "Payment"],
 });

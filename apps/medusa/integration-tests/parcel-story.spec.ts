@@ -14,7 +14,7 @@ const parcelWith = (parcel: Partial<ParcelToSend>): ParcelToSend => ({
   order_number: 482_913,
   receiver: { name: "Marta", address: [], city: "Arrecife", postal_code: "35500", phone: null },
   things: 2,
-  label: { carrier: "correos-express", number: "3230000082990801", page: null },
+  label: { carrier: "correos-express", number: "3230000082990800", page: null },
   packed_at: ago(3 * DAY),
   taken_at: null,
   delivered_at: null,

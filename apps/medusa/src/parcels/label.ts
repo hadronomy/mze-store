@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
-import { Option } from "effect";
+import { Option, Result } from "effect";
 import type { SaidLabel } from "./schema";
 import { Known } from "./known";
 
@@ -27,7 +27,7 @@ export async function checkLabel(
 ): Promise<StoredLabel> {
   const carrier = Option.getOrThrow(Known.find(id));
   const label = Option.gen(function* () {
-    const number = yield* carrier.read(text);
+    const { number } = yield* Result.getSuccess(carrier.read(text));
     const page = yield* carrier.link({ number, postalCode });
 
     return { tracking_number: number, tracking_url: page, label_url: "#" };
