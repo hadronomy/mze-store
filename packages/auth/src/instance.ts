@@ -37,6 +37,7 @@ function start() {
     trustedOrigins: [ENV.CORS_ORIGIN],
     send: resendKey && from ? throughResend(resendKey, from) : toTheLog,
     count: (key, seconds) => counters.increment(key, seconds),
+    serviceKey: ENV.ACCOUNT_SERVICE_KEY,
     addressHeader: ENV.CLIENT_ADDRESS_HEADER,
     providers: ready(),
   });

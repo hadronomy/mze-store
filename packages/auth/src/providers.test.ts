@@ -98,6 +98,7 @@ describe("sign-in with Google", () => {
       trustedOrigins: [baseURL],
       send: async (mail) => void inbox.push(mail),
       count: async () => 1,
+      serviceKey: "test-service-key-with-32-characters",
       addressHeader: "x-forwarded-for",
       providers: providers.map((provider) => ({
         ...provider,

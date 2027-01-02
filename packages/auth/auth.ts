@@ -13,6 +13,7 @@ export const auth = createAuth({
   trustedOrigins: [cliOrigin],
   send: async () => {},
   count: async () => 1,
+  serviceKey: "better-auth-cli-only-service-key",
   addressHeader: "x-forwarded-for",
   providers: [],
 });

@@ -30,6 +30,7 @@ mailbox.
 
 ## Consequences
 
-- A person who lost their mailbox cannot move the Account alone. An Operator helps them.
+- A person who lost their mailbox cannot move the Account alone. An Operator helps them
+  ([ADR-0056](./0056-an-operator-helps-an-account-and-never-enters-it.md)).
 - To close an Account also means to erase the Customer, so it comes with the erasure of a Shopper
   ([ADR-0015](./0015-erasure-is-scrub-and-retain.md)).
