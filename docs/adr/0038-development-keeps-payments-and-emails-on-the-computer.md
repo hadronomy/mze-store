@@ -11,7 +11,7 @@ already use. They run inside `mze dev`, stop with it, and forget everything.
 A key that you save with `mze env set` wins over its stand-in. A Stripe test key is
 the way to see what a stand-in cannot show.
 
-Medusa gets the address of each stand-in from `mze dev` alone:
+Each application gets the address of its stand-ins from `mze dev` alone:
 
 - Resend reads `RESEND_BASE_URL` by itself. Emulate drops the attachments of an email, so
   [`stand-ins/resend.mjs`](../../tooling/mze/stand-ins/resend.mjs) writes the drawings into
@@ -34,6 +34,8 @@ Medusa gets the address of each stand-in from `mze dev` alone:
 
 - The ports 4242 and 4243 are fixed, so one `mze dev` with stand-ins runs at a time.
   Portless already allows only one Medusa.
+- `mze dev storefront` starts no stand-in, because many worktrees can each run a
+  Storefront. It writes the code of a sign-in in the log.
 - `mze buy` pays on the server. The card form of Stripe.js talks to the real Stripe
   from the browser, so the Storefront needs a test key for that form.
 - The local Stripe sends no webhook that Medusa can read, and knows no refunds.

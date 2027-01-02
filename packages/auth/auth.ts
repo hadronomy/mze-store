@@ -11,4 +11,7 @@ export const auth = createAuth({
   secret: "better-auth-cli-only-secret-value",
   baseURL: cliOrigin,
   trustedOrigins: [cliOrigin],
+  send: async () => {},
+  count: async () => 1,
+  addressHeader: "x-forwarded-for",
 });

@@ -5,6 +5,7 @@ import { createEmulator } from "emulate";
 import { Environment } from "./environment.ts";
 import { help } from "./problem.ts";
 import { Repository } from "./repository.ts";
+import type { Application } from "./repository.ts";
 
 export type Name = "resend" | "stripe";
 
@@ -86,19 +87,20 @@ export const layer = Layer.succeed(
   }),
 );
 
-/** The services that have no key of the developer. */
-export const needed = Effect.map(Environment.inspect("medusa"), (variables) =>
-  names.filter((name) =>
-    variables.some(
-      (variable) =>
-        variable.name === keys[name] && Environment.Source.guards.Unset(variable.source),
+/** The services that an application uses, and that have no key of the developer. */
+export const neededBy = (application: Application) =>
+  Effect.map(Environment.inspect(application), (variables) =>
+    names.filter((name) =>
+      variables.some(
+        (variable) =>
+          variable.name === keys[name] && Environment.Source.guards.Unset(variable.source),
+      ),
     ),
-  ),
-);
+  );
 
 /**
- * What Medusa needs to talk to the stand-ins. Node also loads a file for each one
- * into Medusa first, for what no setting can do.
+ * What an application needs to talk to the stand-ins. Node also loads a file for each
+ * one into it first, for what no setting can do.
  */
 export const environment = Effect.fnUntraced(function* (standIns: ReadonlyArray<Name>) {
   const repository = yield* Repository.Service;

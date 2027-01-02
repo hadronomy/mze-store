@@ -44,7 +44,7 @@
     "react-dom": "catalog:",
     "react-i18next": "18.0.1",
     "react-router-dom": "7.18.5",
-    "resend": "6.51.3",
+    "resend": "catalog:",
     "stripe": "23.4.0",
     "takumi-pdf": "0.26.3",
     "uqr": "0.1.3",
