@@ -1,5 +1,8 @@
 # Native Medusa search, no search service yet
 
+> Replaced by [ADR-0049](./0049-the-shop-searches-in-postgresql.md): the Search Module of Medusa now
+> does this in the same PostgreSQL.
+
 The catalog is large and variant-heavy, which normally implies Meilisearch or Algolia on day one. We ship on Medusa's built-in free-text `q` and filter parameters instead.
 
 Medusa covers more than expected natively: `q` over searchable fields, plus filters on category, collection, tag, type, `option_value_id`, and variant identifiers, with ordering and pagination. At hundreds of Variants with sensible indexes, that is fast.

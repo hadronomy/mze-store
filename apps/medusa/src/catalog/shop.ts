@@ -371,7 +371,9 @@ async function freeHandles(container: MedusaContainer, offers: ReadonlyArray<Off
 
   return new Map(
     offers.map(({ product }) => {
-      const handle = firstFree(toHandle(product.title) || "product", taken);
+      // Medusa keeps an accent, and a browser then shows “jab%C3%B3n” in a copied address.
+      const plain = product.title.normalize("NFD").replaceAll(/\p{Diacritic}/gu, "");
+      const handle = firstFree(toHandle(plain) || "product", taken);
       taken.add(handle);
       return [product.id, handle] as const;
     }),

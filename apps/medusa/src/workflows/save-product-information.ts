@@ -1,7 +1,14 @@
 import type { WorkflowData } from "@medusajs/framework/workflows-sdk";
-import { createStep, createWorkflow, StepResponse } from "@medusajs/framework/workflows-sdk";
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+} from "@medusajs/framework/workflows-sdk";
+import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { needsOfPublished, refuseLost } from "~/catalog/publishing";
 import { INFORMATION_MODULE } from "~/modules/information";
+import { INFORMATION_SAVED, SUPPLIER_BRAND_RENAMED } from "~/modules/information/events";
 import type { InformationModuleService } from "~/modules/information";
 import type { BrandMaker, InformationEdit, StoredBrand } from "~/modules/information/service";
 
@@ -58,15 +65,21 @@ export const saveProductInformationWorkflow = createWorkflow(
     const before = readNeedsStep(records);
     saveInformationStep(records);
     refuseLostStep(before);
+    emitEventStep({
+      eventName: INFORMATION_SAVED,
+      data: transform(records, (saved) => saved.map(({ product_id: id }) => ({ id }))),
+    });
   },
 );
 
 const bringBrandsStep = createStep(
   "bring-supplier-brands",
   async (brands: ReadonlyArray<StoredBrand>, { container }) => {
-    await container.resolve<InformationModuleService>(INFORMATION_MODULE).bringBrands(brands);
+    const renamed = await container
+      .resolve<InformationModuleService>(INFORMATION_MODULE)
+      .bringBrands(brands);
 
-    return new StepResponse(undefined);
+    return new StepResponse(renamed.map((id) => ({ id })));
   },
 );
 
@@ -74,7 +87,8 @@ const bringBrandsStep = createStep(
 export const bringSupplierBrandsWorkflow = createWorkflow(
   "bring-supplier-brands",
   (brands: WorkflowData<ReadonlyArray<StoredBrand>>) => {
-    bringBrandsStep(brands);
+    const renamed = bringBrandsStep(brands);
+    emitEventStep({ eventName: SUPPLIER_BRAND_RENAMED, data: renamed });
   },
 );
 

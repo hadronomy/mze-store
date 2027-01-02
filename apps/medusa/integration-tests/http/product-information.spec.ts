@@ -1,3 +1,4 @@
+import type { SearchTypes } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
@@ -33,6 +34,27 @@ const Pictured = z.object({
     }),
   ),
 });
+
+const Found = z.object({
+  results: z.array(
+    z.object({
+      hits: z.array(z.object({ document: z.object({ title: z.string() }).loose() }).loose()),
+      facets: z.unknown().optional(),
+    }),
+  ),
+});
+
+const eventually = async (check: () => Promise<void>, tries = 50): Promise<void> => {
+  try {
+    await check();
+  } catch (error) {
+    if (tries === 0) {
+      throw error;
+    }
+    await sleep(100);
+    await eventually(check, tries - 1);
+  }
+};
 
 const FLORSOL = "00000000-0000-4000-a000-000000000001";
 const LUNA = "00000000-0000-4000-a000-000000000002";
@@ -400,6 +422,103 @@ medusaIntegrationTestRunner({
       expect(await informationOf(rosa)).toMatchObject({
         is_first: true,
         snippet: { title: null, text: "Rosa for dry skin." },
+      });
+    });
+
+    it("lets a Shopper search what is published, by its words and by its facts", async () => {
+      odoo.items = [
+        odooItem(701, { name: "Jabón de almendras", supplier_brand: FLORSOL }),
+        odooItem(702, { name: "Crema de aloe", supplier_brand: LUNA }),
+        odooItem(703, { name: "Crema de rosa", supplier_brand: FLORSOL }),
+        odooItem(704, { name: "Crema secreta", supplier_brand: LUNA }),
+      ];
+      await api.post("/admin/catalog/imports", {}, operator);
+      await finished();
+      const rows = z
+        .array(z.object({ id: z.string(), title: z.string() }))
+        .parse((await api.get("/admin/catalog/information", operator)).data.products);
+      const { publishableKey } = await seedTerritoryProbe(getContainer(), seeded);
+      const written = { ...WRITTEN, description: "Suave con la piel." };
+      for (const { id, title } of rows) {
+        await edit(id, {
+          kind: title === "Jabón de almendras" ? "other" : "cosmetic",
+          content: { amount: 100, unit: "g" },
+          is_first: title === "Crema de rosa",
+          ...(title === "Crema de aloe" && { latin_name: "Aloe barbadensis" }),
+        });
+        if (title !== "Crema secreta") {
+          await api.post(`/admin/products/${id}`, written, operator);
+        }
+      }
+
+      // `medusa db:migrate` and the start of a worker do this, and the test runner does not.
+      const index = getContainer().resolve(Modules.SEARCH);
+      await index.executeIndexMigrationPlan(await index.createIndexMigrationPlan());
+      await index.reindex({ index: "product" });
+
+      const searchFor = async (q: string, more: Partial<SearchTypes.SearchQuery> = {}) => {
+        const { data } = await api.post(
+          "/store/search",
+          { entity: "product", filters: { q }, pagination: { order: { title: "ASC" } }, ...more },
+          { headers: { "x-publishable-api-key": publishableKey } },
+        );
+        return Found.parse(data).results[0];
+      };
+      const titles = async (q: string, more?: Partial<SearchTypes.SearchQuery>) =>
+        (await searchFor(q, more))?.hits.map(({ document }) => document.title);
+
+      // The index follows the events, so it is ready a moment after the shop is.
+      await eventually(async () => {
+        expect(await titles("crema")).toEqual(["Crema de aloe", "Crema de rosa"]);
+      });
+      expect(await titles("jabones")).toEqual(["Jabón de almendras"]);
+      expect(await titles("jabon")).toEqual(["Jabón de almendras"]);
+      expect(await titles("almendrs")).toEqual([]);
+      expect(await titles("almendrs", { search_options: { typo_tolerance: true } })).toEqual([
+        "Jabón de almendras",
+      ]);
+      expect(await titles("crema ro", { search_options: { match_strategy: "last" } })).toEqual([
+        "Crema de rosa",
+      ]);
+      expect(await titles("barbadensis")).toEqual(["Crema de aloe"]);
+      expect(await titles("florsol")).toEqual(["Crema de rosa", "Jabón de almendras"]);
+      expect(await titles("secreta")).toEqual([]);
+
+      const all = await searchFor("suave", {
+        search_options: { facets: ["supplier_brand", "kind"], disjunctive_facets: true },
+        pagination: { order: { is_first: "DESC", title: "ASC" } },
+      });
+      expect(all?.hits.map(({ document }) => document.title)).toEqual([
+        "Crema de rosa",
+        "Crema de aloe",
+        "Jabón de almendras",
+      ]);
+      expect(all?.hits[0]?.document).toMatchObject({
+        supplier_brand: "Florsol",
+        kind: "cosmetic",
+        thumbnail: "https://example.com/mine.jpg",
+      });
+      expect(all?.hits[2]?.document).toMatchObject({ handle: "jabon-de-almendras" });
+      expect(all?.facets).toMatchObject({
+        supplier_brand: {
+          values: [
+            { value: "Florsol", count: 2 },
+            { value: "Luna", count: 1 },
+          ],
+        },
+        kind: {
+          values: [
+            { value: "cosmetic", count: 2 },
+            { value: "other", count: 1 },
+          ],
+        },
+      });
+
+      odoo.supplierBrands = [{ integration_key: LUNA, name: "Luna Bio" }];
+      await api.post("/admin/catalog/imports", {}, operator);
+      await finished();
+      await eventually(async () => {
+        expect(await titles("bio")).toEqual(["Crema de aloe"]);
       });
     });
 
