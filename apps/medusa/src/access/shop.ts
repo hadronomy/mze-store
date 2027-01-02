@@ -141,6 +141,8 @@ const seeProducts = Ability.make("products.see", {
     Route.reads(productCategories, productTags, productTypes, collections),
     Route.reads(supplierBrands, translations, uploads),
     catalog.pick(["GET /information", "GET /products/:id"]),
+    // It changes nothing. The file has what the list of Products shows.
+    products.pick(["POST /export"]),
   ],
 });
 
@@ -168,7 +170,7 @@ const makeProducts = Ability.make("products.make", {
   title: "Make Products, change prices",
   did: "changed a Product or a price",
   opens: [
-    Route.writes(products.omit(TEXTS)),
+    Route.writes(products.omit([...TEXTS, "POST /export"])),
     aProductWith("variants", "option_ids"),
     Route.writes(productOptions, inventoryItems, reservations),
     priceLists,

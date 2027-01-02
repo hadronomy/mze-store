@@ -30,8 +30,12 @@ describe("the menu of the admin", () => {
 
 // The compiler proves that each address has one owner. It cannot know if it is the right one.
 describe("who writes about a Product", () => {
-  it.each(["batch", "import", "imports", "export"])("cannot use %s, which makes them", (word) => {
+  it.each(["batch", "import", "imports"])("cannot use %s, which makes them", (word) => {
     expect(idsOf(`POST /admin/products/${word}`)).toEqual(["products.make"]);
+  });
+
+  it("can export the list, as everybody who sees it", () => {
+    expect(idsOf("POST /admin/products/export")).toEqual(["products.see"]);
   });
 
   it("needs more to publish it, or to change its Variants and options", () => {
