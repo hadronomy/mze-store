@@ -9,7 +9,8 @@ import { jwt } from "better-auth/plugins/jwt";
 import { lastLoginMethod } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
-import { writeCode } from "./email/code-letter";
+import { noticeNewDevice } from "./devices";
+import { isCodeUse, writeCode } from "./email/letters";
 import type { Send } from "./email/mail";
 import { joinIfSure } from "./joining";
 import { byComputer, byMailbox } from "./limits";
@@ -29,7 +30,8 @@ export interface AuthOptions {
   providers: ReadonlyArray<Ready>;
 }
 
-const DAY = 60 * 60 * 24;
+const HOUR = 60 * 60;
+const DAY = 24 * HOUR;
 
 /**
  * What an Account shows to commerce in a Token Exchange.
@@ -65,7 +67,8 @@ export function createAuth({
     trustedOrigins,
     secret,
     baseURL,
-    session: { expiresIn: 30 * DAY, updateAge: DAY },
+    // Who wants a new way in, or the list of devices, must have entered in the last hour.
+    session: { expiresIn: 30 * DAY, updateAge: DAY, freshAge: HOUR },
     rateLimit: { enabled: true, customStorage: byComputer(count) },
     advanced: { ipAddress: { ipAddressHeaders: [addressHeader] } },
     user: { validateUserInfo: joinIfSure(providers) },
@@ -74,7 +77,7 @@ export function createAuth({
     databaseHooks: {
       account: { create: { before: withoutTokens }, update: { before: withoutTokens } },
     },
-    hooks: { before: byMailbox(count) },
+    hooks: { before: byMailbox(count), after: noticeNewDevice(send) },
     disabledPaths: [
       // The code plugin can also set a password. An Account has none.
       "/email-otp/request-password-reset",
@@ -86,7 +89,13 @@ export function createAuth({
     plugins: [
       emailOTP({
         storeOTP: "hashed",
-        sendVerificationOTP: ({ email, otp }) => send({ to: email, ...writeCode(otp) }),
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          if (isCodeUse(type)) {
+            await send({ to: email, ...writeCode(type, otp) });
+          }
+        },
+        // First a code to the mailbox of now, and then one to the new mailbox.
+        changeEmail: { enabled: true, verifyCurrentEmail: true },
       }),
       genericOAuth({
         config: providers.map(({ id, issuer, scopes, clientId, clientSecret, vouches }) => ({

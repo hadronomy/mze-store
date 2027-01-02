@@ -12,13 +12,17 @@ const text = (size: number, leading: number, more: CSSProperties = {}): CSSPrope
   ...more,
 });
 
-const TITLE = "Tu código para entrar";
-const LEAD = "Escríbelo en la página donde lo pediste. Vale durante 5 minutos.";
-const WARNING =
-  "¿No lo has pedido tú? No tienes que hacer nada. Sin este código nadie puede entrar.";
-const SECRET = "No se lo des a nadie: en la tienda nunca te lo vamos a pedir.";
+export interface Words {
+  readonly subject: string;
+  readonly title: string;
+  readonly lead: string;
+  /** Six digits, large, in the middle. */
+  readonly code?: string;
+  /** What to do if it was somebody else. */
+  readonly note: string;
+}
 
-const Letter = ({ code, subject }: { code: string; subject: string }) => (
+const Letter = ({ subject, title, lead, code, note }: Words) => (
   <html lang="es">
     <head>
       <meta charSet="utf-8" />
@@ -65,16 +69,18 @@ const Letter = ({ code, subject }: { code: string; subject: string }) => (
                           fontWeight: 400,
                         })}
                       >
-                        {TITLE}
+                        {title}
                       </h1>
-                      <p style={text(16, 24)}>{LEAD}</p>
+                      <p style={text(16, 24)}>{lead}</p>
                       {/* The gap is only space, so a copy has the digits alone. */}
-                      <p style={text(44, 52, { margin: "30px 0", fontWeight: 500 })}>
-                        <span>{code.slice(0, 3)}</span>
-                        <span style={{ paddingLeft: "0.24em" }}>{code.slice(3)}</span>
-                      </p>
-                      <p style={text(14, 20, { color: emailColor.inkMuted })}>
-                        {WARNING} {SECRET}
+                      {code && (
+                        <p style={text(44, 52, { margin: "30px 0 0", fontWeight: 500 })}>
+                          <span>{code.slice(0, 3)}</span>
+                          <span style={{ paddingLeft: "0.24em" }}>{code.slice(3)}</span>
+                        </p>
+                      )}
+                      <p style={text(14, 20, { marginTop: 30, color: emailColor.inkMuted })}>
+                        {note}
                       </p>
                     </td>
                   </tr>
@@ -88,13 +94,11 @@ const Letter = ({ code, subject }: { code: string; subject: string }) => (
   </html>
 );
 
-/** The code is the first thing in the subject, so a notification on a phone shows it. */
-export function writeCode(code: string): Omit<Mail, "to"> {
-  const subject = `${code} es tu código de MIZONA ECOLÓGICA`;
-
-  return {
-    subject,
-    html: `<!doctype html>${renderToStaticMarkup(<Letter code={code} subject={subject} />)}`,
-    text: [TITLE, code, LEAD, `${WARNING} ${SECRET}`, "MIZONA ECOLÓGICA"].join("\n\n"),
-  };
-}
+/** The same words twice: as a page, and plain for a mail client without HTML. */
+export const write = (words: Words): Omit<Mail, "to"> => ({
+  subject: words.subject,
+  html: `<!doctype html>${renderToStaticMarkup(<Letter {...words} />)}`,
+  text: [words.title, words.code, words.lead, words.note, "MIZONA ECOLÓGICA"]
+    .filter((part) => part !== undefined)
+    .join("\n\n"),
+});

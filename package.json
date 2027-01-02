@@ -39,6 +39,7 @@
       "@types/react-dom": "^19.3.0",
       "auth": "1.7.32",
       "better-auth": "1.7.32",
+      "bowser": "2.15.1",
       "effect": "4.2.3",
       "emulate": "0.15.0",
       "ioredis": "6.2.0",
