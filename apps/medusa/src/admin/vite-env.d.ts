@@ -4,5 +4,10 @@ declare module "*.svg" {
   export default address;
 }
 
+declare module "*.png" {
+  const address: string;
+  export default address;
+}
+
 /** A style sheet has no value. Vite puts it in the page. */
 declare module "*.css";

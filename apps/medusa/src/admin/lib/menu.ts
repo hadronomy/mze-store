@@ -14,6 +14,7 @@ interface Page {
 /** The pages that the Access page shows when it says what a group sees. */
 export const MENU = [
   { to: "/orders", label: "Orders", request: ["GET", "/admin/orders"] },
+  { to: "/parcels", label: "Parcels", isInside: true, request: ["GET", "/admin/parcels"] },
   { to: "/products", label: "Products", request: ["GET", "/admin/products"] },
   { to: "/catalog", label: "Catalog", isInside: true, request: ["GET", "/admin/catalog"] },
   {

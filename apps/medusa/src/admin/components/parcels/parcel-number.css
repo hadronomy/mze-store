@@ -1,0 +1,111 @@
+/*
+ * The number is its own button. A press writes it again in full ink, from left to right, and the two
+ * sheets become a check. Nothing moves, so the line around it stays still.
+ */
+.parcel-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: -6px;
+  padding: 6px;
+  border-radius: 6px;
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: text;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.parcel-number:active {
+  transform: scale(0.98);
+}
+
+.parcel-number:focus-visible {
+  outline: 2px solid var(--border-interactive);
+  outline-offset: -2px;
+}
+
+/* People cross it often on their way to something else, so it answers at once and without motion. */
+@media (hover: hover) and (pointer: fine) {
+  .parcel-number:hover {
+    color: var(--fg-base);
+  }
+}
+
+.parcel-number > span {
+  position: relative;
+}
+
+.parcel-number > span::after {
+  position: absolute;
+  inset: 0;
+  color: var(--fg-base);
+  content: attr(data-number) / "";
+  opacity: 0;
+  clip-path: inset(-2px 100% -2px 0);
+  transition:
+    opacity 220ms ease,
+    clip-path 0s 220ms;
+}
+
+.parcel-number[data-copied] > span::after {
+  opacity: 1;
+  clip-path: inset(-2px 0 -2px 0);
+  transition: clip-path 280ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.parcel-number > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--fg-muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.parcel-number-sheets {
+  transform-origin: 8px 8px;
+  transition:
+    opacity 160ms ease,
+    filter 160ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.parcel-number[data-copied] .parcel-number-sheets {
+  opacity: 0;
+  filter: blur(2px);
+  transform: scale(0.9);
+}
+
+.parcel-number-check {
+  stroke: var(--tag-green-icon);
+  stroke-width: 1.75;
+  stroke-dasharray: 14;
+  stroke-dashoffset: 14;
+  opacity: 0;
+  transition:
+    opacity 160ms ease,
+    stroke-dashoffset 0s 160ms;
+}
+
+/* It waits for the ink, so the check is the last thing that happens. */
+.parcel-number[data-copied] .parcel-number-check {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition:
+    opacity 60ms 180ms,
+    stroke-dashoffset 180ms 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parcel-number,
+  .parcel-number *,
+  .parcel-number > span::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}
