@@ -1,6 +1,7 @@
 import * as Account from "~/account";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
+import * as Labels from "~/labels";
 
 /** `shipmentCode` in the answers of its API: 13 digits, and the day. */
 const Shipment = Format.make({ serial: Format.digits(13), day: Format.day });
@@ -35,4 +36,5 @@ export const Seur = Carrier.make("seur", {
     { code: "9", title: "SEUR 13:30" },
     { code: "3", title: "SEUR 10" },
   ],
+  labels: Labels.byHand,
 });

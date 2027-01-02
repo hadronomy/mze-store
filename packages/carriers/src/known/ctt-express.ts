@@ -1,6 +1,7 @@
 import * as Account from "~/account";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
+import * as Labels from "~/labels";
 
 /** CTT Express does not publish it. Every public example starts like this. */
 const Usual = Format.make({ start: Format.oneOf("0082800"), serial: Format.digits(15) });
@@ -25,4 +26,5 @@ export const CttExpress = Carrier.make("ctt-express", {
     { code: "13H", title: "13 horas" },
     { code: "10H", title: "10 horas" },
   ],
+  labels: Labels.byHand,
 });

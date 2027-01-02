@@ -1,12 +1,13 @@
 import * as Account from "~/account";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
+import * as Labels from "~/labels";
 
 /** `numEnvio` in “DC_SP_WS_GrabacionEnviosRest” v03.12. All its examples have the digit of GS1. */
-const Number = Format.make({ serial: Format.digits(15), check: Format.gs1 });
+export const Number = Format.make({ serial: Format.digits(15), check: Format.gs1 });
 
 /** `codUnico` in the same document: the barcode that the scanner reads, one for each box. */
-const Box = Format.make({
+export const Box = Format.make({
   serial: Format.digits(15),
   box: Format.digits(2),
   to: Format.postalCode,
@@ -36,4 +37,5 @@ export const CorreosExpress = Carrier.make("correos-express", {
     { code: "62", title: "Paq 14" },
     { code: "61", title: "Paq 10" },
   ],
+  labels: Labels.make({ papers: ["label", "a4-of-3", "a4-of-2"], cancels: false }),
 });

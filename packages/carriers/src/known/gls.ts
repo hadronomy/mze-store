@@ -1,6 +1,7 @@
 import * as Account from "~/account";
 import * as Carrier from "~/carrier";
 import * as Format from "~/format";
+import * as Labels from "~/labels";
 
 /** GLS Spain does not publish it. In the public examples 61 comes first, and then the office. */
 const Usual = Format.make({
@@ -23,4 +24,5 @@ export const Gls = Carrier.make("gls", {
     { code: "1/2", title: "Express 14:00" },
     { code: "1/0", title: "Express 10:00" },
   ],
+  labels: Labels.byHand,
 });

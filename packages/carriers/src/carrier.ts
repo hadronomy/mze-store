@@ -1,7 +1,8 @@
 import { Context, Effect, Layer, Option, Result, Schema } from "effect";
 import * as Account from "./account";
 import { Refused } from "./connection";
-import type { Connection } from "./connection";
+import type { Connection, Does } from "./connection";
+import type { Labels } from "./labels";
 import * as Page from "./page";
 import { PostalCode } from "./postal-code";
 import * as Format from "./format";
@@ -16,6 +17,12 @@ export interface Tracked {
 export interface Service {
   readonly code: string;
   readonly title: string;
+  /** The most that it takes, when the company publishes it. */
+  readonly upTo?: {
+    readonly boxes: number;
+    /** The weight of each box. */
+    readonly grams: number;
+  };
 }
 
 /** The code that talks to one company. It comes as a Layer, so the admin panel never loads it. */
@@ -32,6 +39,8 @@ export interface AnyCarrier<out Needs = unknown> {
   readonly from: string;
   /** The services that a contract can have. */
   readonly services: ReadonlyArray<Service>;
+  /** What the shop can do with a label. Nothing when a person makes it on the page of the company. */
+  readonly labels: Labels | undefined;
   /** The company, with the texts of an account. It asks nothing yet, and refuses only an empty field. */
   readonly connect: (given: Account.Given) => Effect.Effect<Connection, Refused, Needs>;
   /**
@@ -48,20 +57,25 @@ export interface Carrier<
   Id extends string,
   Fields extends Account.Fields,
   PageOf extends Schema.Top,
+  Can extends Labels | undefined,
 > extends AnyCarrier<Provider<Id>> {
   readonly id: Id;
   readonly account: Fields;
+  readonly labels: Can;
+  readonly connect: (given: Account.Given) => Effect.Effect<Does<Can>, Refused, Provider<Id>>;
   /** Gives the code that talks to the company. */
   readonly toLayer: <Needs>(
-    connect: Effect.Effect<Connect<Fields>, never, Needs>,
+    connect: Effect.Effect<Connect<Fields, Can>, never, Needs>,
   ) => Layer.Layer<Provider<Id>, never, Needs>;
   /** The link of a Parcel and what it says, in both directions. */
   readonly page: PageOf;
 }
 
-type Connect<Fields extends Account.Fields> = (account: Account.Type<Fields>) => Connection;
+type Connect<Fields extends Account.Fields, Can extends Labels | undefined> = (
+  account: Account.Type<Fields>,
+) => Does<Can>;
 
-interface Options<Text, Fields> {
+interface Options<Text, Fields, Can> {
   /** The name that the company uses for itself. */
   readonly title: string;
   /** The Parcel Number, as the page of the company takes it. */
@@ -72,6 +86,8 @@ interface Options<Text, Fields> {
   readonly account: Fields;
   readonly from: string;
   readonly services: ReadonlyArray<Service>;
+  /** What its API can do with a label. */
+  readonly labels: Can;
 }
 
 const numberIn = Schema.decodeUnknownOption(Schema.Struct({ number: Schema.String }));
@@ -92,6 +108,7 @@ const tidy = (text: string): string => text.replaceAll(/[\s-]/gu, "").toUpperCas
  *   account: { key: Account.secret("Customer key") },
  *   from: "Your GLS office gives you this key.",
  *   services: [{ code: "96/18", title: "BusinessParcel" }],
+ *   labels: Labels.byHand,
  * });
  *
  * Gls.link({ number: "61771000000123", postalCode: "35500" });
@@ -101,6 +118,7 @@ export const make = <
   const Id extends string,
   const Text extends string,
   const Fields extends Account.Fields,
+  const Can extends Labels | undefined,
 >(
   id: Id,
   {
@@ -111,7 +129,8 @@ export const make = <
     account,
     from,
     services,
-  }: Options<Page.Address<Text, "number" | "postalCode"> & Text, Fields>,
+    labels,
+  }: Options<Page.Address<Text, "number" | "postalCode"> & Text, Fields, Can>,
 ) => {
   const number = Schema.String.check(
     Schema.makeFilter((given) => Result.isSuccess(format.read(given)) || `a number of ${title}`),
@@ -121,7 +140,7 @@ export const make = <
   const onSticker = Format.union(format, ...also);
   const toLink = Schema.encodeUnknownOption(page);
 
-  const Key = Context.Service<Provider<Id>, Connect<Fields>>(`@mze-store/carriers/${id}`);
+  const Key = Context.Service<Provider<Id>, Connect<Fields, Can>>(`@mze-store/carriers/${id}`);
 
   return {
     id,
@@ -130,7 +149,8 @@ export const make = <
     account,
     from,
     services,
-    connect: (given): Effect.Effect<Connection, Refused, Provider<Id>> =>
+    labels,
+    connect: (given): Effect.Effect<Does<Can>, Refused, Provider<Id>> =>
       Option.match(Account.read(account, given), {
         onNone: () =>
           Effect.fail(
@@ -149,5 +169,5 @@ export const make = <
         onSome: (found) => Result.succeed({ number: found.number, size: 1 }),
       }),
     link: (tracked) => toLink(tracked),
-  } satisfies Carrier<Id, Fields, typeof page>;
+  } satisfies Carrier<Id, Fields, typeof page, Can>;
 };

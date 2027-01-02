@@ -39,6 +39,7 @@
     "test": "vp run build && vp test --dir test"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "2.11.1",
     "effect": "catalog:",
     "fast-xml-parser": "5.12.2"
   },
